@@ -1,0 +1,15 @@
+# Dev tooling only: the command itself needs nothing beyond Python 3.9's standard library.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--cov=modelbenchtools --cov-report=term-missing --strict-markers"
+# The complete suite runs in under a minute as a rule; a test with a special reason to be slower is
+# marked slow, so that -m "not slow" runs the rest fast (CLAUDE.md, "Testing").
+markers = ["slow: needs real time (a real render, encode or speech); left out by -m 'not slow'"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
