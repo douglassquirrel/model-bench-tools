@@ -13,6 +13,7 @@ from modelbenchtools.prove import prove
 from modelbenchtools.receive import receive
 from modelbenchtools.run import run
 from modelbenchtools.settings import read_settings
+from modelbenchtools.table import table
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 
@@ -73,6 +74,11 @@ def _parser():
     )
     measure.add_argument("test_folder", metavar="TEST-FOLDER")
     measure.add_argument("letters", metavar="LETTER", nargs="+", type=_letter)
+    table = verbs.add_parser(
+        "table",
+        help="add each fully marked letter's column to results/marks.md, leaving earlier ones",
+    )
+    table.add_argument("test_folder", metavar="TEST-FOLDER")
     return parser
 
 
@@ -86,6 +92,8 @@ def _run_verb(arguments, now, sandbox_exec):
         raise ExamError(f"no test folder at {arguments.test_folder}; give the folder that holds "
                         "exam.conf.", 2)
     settings = read_settings(os.path.join(folder, "exam.conf"))
+    if arguments.verb == "table":
+        return table(folder)
     if arguments.verb == "receive":
         return receive(folder, arguments.letters, arguments.source, arguments.sums, now,
                        dry_run=arguments.dry_run)
