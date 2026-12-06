@@ -141,7 +141,7 @@ exam receive TEST-FOLDER LETTER... --from FOLDER --sums FILE [--dry-run]
 exam run     TEST-FOLDER LETTER...
 exam faults  TEST-FOLDER LETTER...
 exam measure TEST-FOLDER LETTER...
-exam table   TEST-FOLDER
+exam table   TEST-FOLDER [--check]
 exam --help | exam VERB --help
 ```
 
@@ -160,7 +160,7 @@ A LETTER names one attempt: one or two capital letters (A, B, …, AA).
 | `ruff.toml` (optional) | ruff settings for `measure`, in place of its default rules | you |
 | `attempts/LETTER/`, `attempts/LETTER.received.txt` | each received attempt, read-only, and its record | `exam receive` |
 | `results/prove/<time>/`, `results/LETTER/<time>/`, `results/LETTER/faults-<time>/`, `results/LETTER/measure-<time>/` | raw output and a `summary.json` | `prove`, `run`, `faults`, `measure` |
-| `results/marks.md` | the table of marks | `exam table` |
+| `results/marks.md`, `results/marks-sources.json` | the table of marks, and which result folders each column came from (a record: not edited by hand) | `exam table` |
 
 ### Settings: `exam.conf`
 
@@ -270,13 +270,32 @@ For each letter, into `results/LETTER/measure-<time>/` (`summary.json` and each 
 A tool missing from `TOOLS_FOLDER`, or one whose output is not in the form expected, is recorded as
 such; the rest still runs.
 
-### `exam table TEST-FOLDER`
+### `exam table TEST-FOLDER [--check]`
 
 Writes `results/marks.md`: a column per letter, from its latest `run`, `faults` and `measure`
 results, and a row per figure, then four empty rows for a person's judgements (safe; code quality;
 writing about the code; diary). A letter is added only when all three kinds of results exist; the
 others are named. Run again, it adds new letters at the right and changes no cell already there,
 including judgements filled in by hand. It refuses a table whose rows were changed by hand.
+
+It also checks the figures. When it adds columns it records, in `results/marks-sources.json`, which
+`run`, `faults` and `measure` folders each column came from. Every later time, before adding
+anything, it makes each recorded column's figures again from those folders and compares them cell
+by cell with the table. A figure changed by hand is refused (exit 2), nothing is written, and each
+cell that differs is named with both values:
+
+```
+exam: …/results/marks.md differs from the raw results its columns came from, so nothing was written; put these back as exam wrote them:
+  A, unsteady tests: the table says 9, the raw results give 0
+```
+
+The four judgement rows are never checked. A later `run`, `faults` or `measure` of a letter already
+in the table makes a new folder and changes nothing in its column. If a recorded folder is missing,
+or the table has letters with no record (a table written before 6 December 2026's change), it is
+refused, saying what to do.
+
+`--check` only checks and reports, and writes nothing: it exits 0 when every figure matches, and
+names the letters not yet in the table. Run it just before the marks are sent.
 
 ### Never
 
@@ -291,7 +310,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done as asked (for `prove`: proven) | |
-| 2 | bad arguments, settings, sums list or fault file; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows were changed by hand | fix what the message names |
+| 2 | bad arguments, settings, sums list or fault file; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
 | 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a run hung or recorded no outcomes (for `faults`, the baseline) | run on the Mac; fix `PYTHON`; look at the raw output |
@@ -300,7 +319,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 175 tests, about 48 seconds; no network, no outside programs
+.venv/bin/pytest            # 186 tests, about 46 seconds; no network, no outside programs
 .venv/bin/ruff check .      # lint
 ```
 
@@ -346,6 +365,10 @@ are not yet checked against the real programs.
 - 6 December 2026: stage 2 added: `exam faults`, `exam measure`, `exam table`. `TOOLS_FOLDER` is now
   used, by `measure`. Each `summary.json` written by `faults` and `measure` says which verb wrote it
   (`"kind"`). Nothing in stage 1 changed.
+- 6 December 2026: `exam table` now checks every figure already in `results/marks.md` against the raw
+  results its column came from, and refuses a figure changed by hand. It keeps
+  `results/marks-sources.json` beside the table. New: `exam table TEST-FOLDER --check`. A table written
+  before this change has no such record and is refused: move it aside and run `exam table` again.
 
 ## Contributing
 
