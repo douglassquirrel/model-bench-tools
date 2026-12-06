@@ -5,7 +5,7 @@ import os
 import sys
 
 from modelbenchtools.receive import Refused, _files_under, _same_form
-from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused
+from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused, warn_launcher
 from modelbenchtools.sums import sum_of
 
 LABELS = {"kept-back": "kept-back tests", "own": "own tests", "given": "given suite"}
@@ -80,6 +80,7 @@ def _run_letter(test_folder, letter, settings, now, sandbox_exec):
         print("\n".join(describe(letter, LABELS[suite.kind], result)))
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
+    warn_launcher(letter, results)
     print(f"{letter}: results in {results}")
     return finished
 

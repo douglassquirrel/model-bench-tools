@@ -9,7 +9,7 @@ import tempfile
 from modelbenchtools.faults import assess, read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.run import new_results_folder, verify_received
-from modelbenchtools.suites import Suite, _copy_folder, check_can_run, run_suite
+from modelbenchtools.suites import Suite, _copy_folder, check_can_run, run_suite, warn_launcher
 
 
 def _baseline_line(letter, result, passed):
@@ -62,6 +62,7 @@ def _letter(test_folder, letter, faults, settings, now, sandbox_exec):
                         if o["result"] not in ("not plantable", "planted wrongly"))
         caught = sum(1 for o in found.values() if o["result"] == "caught")
         print(f"{letter}: {caught} of {plantable} plantable faults caught")
+        warn_launcher(letter, results)
         summary.update({"passed_baseline": passed, "faults": found, "caught": caught,
                         "plantable": plantable})
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:

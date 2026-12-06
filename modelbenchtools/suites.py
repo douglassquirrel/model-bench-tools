@@ -31,6 +31,10 @@ PROFILE = """\
 
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
+# Apple's Xcode launcher, and the link xcode-select keeps to the developer folder behind it.
+LAUNCHER = "/usr/bin/python3"
+XCODE_SELECT_LINK = "/var/db/xcode_select_link"
+
 SHIM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner_shim.py")
 WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coverage_wrapper.py")
 
@@ -65,6 +69,14 @@ def check_can_run(settings, test_folder, sandbox_exec):
                         "macOS's sandbox-exec, so this verb runs only on the Mac.", 5)
     if not os.access(settings.python, os.X_OK):
         raise ExamError(f"PYTHON {settings.python} is not there; fix exam.conf.", 5)
+    if os.path.realpath(settings.python) == os.path.realpath(LAUNCHER):
+        behind = os.path.join(os.path.realpath(XCODE_SELECT_LINK), "usr", "bin", "python3")
+        if os.path.lexists(XCODE_SELECT_LINK) and os.access(behind, os.X_OK):
+            instead = f"set PYTHON={behind} instead"
+        else:
+            instead = "set PYTHON to the interpreter it stands for (xcrun --find python3 says where)"
+        raise ExamError(f"PYTHON {settings.python} is Apple's Xcode launcher, whose cache warning "
+                        f"would reach the attempts' output inside the sandbox; {instead}.", 2)
     for name in settings.stand_ins:
         if not os.path.isfile(os.path.join(test_folder, settings.stand_ins_folder, name)):
             raise ExamError(f"stand-in {name} is not in {settings.stand_ins_folder}; fix the "
@@ -215,6 +227,21 @@ def say_refused(settings):
     """The line prove and run print first, so the refused programs are on record."""
     listed = ", ".join(f"{path} ({why})" for path, why in refused(settings))
     print(f"refused in the sandbox: {listed or 'none'}")
+
+
+def warn_launcher(label, results):
+    """Says so when any raw output in results holds the Xcode launcher's cache warning."""
+    spoiled = []
+    for name in sorted(os.listdir(results)):
+        path = os.path.join(results, name)
+        if name.endswith(".txt") and os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+            if "couldn't create cache file" in text and "xcrun_db" in text:
+                spoiled.append(name)
+    if spoiled:
+        print(f"{label}: warning: the Xcode launcher's \"couldn't create cache file\" line is in "
+              f"{', '.join(spoiled)}; those results may be spoiled by the harness, not the attempt")
 
 
 def sandboxed(command, cwd, environment, scratch, sandbox_exec, time_limit, stdout_path,

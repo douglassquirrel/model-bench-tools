@@ -19,6 +19,7 @@ from modelbenchtools.suites import (
     real_programs,
     run_once,
     sandboxed,
+    warn_launcher,
 )
 from modelbenchtools.toolreports import (
     Unreadable,
@@ -230,6 +231,7 @@ def _letter(test_folder, letter, settings, now, sandbox_exec):
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
     print("\n".join(_describe(letter, summary)))
+    warn_launcher(letter, results)
     print(f"{letter}: results in {results}")
 
 

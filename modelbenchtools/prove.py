@@ -10,7 +10,7 @@ import tempfile
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faults import assess, read_faults
 from modelbenchtools.run import new_results_folder
-from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused
+from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused, warn_launcher
 
 
 def _suite(kind, test_folder, settings, program):
@@ -113,6 +113,7 @@ def prove(test_folder, settings, now, sandbox_exec):
                "faults": found, "reasons": reasons}
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
+    warn_launcher("prove", results)
     if reasons:
         print("NOT PROVEN: " + "; ".join(reasons) + ".")
     else:
