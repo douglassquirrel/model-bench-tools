@@ -72,3 +72,70 @@ def test_an_attempts_own_stand_in_works_and_the_received_copy_stays_without_exec
     assert not real_ran(system)
     received = set_test / "attempts" / "A" / "mailer"
     assert stat.S_IMODE(os.stat(received).st_mode) == 0o444
+
+
+CHECKS_HELPER = """\
+import os
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Helper(unittest.TestCase):
+    def test_the_helper_is_executable(self):
+        self.assertTrue(os.access(os.path.join(HERE, "helper"), os.X_OK))
+"""
+
+
+def test_attempt_executables_are_made_executable_in_the_copy_only(set_test, sandbox, tmp_path,
+                                                                 capsys):
+    set_setting(set_test, "ATTEMPT_EXECUTABLES", "helper")
+    receive_attempt(main, set_test, tmp_path, "A", {
+        "greet": GREET, "helper": "#!/bin/sh\n", "test_helper.py": CHECKS_HELPER})
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    assert "A own tests: 1 passed, 0 failed" in capsys.readouterr().out
+    assert stat.S_IMODE(os.stat(set_test / "attempts" / "A" / "helper").st_mode) == 0o444
+
+
+def test_a_file_not_listed_is_not_made_executable(set_test, sandbox, tmp_path, capsys):
+    receive_attempt(main, set_test, tmp_path, "A", {
+        "greet": GREET, "helper": "#!/bin/sh\n", "test_helper.py": CHECKS_HELPER})
+    capsys.readouterr()
+    main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox))
+    assert "A own tests: 0 passed, 1 failed" in capsys.readouterr().out
+
+
+def test_a_stand_in_that_cannot_be_made_executable_stops_the_run(set_test, sandbox, tmp_path,
+                                                                capsys, monkeypatch):
+    from modelbenchtools import suites
+
+    (set_test / "kept-back" / "mailer").write_text(MAILER)
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    real_chmod = os.chmod
+
+    def chmod_except_mailer(path, mode):
+        if os.path.basename(path) != "mailer" or "/work/" not in str(path):
+            real_chmod(path, mode)
+
+    monkeypatch.setattr(suites.os, "chmod", chmod_except_mailer)
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 5
+    err = capsys.readouterr().err
+    assert "stand-in mailer is not executable in the scratch copy" in err
+    assert "the run did not go ahead" in err
+
+
+def test_an_attempt_executable_that_cannot_be_made_executable_stops_the_run(
+        set_test, sandbox, tmp_path, capsys, monkeypatch):
+    from modelbenchtools import suites
+
+    set_setting(set_test, "ATTEMPT_EXECUTABLES", "helper")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "helper": "#!/bin/sh\n"})
+    real_chmod = os.chmod
+    monkeypatch.setattr(suites.os, "chmod", lambda path, mode: None if os.path.basename(
+        path) == "helper" else real_chmod(path, mode))
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 5
+    assert "attempt executable helper is not executable in the scratch copy" in (
+        capsys.readouterr().err)

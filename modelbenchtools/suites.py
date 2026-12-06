@@ -100,6 +100,19 @@ def _make_executable(folder, names):
                 os.chmod(os.path.join(top, name), 0o755)
 
 
+def _must_be_executable(folder, settings, names):
+    """Every file under folder named in names must be executable now, or the run stops: never go
+    ahead with the real program reachable in a stand-in's place."""
+    for top, _folders, files in os.walk(folder):
+        for name in files:
+            path = os.path.join(top, name)
+            if name in names and not os.access(path, os.X_OK):
+                kind = "stand-in" if name in settings.stand_ins else "attempt executable"
+                raise ExamError(f"{kind} {name} is not executable in the scratch copy ({path}); "
+                                "the run did not go ahead, so the real program could not be "
+                                "reached in its place.", 5)
+
+
 def _make_bin(scratch, settings, test_folder):
     folder = os.path.join(scratch, "bin")
     os.mkdir(folder)
@@ -200,7 +213,9 @@ def run_once(suite, settings, test_folder, sandbox_exec, raw_path, after=None):
     try:
         work = os.path.join(scratch, "work")
         _copy_folder(suite.tests_folder, work)
-        _make_executable(work, settings.stand_ins)
+        names = settings.stand_ins + (settings.attempt_executables if suite.program_inside else [])
+        _make_executable(work, names)
+        _must_be_executable(work, settings, names)
         program = _place_program(scratch, suite, work, settings)
         environment = environment_in(scratch, settings, test_folder)
         environment[settings.program_variable] = program

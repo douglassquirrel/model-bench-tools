@@ -12,6 +12,7 @@ PROGRAM_VARIABLE=GREET
 KEPT_BACK_TESTS=test_greet test_more
 STAND_INS_FOLDER=stand-ins
 STAND_INS=mailer
+ATTEMPT_EXECUTABLES=helper fake-ssh
 ALLOWED_TOOLS=sh cat
 PYTHON=/usr/bin/python3
 TOOLS_FOLDER=~/tools/bin
@@ -35,6 +36,7 @@ def test_reads_every_setting_from_a_valid_file(tmp_path, monkeypatch):
     assert settings.stand_ins_folder == "stand-ins"
     assert settings.stand_ins == ["mailer"]
     assert settings.allowed_tools == ["sh", "cat"]
+    assert settings.attempt_executables == ["helper", "fake-ssh"]
     assert settings.python == "/usr/bin/python3"
     assert settings.tools_folder == "/home/someone/tools/bin"
     assert settings.time_limit == 30
@@ -84,7 +86,9 @@ def test_takes_off_matching_quotes_and_keeps_an_equals_sign_in_a_value(tmp_path)
         ("GIVEN_SUITE=", "GIVEN_SUITE=../suite", "GIVEN_SUITE must be"),
         ("STAND_INS=mailer", "STAND_INS=bin/mailer", "STAND_INS must name"),
         ("ALLOWED_TOOLS=sh cat", "ALLOWED_TOOLS=/bin/sh", "ALLOWED_TOOLS must name"),
-        ("TIME_LIMIT=30", "TIME_LIMIT 30", "line 10 has no ="),
+        ("ATTEMPT_EXECUTABLES=helper fake-ssh", "ATTEMPT_EXECUTABLES=bin/helper",
+         "ATTEMPT_EXECUTABLES must name"),
+        ("TIME_LIMIT=30", "TIME_LIMIT 30", "line 11 has no ="),
         ("TIME_LIMIT=30", "TIME_LIMIT=30\nTIME_LIMIT=40", "TIME_LIMIT is given twice"),
     ],
 )
