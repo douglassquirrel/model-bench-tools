@@ -7,6 +7,7 @@ import sys
 from datetime import datetime, timezone
 
 from modelbenchtools.errors import ExamError
+from modelbenchtools.prove import prove
 from modelbenchtools.receive import receive
 from modelbenchtools.run import run
 from modelbenchtools.settings import read_settings
@@ -72,7 +73,7 @@ def _run_verb(arguments, now, sandbox_exec):
         return receive(folder, arguments.letters, arguments.source, arguments.sums, now)
     if arguments.verb == "run":
         return run(folder, arguments.letters, settings, now, sandbox_exec)
-    raise NotImplementedError(arguments.verb, settings, sandbox_exec)
+    return prove(folder, settings, now, sandbox_exec)
 
 
 def main(argv=None, now=_utc_now, sandbox_exec=SANDBOX_EXEC):
