@@ -31,11 +31,11 @@ def verify_received(test_folder, letter):
     return attempt
 
 
-def new_results_folder(test_folder, name, now):
+def new_results_folder(test_folder, name, now, prefix=""):
     """A new folder under results/NAME, named by the time; never one already there."""
     parent = os.path.join(test_folder, "results", name)
     os.makedirs(parent, exist_ok=True)
-    stamp = now().strftime("%Y%m%dT%H%M%SZ")
+    stamp = prefix + now().strftime("%Y%m%dT%H%M%SZ")
     number = 1
     while True:
         folder = os.path.join(parent, stamp if number == 1 else f"{stamp}-{number}")

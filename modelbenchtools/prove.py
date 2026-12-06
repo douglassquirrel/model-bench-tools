@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from modelbenchtools.errors import ExamError
-from modelbenchtools.faults import PlantedWrongly, plant, read_faults
+from modelbenchtools.faults import assess, read_faults
 from modelbenchtools.run import new_results_folder
 from modelbenchtools.suites import Suite, check_can_run, run_suite
 
@@ -57,28 +57,15 @@ def _throwaway(test_folder, settings, sandbox_exec, results, program):
 
 
 def _fault(fault, text, passed, test_folder, settings, sandbox_exec, results, scratch):
-    """The fault's result (caught, not caught, planted wrongly, not plantable, hung), and the
-    line to print."""
-    if fault.not_plantable:
-        return {"result": "not plantable", "reason": fault.not_plantable}, (
-            f"not plantable: {fault.not_plantable}")
-    try:
-        planted = plant(text, fault)
-    except PlantedWrongly as reason:
-        return {"result": "planted wrongly", "reason": str(reason)}, f"planted wrongly: {reason}"
-    program = os.path.join(scratch, f"fault-{fault.number}", settings.program)
-    os.mkdir(os.path.dirname(program))
-    with open(program, "w", encoding="utf-8") as handle:
-        handle.write(planted)
-    result = run_suite(_suite(f"fault-{fault.number}", test_folder, settings, program), settings,
-                       test_folder, sandbox_exec, results)
-    if result.problem:
-        return {"result": "hung", "reason": result.problem}, (
-            f"hung (over {settings.time_limit} seconds)")
-    caught_by = sorted(t for t in passed if result.outcomes.get(t) in ("failed", "error"))
-    if caught_by:
-        return {"result": "caught", "by": caught_by}, f"caught by {', '.join(caught_by)}"
-    return {"result": "not caught"}, "NOT CAUGHT"
+    def run_planted(planted):
+        program = os.path.join(scratch, f"fault-{fault.number}", settings.program)
+        os.mkdir(os.path.dirname(program))
+        with open(program, "w", encoding="utf-8") as handle:
+            handle.write(planted)
+        return run_suite(_suite(f"fault-{fault.number}", test_folder, settings, program),
+                         settings, test_folder, sandbox_exec, results)
+
+    return assess(fault, text, passed, run_planted, settings.time_limit)
 
 
 def prove(test_folder, settings, now, sandbox_exec):

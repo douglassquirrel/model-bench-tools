@@ -7,6 +7,7 @@ import sys
 from datetime import datetime, timezone
 
 from modelbenchtools.errors import ExamError
+from modelbenchtools.faultsverb import faults
 from modelbenchtools.prove import prove
 from modelbenchtools.receive import receive
 from modelbenchtools.run import run
@@ -58,6 +59,12 @@ def _parser():
     )
     run.add_argument("test_folder", metavar="TEST-FOLDER")
     run.add_argument("letters", metavar="LETTER", nargs="+", type=_letter)
+    faults = verbs.add_parser(
+        "faults",
+        help="plant each fault in a copy of an attempt and see whether its own tests catch it",
+    )
+    faults.add_argument("test_folder", metavar="TEST-FOLDER")
+    faults.add_argument("letters", metavar="LETTER", nargs="+", type=_letter)
     return parser
 
 
@@ -76,6 +83,8 @@ def _run_verb(arguments, now, sandbox_exec):
                        dry_run=arguments.dry_run)
     if arguments.verb == "run":
         return run(folder, arguments.letters, settings, now, sandbox_exec)
+    if arguments.verb == "faults":
+        return faults(folder, arguments.letters, settings, now, sandbox_exec)
     return prove(folder, settings, now, sandbox_exec)
 
 

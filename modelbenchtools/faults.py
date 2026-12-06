@@ -86,3 +86,23 @@ def plant(text, fault):
             raise PlantedWrongly(f"{replacement.find!r} found {found} times")
         text = text.replace(replacement.find, replacement.replace)
     return text
+
+
+def assess(fault, text, passed, run_planted, time_limit):
+    """One fault's result (caught, not caught, planted wrongly, not plantable, hung) and the words
+    to print. passed: the tests that passed in both runs before planting. run_planted(text): runs
+    the tests on a program with that text, returning a SuiteResult."""
+    if fault.not_plantable:
+        return {"result": "not plantable", "reason": fault.not_plantable}, (
+            f"not plantable: {fault.not_plantable}")
+    try:
+        planted = plant(text, fault)
+    except PlantedWrongly as reason:
+        return {"result": "planted wrongly", "reason": str(reason)}, f"planted wrongly: {reason}"
+    result = run_planted(planted)
+    if result.problem:
+        return {"result": "hung", "reason": result.problem}, f"hung (over {time_limit} seconds)"
+    caught_by = sorted(t for t in passed if result.outcomes.get(t) in ("failed", "error"))
+    if caught_by:
+        return {"result": "caught", "by": caught_by}, f"caught by {', '.join(caught_by)}"
+    return {"result": "not caught"}, "NOT CAUGHT"
