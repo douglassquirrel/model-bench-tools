@@ -155,3 +155,42 @@ def test_the_sandbox_is_told_to_refuse_the_real_program_each_stand_in_replaces(
         assert "/usr/bin/ssh" not in profile
         assert "REAL_1=/usr/bin/ssh" in call
         assert not any(part.startswith("REAL_") and "mailer" in part for part in call)
+
+
+def test_refuses_a_refused_program_that_is_not_on_the_system(set_test, sandbox, capsys):
+    from conftest import sandbox_calls
+
+    set_setting(set_test, "REFUSED_PROGRAMS", "no-such-program-anywhere")
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 2
+    assert "refused program no-such-program-anywhere is not in" in capsys.readouterr().err
+    assert sandbox_calls(sandbox) == []
+
+
+def test_refused_programs_are_given_to_the_sandbox_and_named_once_before_running(
+        set_test, sandbox, tmp_path, capsys):
+    from conftest import sandbox_calls
+
+    (set_test / "stand-ins" / "ssh").write_text("#!/bin/sh\necho stand-in ssh\n")
+    set_setting(set_test, "STAND_INS", "mailer ssh")
+    set_setting(set_test, "REFUSED_PROGRAMS", "ls")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    out = capsys.readouterr().out
+    assert out.count("refused in the sandbox:") == 1
+    assert out.startswith("refused in the sandbox: /usr/bin/ssh (stand-in ssh), /bin/ls "
+                          "(REFUSED_PROGRAMS)\n")
+    for call in sandbox_calls(sandbox):
+        assert "REAL_1=/usr/bin/ssh" in call
+        assert "REAL_2=/bin/ls" in call
+
+
+def test_prove_names_the_refused_programs_too_and_none_when_there_are_none(set_test, sandbox,
+                                                                          capsys):
+    import json
+
+    (set_test / "faults").mkdir()
+    (set_test / "faults" / "throwaway.json").write_text(json.dumps({"faults": [
+        {"number": 1, "replacements": [{"find": '"hello, "', "replace": '"hi, "'}]}]}))
+    assert main(["prove", str(set_test)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    assert capsys.readouterr().out.startswith("refused in the sandbox: none\n")

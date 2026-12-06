@@ -10,7 +10,7 @@ import tempfile
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faults import assess, read_faults
 from modelbenchtools.run import new_results_folder
-from modelbenchtools.suites import Suite, check_can_run, run_suite
+from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused
 
 
 def _suite(kind, test_folder, settings, program):
@@ -80,6 +80,7 @@ def _fault(fault, text, passed, test_folder, settings, sandbox_exec, results, sc
 
 def prove(test_folder, settings, now, sandbox_exec):
     check_can_run(settings, test_folder, sandbox_exec)
+    say_refused(settings)
     throwaway = os.path.join(test_folder, "throwaway", settings.program)
     if not os.path.isfile(throwaway):
         raise ExamError(f"no throwaway program at {throwaway}; write it first.", 2)

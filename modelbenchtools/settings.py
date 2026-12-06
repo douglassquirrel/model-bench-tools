@@ -15,6 +15,7 @@ KEYS = (
     "STAND_INS",
     "ALLOWED_TOOLS",
     "ATTEMPT_EXECUTABLES",
+    "REFUSED_PROGRAMS",
     "PYTHON",
     "TOOLS_FOLDER",
     "TIME_LIMIT",
@@ -36,6 +37,7 @@ class Settings:
     stand_ins: list[str]
     allowed_tools: list[str]
     attempt_executables: list[str]
+    refused_programs: list[str]
     python: str
     tools_folder: str
     time_limit: int
@@ -91,9 +93,12 @@ def _check(path, values):
         _refuse(path, "STAND_INS_FOLDER must be a folder inside the test folder")
     if values["GIVEN_SUITE"] and not _is_inside(values["GIVEN_SUITE"]):
         _refuse(path, "GIVEN_SUITE must be empty or a folder inside the test folder")
-    for key in ("STAND_INS", "ALLOWED_TOOLS", "ATTEMPT_EXECUTABLES"):
+    for key in ("STAND_INS", "ALLOWED_TOOLS", "ATTEMPT_EXECUTABLES", "REFUSED_PROGRAMS"):
         if not all(_is_file_name(name) for name in values[key].split()):
             _refuse(path, f"{key} must name programs, with no folder")
+    both = sorted(set(values["REFUSED_PROGRAMS"].split()) & set(values["ALLOWED_TOOLS"].split()))
+    if both:
+        _refuse(path, f"{', '.join(both)} is both in REFUSED_PROGRAMS and in ALLOWED_TOOLS")
     if not values["PYTHON"].startswith("/"):
         _refuse(path, "PYTHON must be an absolute path, such as /usr/bin/python3")
     limit = values["TIME_LIMIT"]
@@ -159,6 +164,7 @@ def read_settings(path):
         stand_ins=values["STAND_INS"].split(),
         allowed_tools=values["ALLOWED_TOOLS"].split(),
         attempt_executables=values["ATTEMPT_EXECUTABLES"].split(),
+        refused_programs=values["REFUSED_PROGRAMS"].split(),
         python=values["PYTHON"],
         tools_folder=os.path.expanduser(values["TOOLS_FOLDER"]),
         time_limit=int(values["TIME_LIMIT"]),

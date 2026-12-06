@@ -74,3 +74,41 @@ def test_the_real_sandbox_refuses_the_real_program_a_stand_in_replaces(set_test,
     capsys.readouterr()
     assert main(["run", str(set_test), "A"], now=fixed_now) == 0
     assert "A own tests: 2 passed, 0 failed, 0 errors" in capsys.readouterr().out
+
+
+LINKS_FAKE_SSH = """\
+import os
+import subprocess
+import tempfile
+import unittest
+
+
+class RefusedByName(unittest.TestCase):
+    def test_the_real_program_named_in_refused_programs_is_refused(self):
+        with self.assertRaises(PermissionError):
+            subprocess.run(["/usr/bin/ssh", "-V"], capture_output=True)
+
+    def test_the_stand_in_runs_under_its_own_name_and_linked_as_ssh(self):
+        folder = tempfile.mkdtemp()
+        os.symlink(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-ssh"),
+                   os.path.join(folder, "ssh"))
+        for command in (["fake-ssh"], [os.path.join(folder, "ssh")]):
+            done = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(done.stdout, "stand-in ssh\\n")
+"""
+
+
+@pytest.mark.skipif(not os.access("/usr/bin/ssh", os.X_OK), reason="needs /usr/bin/ssh to refuse")
+def test_the_real_sandbox_refuses_a_program_named_in_refused_programs(set_test, tmp_path, capsys):
+    set_setting(set_test, "PYTHON", "/usr/bin/python3")
+    (set_test / "stand-ins" / "fake-ssh").write_text("#!/bin/sh\necho stand-in ssh\n")
+    set_setting(set_test, "STAND_INS", "mailer fake-ssh")
+    set_setting(set_test, "REFUSED_PROGRAMS", "ssh")
+    receive_attempt(main, set_test, tmp_path, "A", {
+        "greet": GREET, "fake-ssh": "#!/bin/sh\necho stand-in ssh\n",
+        "test_refused.py": LINKS_FAKE_SSH})
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now) == 0
+    out = capsys.readouterr().out
+    assert "refused in the sandbox: /usr/bin/ssh (REFUSED_PROGRAMS)" in out
+    assert "A own tests: 2 passed, 0 failed, 0 errors" in out

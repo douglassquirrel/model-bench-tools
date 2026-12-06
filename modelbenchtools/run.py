@@ -5,7 +5,7 @@ import os
 import sys
 
 from modelbenchtools.receive import Refused, _files_under, _same_form
-from modelbenchtools.suites import Suite, check_can_run, run_suite
+from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused
 from modelbenchtools.sums import sum_of
 
 LABELS = {"kept-back": "kept-back tests", "own": "own tests", "given": "given suite"}
@@ -86,6 +86,7 @@ def _run_letter(test_folder, letter, settings, now, sandbox_exec):
 
 def run(test_folder, letters, settings, now, sandbox_exec):
     check_can_run(settings, test_folder, sandbox_exec)
+    say_refused(settings)
     refused = unfinished = 0
     for letter in letters:
         try:

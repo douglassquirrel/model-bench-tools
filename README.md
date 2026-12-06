@@ -177,6 +177,7 @@ Lists are separated by spaces.
 | `STAND_INS` | the stand-ins' names | `mailer` |
 | `ALLOWED_TOOLS` | further programs allowed on PATH, found in `/usr/bin:/bin:/usr/sbin:/sbin` | `sh cat` |
 | `ATTEMPT_EXECUTABLES` | further files made executable in an attempt's scratch copy only (its own stand-ins or helpers named otherwise); may be empty | `helper` |
+| `REFUSED_PROGRAMS` | further real programs, in `/usr/bin:/bin:/usr/sbin:/sbin`, the sandbox refuses to start (for a stand-in kept under another name); not also in `ALLOWED_TOOLS`; may be empty | `ssh scp` |
 | `PYTHON` | the Python that runs the tests (the oldest the work must run on) | `/usr/bin/python3` |
 | `TOOLS_FOLDER` | where `measure` finds ruff, pylint, vulture, radon and coverage | `~/exam-tools/bin` |
 | `TIME_LIMIT` | seconds allowed for one run of a test suite | `30` |
@@ -194,7 +195,10 @@ Lists are separated by spaces.
   stops (exit 5) before anything runs.
 - The sandbox refuses to start the real program each stand-in replaces: a stand-in named like a
   program in `/usr/bin:/bin:/usr/sbin:/sbin` (`ssh`) makes that program impossible to start
-  inside the sandbox, even by a test's own PATH.
+  inside the sandbox, even by a test's own PATH. So does each program named in `REFUSED_PROGRAMS`,
+  for a stand-in kept under another name. A file of the same name inside the scratch folder still
+  runs. `prove` and `run` say first which real programs are refused: `refused in the sandbox:
+  /usr/bin/ssh (REFUSED_PROGRAMS)`.
 - PATH holds only the stand-ins, `python3` (your `PYTHON`) and the allowed tools: never the real
   program a stand-in replaces. The environment is otherwise empty but for `HOME` and `TMPDIR` in the
   scratch folder, `PYTHONDONTWRITEBYTECODE=1`, `PYTHONIOENCODING=utf-8`, and `PROGRAM_VARIABLE` set
@@ -368,8 +372,8 @@ are not yet checked against the real programs.
   unreadable rather than guessing.
 - `faults` runs one fault after another, not in parallel.
 - The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
-  another name (`fake-ssh`) does not make `/usr/bin/ssh` refused. Name stand-ins as the programs
-  they replace.
+  another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
+  `REFUSED_PROGRAMS`.
 - With `PYTHON=/usr/bin/python3` (an Xcode launcher) each run's raw output starts with
   `python3: error: couldn't create cache file …/xcrun_db-… (errno=Operation not permitted)`: the
   launcher's cache is outside the scratch folder, where the sandbox denies writing. The tests run
@@ -391,6 +395,9 @@ are not yet checked against the real programs.
   be empty) to every `exam.conf`; a file without them is refused, naming them. Stand-ins are now
   executable in every scratch copy, and the sandbox refuses the real program each stand-in replaces.
   `prove` accepts tests listed in `EMPTY_MAY_PASS` passing on the empty program.
+- 6 December 2026: one more required setting: add `REFUSED_PROGRAMS=` (may be empty) to every `exam.conf`.
+  Name there the real programs the sandbox must refuse when a stand-in is kept under another name
+  (`standin-ssh` for `ssh`). `prove` and `run` now begin with a line naming the refused programs.
 
 ## Contributing
 

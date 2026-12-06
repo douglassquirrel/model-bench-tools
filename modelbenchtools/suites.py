@@ -73,6 +73,10 @@ def check_can_run(settings, test_folder, sandbox_exec):
         if not _system_program(name):
             raise ExamError(f"allowed tool {name} is not in {':'.join(SYSTEM_PATH)}; fix "
                             "ALLOWED_TOOLS.", 2)
+    for name in settings.refused_programs:
+        if not _system_program(name):
+            raise ExamError(f"refused program {name} is not in {':'.join(SYSTEM_PATH)}; fix "
+                            "REFUSED_PROGRAMS.", 2)
 
 
 def _system_program(name):
@@ -186,18 +190,31 @@ def environment_in(scratch, settings, test_folder):
     }
 
 
-def real_programs(settings):
-    """The real programs the stand-ins replace: each stand-in's name found in the system folders,
-    by its path and, if that is a link, by where it leads."""
+def refused(settings):
+    """The real programs the sandbox refuses, each with why: [(path, "stand-in ssh"), ...]. A
+    stand-in's name, then each name in REFUSED_PROGRAMS, found in the system folders, by its path
+    and, if that is a link, by where it leads."""
     found = []
-    for name in settings.stand_ins:
+    wanted = ([(name, f"stand-in {name}") for name in settings.stand_ins]
+              + [(name, "REFUSED_PROGRAMS") for name in settings.refused_programs])
+    for name, why in wanted:
         for folder in SYSTEM_PATH:
             path = os.path.join(folder, name)
             if os.access(path, os.X_OK) and not os.path.isdir(path):
                 for each in (path, os.path.realpath(path)):
-                    if each not in found:
-                        found.append(each)
+                    if each not in [known for known, _ in found]:
+                        found.append((each, why))
     return found
+
+
+def real_programs(settings):
+    return [path for path, _why in refused(settings)]
+
+
+def say_refused(settings):
+    """The line prove and run print first, so the refused programs are on record."""
+    listed = ", ".join(f"{path} ({why})" for path, why in refused(settings))
+    print(f"refused in the sandbox: {listed or 'none'}")
 
 
 def sandboxed(command, cwd, environment, scratch, sandbox_exec, time_limit, stdout_path,
