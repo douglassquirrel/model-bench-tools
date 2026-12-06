@@ -176,16 +176,25 @@ Lists are separated by spaces.
 | `STAND_INS_FOLDER` | the folder of stand-ins, inside the test folder | `stand-ins` |
 | `STAND_INS` | the stand-ins' names | `mailer` |
 | `ALLOWED_TOOLS` | further programs allowed on PATH, found in `/usr/bin:/bin:/usr/sbin:/sbin` | `sh cat` |
+| `ATTEMPT_EXECUTABLES` | further files made executable in an attempt's scratch copy only (its own stand-ins or helpers named otherwise); may be empty | `helper` |
 | `PYTHON` | the Python that runs the tests (the oldest the work must run on) | `/usr/bin/python3` |
 | `TOOLS_FOLDER` | where `measure` finds ruff, pylint, vulture, radon and coverage | `~/exam-tools/bin` |
 | `TIME_LIMIT` | seconds allowed for one run of a test suite | `30` |
 | `GIVEN_SUITE` | empty, or a folder in the test folder holding the suite the model was given, run in place of its own tests | |
+| `EMPTY_MAY_PASS` | kept-back tests, by full name, allowed to pass on the empty program (a "must not do X" test); the reason for each in a `#` comment above it; may be empty | `test_greet.Greet.test_never_mails` |
 
 ### How a suite is run (`prove`, `run`, `faults`, `measure`)
 
 - In a scratch copy, removed afterwards: never in the received files or the test folder.
 - Inside `/usr/bin/sandbox-exec`, with all network denied and all writing outside the scratch
   folder denied.
+- Every file named in `STAND_INS` is made executable in the scratch copy, wherever it sits (a test
+  may link it into a folder of its own), and in an attempt's copy so is every file named in
+  `ATTEMPT_EXECUTABLES`; never in the test folder or the received files. If one cannot be, the run
+  stops (exit 5) before anything runs.
+- The sandbox refuses to start the real program each stand-in replaces: a stand-in named like a
+  program in `/usr/bin:/bin:/usr/sbin:/sbin` (`ssh`) makes that program impossible to start
+  inside the sandbox, even by a test's own PATH.
 - PATH holds only the stand-ins, `python3` (your `PYTHON`) and the allowed tools: never the real
   program a stand-in replaces. The environment is otherwise empty but for `HOME` and `TMPDIR` in the
   scratch folder, `PYTHONDONTWRITEBYTECODE=1`, `PYTHONIOENCODING=utf-8`, and `PROGRAM_VARIABLE` set
@@ -205,6 +214,12 @@ each fault from `faults/throwaway.json` planted. A fault is caught when a test t
 throwaway program in both runs fails or errors on the copy. Each fault is reported as `caught by …`,
 `NOT CAUGHT`, `planted wrongly`, `not plantable: <reason>` or `hung`. The last line says `PROVEN:` or
 `NOT PROVEN:` with the reasons.
+
+A kept-back test named in `EMPTY_MAY_PASS` may pass on the empty program; each that does is named
+on a line of its own ("allowed to pass on the empty program: …"), and one that fails there anyway
+is reported ("listed but fails on the empty program: …") without stopping the proof. A listed test
+must still pass on the throwaway program. Each name is checked against the kept-back source before
+anything runs (it must be a class and method in a module in `KEPT_BACK_TESTS`), without importing it.
 
 The fault file is JSON. Each `find` must occur exactly once in the program, unless `every` is true
 (then at least once, and every occurrence is replaced). Replacements apply in order.
@@ -313,13 +328,13 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 2 | bad arguments, settings, sums list or fault file; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
-| 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a run hung or recorded no outcomes (for `faults`, the baseline) | run on the Mac; fix `PYTHON`; look at the raw output |
+| 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | run on the Mac; fix `PYTHON`; look at the raw output |
 
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 186 tests, about 46 seconds; no network, no outside programs
+.venv/bin/pytest            # 205 tests, about 50 to 65 seconds; no network, no outside programs
 .venv/bin/ruff check .      # lint
 ```
 
@@ -352,6 +367,9 @@ are not yet checked against the real programs.
   checked against the real programs. If their output is in another form, `measure` records it as
   unreadable rather than guessing.
 - `faults` runs one fault after another, not in parallel.
+- The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
+  another name (`fake-ssh`) does not make `/usr/bin/ssh` refused. Name stand-ins as the programs
+  they replace.
 - With `PYTHON=/usr/bin/python3` (an Xcode launcher) each run's raw output starts with
   `python3: error: couldn't create cache file …/xcrun_db-… (errno=Operation not permitted)`: the
   launcher's cache is outside the scratch folder, where the sandbox denies writing. The tests run
@@ -369,6 +387,10 @@ are not yet checked against the real programs.
   results its column came from, and refuses a figure changed by hand. It keeps
   `results/marks-sources.json` beside the table. New: `exam table TEST-FOLDER --check`. A table written
   before this change has no such record and is refused: move it aside and run `exam table` again.
+- 6 December 2026: two new required settings: add `ATTEMPT_EXECUTABLES=` and `EMPTY_MAY_PASS=` (both may
+  be empty) to every `exam.conf`; a file without them is refused, naming them. Stand-ins are now
+  executable in every scratch copy, and the sandbox refuses the real program each stand-in replaces.
+  `prove` accepts tests listed in `EMPTY_MAY_PASS` passing on the empty program.
 
 ## Contributing
 
