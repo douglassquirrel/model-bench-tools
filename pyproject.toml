@@ -9,6 +9,9 @@ markers = ["slow: needs real time (a real render, encode or speech); left out by
 
 [tool.coverage.run]
 branch = true
+# exam copies runner_shim.py into each run's scratch folder and runs it there, in another process
+# under the test's own Python, so coverage cannot follow it; tests/tier2/test_runner_shim.py pins it.
+omit = ["modelbenchtools/runner_shim.py"]
 
 [tool.ruff]
 target-version = "py39"

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.receive import receive
+from modelbenchtools.run import run
 from modelbenchtools.settings import read_settings
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
@@ -69,6 +70,8 @@ def _run_verb(arguments, now, sandbox_exec):
     settings = read_settings(os.path.join(folder, "exam.conf"))
     if arguments.verb == "receive":
         return receive(folder, arguments.letters, arguments.source, arguments.sums, now)
+    if arguments.verb == "run":
+        return run(folder, arguments.letters, settings, now, sandbox_exec)
     raise NotImplementedError(arguments.verb, settings, sandbox_exec)
 
 

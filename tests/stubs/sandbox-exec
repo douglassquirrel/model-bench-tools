@@ -1,0 +1,25 @@
+#!/bin/sh
+# Stand-in for /usr/bin/sandbox-exec in the tests. It records each argument, one to a line, in
+# sandbox-exec.log beside the link it was started by, counts its runs there (and passes the count
+# to the command as EXAM_STUB_RUN, so an invented test can behave differently in run 1 and run 2),
+# then runs the command WITHOUT a sandbox. The real sandbox is checked by test_real_sandbox.py.
+# Shell built-ins only: exam starts it with a PATH that holds no dirname or cat.
+here=${0%/*}
+log="$here/sandbox-exec.log"
+count=0
+if [ -f "$here/sandbox-exec.count" ]; then
+    read -r count < "$here/sandbox-exec.count"
+fi
+count=$((count + 1))
+echo "$count" > "$here/sandbox-exec.count"
+for argument in "$@"; do printf '%s\n' "$argument" >> "$log"; done
+printf -- '--end of call--\n' >> "$log"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -p|-f|-n|-D) shift 2 ;;
+        *) break ;;
+    esac
+done
+EXAM_STUB_RUN=$count
+export EXAM_STUB_RUN
+exec "$@"

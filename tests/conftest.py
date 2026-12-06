@@ -3,6 +3,7 @@ model-bench's test bank (CLAUDE.md, rule L1)."""
 
 import hashlib
 import os
+import sys
 from datetime import datetime, timezone
 
 import pytest
@@ -37,7 +38,7 @@ def test_folder(tmp_path):
     folder = tmp_path / "bench" / "greet-test"
     folder.mkdir(parents=True)
     (folder / "exam.conf").write_text(
-        SETTINGS.format(python="/usr/bin/python3", time_limit=20), encoding="utf-8"
+        SETTINGS.format(python=sys.executable, time_limit=20), encoding="utf-8"
     )
     return folder
 
@@ -55,3 +56,100 @@ def make_arrival(root, files):
     sums = root.parent / (root.name + "-sums.txt")
     sums.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return sums
+
+
+STUBS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stubs")
+
+GREET = """\
+#!/usr/bin/env python3
+import sys
+print("hello, " + (sys.argv[1] if len(sys.argv) > 1 else "world"))
+"""
+
+KEPT_BACK = """\
+import os
+import subprocess
+import unittest
+
+PROGRAM = os.environ["GREET"]
+
+
+class Greet(unittest.TestCase):
+    def test_greets_by_name(self):
+        done = subprocess.run([PROGRAM, "Ada"], capture_output=True, text=True)
+        self.assertEqual(done.stdout, "hello, Ada\\n")
+
+    def test_greets_the_world_by_default(self):
+        done = subprocess.run([PROGRAM], capture_output=True, text=True)
+        self.assertEqual(done.stdout, "hello, world\\n")
+"""
+
+MAILER = "#!/bin/sh\necho sent\n"
+
+OWN_TESTS = """\
+import os
+import subprocess
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Own(unittest.TestCase):
+    def test_says_hello(self):
+        done = subprocess.run([os.path.join(HERE, "greet"), "Bo"], capture_output=True, text=True)
+        self.assertEqual(done.stdout, "hello, Bo\\n")
+
+    def test_the_mailer_stand_in_is_on_path(self):
+        done = subprocess.run(["mailer"], capture_output=True, text=True)
+        self.assertEqual(done.stdout, "sent\\n")
+
+    def test_runs_with_a_clean_environment_and_one_folder_on_path(self):
+        self.assertEqual(os.environ["PYTHONDONTWRITEBYTECODE"], "1")
+        self.assertEqual(len(os.environ["PATH"].split(":")), 1)
+
+    def test_cannot_reach_a_real_program_left_off_path(self):
+        subprocess.run(["curl", "--version"], capture_output=True)
+"""
+
+
+@pytest.fixture
+def set_test(test_folder):
+    """The invented test's parts: kept-back tests, a stand-in, the throwaway program."""
+    (test_folder / "kept-back").mkdir()
+    (test_folder / "kept-back" / "test_greet.py").write_text(KEPT_BACK)
+    (test_folder / "stand-ins").mkdir()
+    (test_folder / "stand-ins" / "mailer").write_text(MAILER)
+    (test_folder / "throwaway").mkdir()
+    (test_folder / "throwaway" / "greet").write_text(GREET)
+    return test_folder
+
+
+@pytest.fixture
+def sandbox(tmp_path):
+    """A link, named sandbox-exec, to the stand-in; its log lands beside the link."""
+    folder = tmp_path / "stub-bin"
+    folder.mkdir()
+    link = folder / "sandbox-exec"
+    os.symlink(os.path.join(STUBS, "sandbox-exec"), link)
+    return link
+
+
+def sandbox_calls(link):
+    log = link.parent / "sandbox-exec.log"
+    text = log.read_text() if log.exists() else ""
+    return [call.split("\n") for call in text.split("--end of call--\n") if call]
+
+
+def receive_attempt(main, test_folder, tmp_path, letter, files):
+    arrival = tmp_path / ("arrived-" + letter)
+    sums = make_arrival(arrival, {letter + "/" + name: text for name, text in files.items()})
+    code = main(["receive", str(test_folder), letter, "--from", str(arrival), "--sums", str(sums)],
+                now=fixed_now)
+    assert code == 0
+
+
+def set_setting(test_folder, key, value):
+    path = test_folder / "exam.conf"
+    lines = [f"{key}={value}" if line.startswith(key + "=") else line
+             for line in path.read_text(encoding="utf-8").splitlines()]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
