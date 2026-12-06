@@ -18,6 +18,7 @@ PYTHON=/usr/bin/python3
 TOOLS_FOLDER=~/tools/bin
 TIME_LIMIT=30
 GIVEN_SUITE=
+EMPTY_MAY_PASS=
 """
 
 
@@ -41,6 +42,7 @@ def test_reads_every_setting_from_a_valid_file(tmp_path, monkeypatch):
     assert settings.tools_folder == "/home/someone/tools/bin"
     assert settings.time_limit == 30
     assert settings.given_suite == ""
+    assert settings.empty_may_pass == []
 
 
 def test_refuses_a_missing_key_naming_it(tmp_path):
@@ -113,3 +115,56 @@ def test_a_settings_file_that_is_not_utf8_is_a_plain_error(tmp_path):
         read_settings(path)
     assert caught.value.code == 2
     assert "not UTF-8 text" in caught.value.message
+
+
+KEPT_BACK = """\
+import unittest
+
+
+class Greet(unittest.TestCase):
+    def test_greets(self):
+        pass
+
+    def test_never_mails(self):
+        pass
+"""
+
+
+def with_kept_back(tmp_path, empty_may_pass):
+    (tmp_path / "kept-back").mkdir()
+    (tmp_path / "kept-back" / "test_greet.py").write_text(KEPT_BACK)
+    return write(tmp_path, VALID.replace("EMPTY_MAY_PASS=", f"EMPTY_MAY_PASS={empty_may_pass}"))
+
+
+def test_reads_the_tests_allowed_to_pass_on_the_empty_program(tmp_path):
+    settings = read_settings(with_kept_back(tmp_path, "test_greet.Greet.test_never_mails"))
+    assert settings.empty_may_pass == ["test_greet.Greet.test_never_mails"]
+
+
+@pytest.mark.parametrize("name, words", [
+    ("test_greet.Greet.test_missing", "test_greet.Greet.test_missing is not a kept-back test"),
+    ("test_greet.Other.test_greets", "test_greet.Other.test_greets is not a kept-back test"),
+    ("test_other.Greet.test_greets", "test_other is not in KEPT_BACK_TESTS"),
+    ("test_greets", "EMPTY_MAY_PASS must name tests as module.Class.test"),
+])
+def test_refuses_a_name_that_is_not_a_kept_back_test(tmp_path, name, words):
+    with pytest.raises(ExamError) as caught:
+        read_settings(with_kept_back(tmp_path, name))
+    assert caught.value.code == 2
+    assert words in caught.value.message
+
+
+def test_refuses_a_name_whose_module_file_is_missing_or_will_not_parse(tmp_path):
+    path = with_kept_back(tmp_path, "test_more.More.test_x")
+    with pytest.raises(ExamError) as caught:
+        read_settings(path)
+    assert "kept-back/test_more.py is not there" in caught.value.message
+    (tmp_path / "kept-back" / "test_more.py").write_text("def broken(:\n")
+    with pytest.raises(ExamError) as caught:
+        read_settings(path)
+    assert "kept-back/test_more.py does not parse" in caught.value.message
+
+
+def test_reads_two_listed_tests_from_one_module(tmp_path):
+    names = "test_greet.Greet.test_never_mails test_greet.Greet.test_greets"
+    assert read_settings(with_kept_back(tmp_path, names)).empty_may_pass == names.split()

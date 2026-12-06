@@ -21,6 +21,7 @@ PYTHON={python}
 TOOLS_FOLDER=/nowhere/bin
 TIME_LIMIT={time_limit}
 GIVEN_SUITE=
+EMPTY_MAY_PASS=
 """
 
 FIXED_TIME = datetime(2026, 12, 6, 17, 30, 5, tzinfo=timezone.utc)

@@ -31,14 +31,24 @@ def _empty(test_folder, settings, sandbox_exec, results, scratch):
                        sandbox_exec, results)
     _must_finish("empty", result)
     total = len(result.outcomes)
+    listed = set(settings.empty_may_pass)
     standing = sorted(test for test, outcome in result.outcomes.items()
                       if outcome not in ("failed", "error"))
-    if not standing:
-        print(f"empty program: all {total} kept-back tests fail")
-        return result, True
-    print(f"empty program: {len(standing)} of {total} kept-back tests do not fail, which proves "
-          f"nothing: {', '.join(standing)}")
-    return result, False
+    allowed = [test for test in standing if test in listed]
+    standing = [test for test in standing if test not in listed]
+    failing_listed = sorted(test for test in listed if test not in allowed)
+    ok = not standing
+    if ok:
+        others = " other" if allowed else ""
+        print(f"empty program: all {total - len(allowed)}{others} kept-back tests fail")
+    else:
+        print(f"empty program: {len(standing)} of {total} kept-back tests do not fail, which "
+              f"proves nothing: {', '.join(standing)}")
+    if allowed:
+        print(f"allowed to pass on the empty program: {', '.join(allowed)}")
+    if failing_listed:
+        print(f"listed but fails on the empty program: {', '.join(failing_listed)}")
+    return result, ok
 
 
 def _throwaway(test_folder, settings, sandbox_exec, results, program):

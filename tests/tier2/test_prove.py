@@ -133,3 +133,57 @@ def test_gives_up_when_the_throwaway_program_hangs(set_test, sandbox, capsys):
     assert prove(set_test, sandbox) == 5
     assert ("the throwaway program's run hung in run 1 (over 1 seconds); nothing is proven"
             in capsys.readouterr().err)
+
+
+NEVER_MAILS = """\
+import os
+import subprocess
+import unittest
+
+PROGRAM = os.environ["GREET"]
+
+
+class Never(unittest.TestCase):
+    def test_never_prints_an_error(self):
+        try:
+            done = subprocess.run([PROGRAM, "Ada"], capture_output=True, text=True)
+        except OSError:
+            return
+        self.assertEqual(done.stderr, "")
+"""
+
+
+def with_never(test_folder, listed):
+    (test_folder / "kept-back" / "test_never.py").write_text(NEVER_MAILS)
+    set_setting(test_folder, "KEPT_BACK_TESTS", "test_greet test_never")
+    set_setting(test_folder, "EMPTY_MAY_PASS", listed)
+    write_faults(test_folder, CAUGHT_BY_BOTH)
+
+
+def test_a_listed_test_may_pass_on_the_empty_program_and_is_named(set_test, sandbox, capsys):
+    with_never(set_test, "test_never.Never.test_never_prints_an_error")
+    assert prove(set_test, sandbox) == 0
+    out = capsys.readouterr().out
+    assert "empty program: all 2 other kept-back tests fail" in out
+    assert "allowed to pass on the empty program: test_never.Never.test_never_prints_an_error" in out
+    assert out.strip().splitlines()[-1].startswith("PROVEN:")
+
+
+def test_a_listed_test_that_fails_on_the_empty_program_is_reported_and_does_not_stop_the_proof(
+        set_test, sandbox, capsys):
+    with_never(set_test, "test_greet.Greet.test_greets_by_name")
+    (set_test / "kept-back" / "test_never.py").unlink()
+    set_setting(set_test, "KEPT_BACK_TESTS", "test_greet")
+    assert prove(set_test, sandbox) == 0
+    out = capsys.readouterr().out
+    assert ("listed but fails on the empty program: test_greet.Greet.test_greets_by_name"
+            in out)
+    assert out.strip().splitlines()[-1].startswith("PROVEN:")
+
+
+def test_a_listed_test_must_still_pass_on_the_throwaway_program(set_test, sandbox, capsys):
+    with_never(set_test, "test_never.Never.test_never_prints_an_error")
+    program = set_test / "throwaway" / "greet"
+    program.write_text(program.read_text() + "import sys as _s\n_s.stderr.write('oops')\n")
+    assert prove(set_test, sandbox) == 4
+    assert "NOT PROVEN: a test does not pass on the throwaway program." in capsys.readouterr().out

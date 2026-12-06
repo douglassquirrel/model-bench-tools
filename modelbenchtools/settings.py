@@ -1,5 +1,6 @@
 """Reading a test folder's exam.conf: KEY=value lines, read and never run."""
 
+import ast
 import os
 import re
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ KEYS = (
     "TOOLS_FOLDER",
     "TIME_LIMIT",
     "GIVEN_SUITE",
+    "EMPTY_MAY_PASS",
 )
 
 _NAME = re.compile(r"[A-Za-z0-9_.+-]+")
@@ -38,6 +40,7 @@ class Settings:
     tools_folder: str
     time_limit: int
     given_suite: str
+    empty_may_pass: list[str]
 
 
 def _refuse(path, problem):
@@ -98,6 +101,35 @@ def _check(path, values):
         _refuse(path, "TIME_LIMIT must be a whole number of seconds, at least 1")
 
 
+def _check_empty_may_pass(path, names, modules):
+    """Each name must be a test defined in a kept-back module: read with ast, never imported."""
+    kept_back = os.path.join(os.path.dirname(os.path.abspath(path)), "kept-back")
+    trees = {}
+    for name in names:
+        parts = name.split(".")
+        if len(parts) < 3 or not all(_VARIABLE.fullmatch(part) for part in parts):
+            _refuse(path, f"EMPTY_MAY_PASS must name tests as module.Class.test, not {name!r}")
+        module, class_name, method = ".".join(parts[:-2]), parts[-2], parts[-1]
+        if module not in modules:
+            _refuse(path, f"EMPTY_MAY_PASS names {name}, but {module} is not in KEPT_BACK_TESTS")
+        if module not in trees:
+            source = os.path.join(kept_back, *module.split(".")) + ".py"
+            shown = "kept-back/" + module.replace(".", "/") + ".py"
+            try:
+                with open(source, encoding="utf-8") as handle:
+                    trees[module] = ast.parse(handle.read())
+            except FileNotFoundError:
+                _refuse(path, f"EMPTY_MAY_PASS names {name}, but {shown} is not there")
+            except (SyntaxError, ValueError):
+                _refuse(path, f"EMPTY_MAY_PASS names {name}, but {shown} does not parse")
+        defined = any(isinstance(node, ast.ClassDef) and node.name == class_name and any(
+            isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == method
+            for item in node.body) for node in trees[module].body)
+        if not defined:
+            _refuse(path, f"EMPTY_MAY_PASS: {name} is not a kept-back test (no such class and "
+                    "method in its module)")
+
+
 def read_settings(path):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -118,6 +150,7 @@ def read_settings(path):
     if missing:
         _refuse(path, "missing setting " + ", ".join(missing))
     _check(path, values)
+    _check_empty_may_pass(path, values["EMPTY_MAY_PASS"].split(), values["KEPT_BACK_TESTS"].split())
     return Settings(
         program=values["PROGRAM"],
         program_variable=values["PROGRAM_VARIABLE"],
@@ -130,4 +163,5 @@ def read_settings(path):
         tools_folder=os.path.expanduser(values["TOOLS_FOLDER"]),
         time_limit=int(values["TIME_LIMIT"]),
         given_suite=values["GIVEN_SUITE"],
+        empty_may_pass=values["EMPTY_MAY_PASS"].split(),
     )
