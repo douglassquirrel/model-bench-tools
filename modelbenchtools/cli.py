@@ -79,6 +79,8 @@ def _parser():
         help="add each fully marked letter's column to results/marks.md, leaving earlier ones",
     )
     table.add_argument("test_folder", metavar="TEST-FOLDER")
+    table.add_argument("--check", action="store_true",
+                       help="only check every figure against its raw results; write nothing")
     return parser
 
 
@@ -93,7 +95,7 @@ def _run_verb(arguments, now, sandbox_exec):
                         "exam.conf.", 2)
     settings = read_settings(os.path.join(folder, "exam.conf"))
     if arguments.verb == "table":
-        return table(folder)
+        return table(folder, check=arguments.check)
     if arguments.verb == "receive":
         return receive(folder, arguments.letters, arguments.source, arguments.sums, now,
                        dry_run=arguments.dry_run)

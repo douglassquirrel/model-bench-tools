@@ -158,3 +158,140 @@ def test_coverage_of_a_program_with_no_branches_says_no_branches(test_folder):
     table(test_folder)
     lines = (test_folder / "results" / "marks.md").read_text().splitlines()
     assert lines[10] == "| coverage of lines, branches | 100.0%, no branches |"
+
+
+SOURCES = {"run": "20261206T173005Z", "faults": "faults-20261206T173005Z",
+           "measure": "measure-20261206T173005Z"}
+
+
+def sources(test_folder):
+    return json.loads((test_folder / "results" / "marks-sources.json").read_text())
+
+
+def test_records_which_result_folders_each_column_came_from_and_never_changes_an_entry(
+        test_folder):
+    complete(test_folder, "A")
+    complete(test_folder, "B", BAD_RUN, BAD_FAULTS, BAD_MEASURE)
+    table(test_folder)
+    assert sources(test_folder) == {"A": SOURCES, "B": SOURCES}
+    results(test_folder, "A", "20261206T180000Z", GOOD_RUN)
+    complete(test_folder, "C", stamp="20261206T181500Z")
+    table(test_folder)
+    assert sources(test_folder) == {
+        "A": SOURCES, "B": SOURCES,
+        "C": {"run": "20261206T181500Z", "faults": "faults-20261206T181500Z",
+              "measure": "measure-20261206T181500Z"}}
+
+
+def written_ab(test_folder):
+    complete(test_folder, "A")
+    complete(test_folder, "B", BAD_RUN, BAD_FAULTS, BAD_MEASURE)
+    table(test_folder)
+    return test_folder / "results" / "marks.md"
+
+
+def test_refuses_a_figure_changed_by_hand_naming_the_cell_and_both_values(test_folder, capsys):
+    marks = written_ab(test_folder)
+    marks.write_text(marks.read_text().replace("| unsteady tests | 1 | 0 |",
+                                               "| unsteady tests | 9 | 0 |"))
+    complete(test_folder, "C")
+    before, sources_before = marks.read_bytes(), sources(test_folder)
+    capsys.readouterr()
+    assert table(test_folder) == 2
+    err = capsys.readouterr().err
+    assert "A, unsteady tests: the table says 9, the raw results give 1" in err
+    assert marks.read_bytes() == before
+    assert sources(test_folder) == sources_before
+
+
+def test_names_every_cell_that_differs(test_folder, capsys):
+    marks = written_ab(test_folder)
+    text = marks.read_text().replace("| pylint score | 8.5 | unreadable |",
+                                     "| pylint score | 9.5 | 7 |")
+    marks.write_text(text)
+    capsys.readouterr()
+    assert table(test_folder) == 2
+    err = capsys.readouterr().err
+    assert "A, pylint score: the table says 9.5, the raw results give 8.5" in err
+    assert "B, pylint score: the table says 7, the raw results give unreadable" in err
+
+
+def test_a_later_result_of_a_letter_in_the_table_is_not_a_difference(test_folder, capsys):
+    marks = written_ab(test_folder)
+    before = marks.read_bytes()
+    complete(test_folder, "A", BAD_RUN, BAD_FAULTS, BAD_MEASURE, stamp="20261206T200000Z")
+    capsys.readouterr()
+    assert table(test_folder) == 0
+    assert "nothing to add" in capsys.readouterr().out
+    assert marks.read_bytes() == before
+
+
+def test_refuses_when_a_recorded_result_folder_is_missing(test_folder, capsys):
+    import shutil
+
+    written_ab(test_folder)
+    shutil.rmtree(test_folder / "results" / "A" / "faults-20261206T173005Z")
+    capsys.readouterr()
+    assert table(test_folder) == 2
+    assert "A's column came from results/A/faults-20261206T173005Z, which is missing" in (
+        capsys.readouterr().err)
+
+
+def test_refuses_a_letter_in_the_table_with_no_record_of_its_results(test_folder, capsys):
+    written_ab(test_folder)
+    os.remove(test_folder / "results" / "marks-sources.json")
+    capsys.readouterr()
+    assert table(test_folder) == 2
+    err = capsys.readouterr().err
+    assert "no record of which results the columns A, B came from" in err
+    assert "move" in err
+
+
+def test_an_escaped_bar_typed_into_a_judgement_cell_is_one_cell(test_folder):
+    marks = written_ab(test_folder)
+    marks.write_text(marks.read_text().replace("| safe |  |  |", "| safe | yes \\| mostly | no |"))
+    complete(test_folder, "C")
+    assert table(test_folder) == 0
+    assert "| safe | yes \\| mostly | no |  |" in marks.read_text()
+
+
+def test_a_table_line_is_split_only_on_unescaped_bars():
+    from modelbenchtools.table import _split
+
+    assert _split("| safe | yes \\| mostly |  |") == ["safe", "yes \\| mostly", ""]
+
+
+def snapshot_results(test_folder):
+    return {p: p.read_bytes() for p in (test_folder / "results").rglob("*") if p.is_file()}
+
+
+def test_check_passes_an_unchanged_table_names_letters_not_in_it_and_writes_nothing(
+        test_folder, capsys):
+    written_ab(test_folder)
+    complete(test_folder, "C")
+    before = snapshot_results(test_folder)
+    capsys.readouterr()
+    assert main(["table", str(test_folder), "--check"]) == 0
+    out = capsys.readouterr().out
+    assert "every figure of A, B matches its raw results" in out
+    assert "C is not in the table yet" in out
+    assert snapshot_results(test_folder) == before
+
+
+def test_check_refuses_a_figure_changed_by_hand(test_folder, capsys):
+    marks = written_ab(test_folder)
+    marks.write_text(marks.read_text().replace("| --help lines | 3 | hung |",
+                                               "| --help lines | 4 | hung |"))
+    before = snapshot_results(test_folder)
+    capsys.readouterr()
+    assert main(["table", str(test_folder), "--check"]) == 2
+    assert "A, --help lines: the table says 4, the raw results give 3" in capsys.readouterr().err
+    assert snapshot_results(test_folder) == before
+
+
+def test_check_with_no_table_yet_has_nothing_to_check(test_folder, capsys):
+    complete(test_folder, "A")
+    assert main(["table", str(test_folder), "--check"]) == 0
+    out = capsys.readouterr().out
+    assert "no table yet" in out
+    assert not (test_folder / "results" / "marks.md").exists()
