@@ -139,3 +139,19 @@ def test_an_attempt_executable_that_cannot_be_made_executable_stops_the_run(
     assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 5
     assert "attempt executable helper is not executable in the scratch copy" in (
         capsys.readouterr().err)
+
+
+def test_the_sandbox_is_told_to_refuse_the_real_program_each_stand_in_replaces(
+        set_test, sandbox, tmp_path):
+    from conftest import sandbox_calls
+
+    (set_test / "stand-ins" / "ssh").write_text("#!/bin/sh\necho stand-in ssh\n")
+    set_setting(set_test, "STAND_INS", "mailer ssh")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox))
+    for call in sandbox_calls(sandbox):
+        profile = "\n".join(call[1:call.index("-D")])
+        assert '(deny process-exec (literal (param "REAL_1")))' in profile
+        assert "/usr/bin/ssh" not in profile
+        assert "REAL_1=/usr/bin/ssh" in call
+        assert not any(part.startswith("REAL_") and "mailer" in part for part in call)

@@ -46,3 +46,31 @@ def test_the_real_sandbox_denies_network_and_outside_writes_and_runs_the_macs_py
     assert "A kept-back tests: 2 passed, 0 failed, 0 errors, 0 skipped, 0 unsteady" in out
     assert "A own tests: 2 passed, 0 failed, 0 errors, 0 skipped, 0 unsteady" in out
     assert not outside.exists()
+
+
+REAL_SSH = """\
+import subprocess
+import unittest
+
+
+class RealProgram(unittest.TestCase):
+    def test_the_real_program_a_stand_in_replaces_is_refused(self):
+        with self.assertRaises(PermissionError):
+            subprocess.run(["/usr/bin/ssh", "-V"], capture_output=True)
+
+    def test_the_stand_in_of_that_name_still_runs(self):
+        done = subprocess.run(["ssh"], capture_output=True, text=True)
+        self.assertEqual(done.stdout, "stand-in ssh\\n")
+"""
+
+
+@pytest.mark.skipif(not os.access("/usr/bin/ssh", os.X_OK), reason="needs /usr/bin/ssh to refuse")
+def test_the_real_sandbox_refuses_the_real_program_a_stand_in_replaces(set_test, tmp_path,
+                                                                      capsys):
+    set_setting(set_test, "PYTHON", "/usr/bin/python3")
+    (set_test / "stand-ins" / "ssh").write_text("#!/bin/sh\necho stand-in ssh\n")
+    set_setting(set_test, "STAND_INS", "mailer ssh")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_real.py": REAL_SSH})
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now) == 0
+    assert "A own tests: 2 passed, 0 failed, 0 errors" in capsys.readouterr().out

@@ -16,6 +16,7 @@ from modelbenchtools.suites import (
     check_can_run,
     environment_in,
     new_scratch,
+    real_programs,
     run_once,
     sandboxed,
 )
@@ -151,7 +152,8 @@ def _help(measuring, program):
         os.chmod(copy, 0o755)
         raw = os.path.join(measuring.results, "help.txt")
         code = sandboxed([copy, "--help"], scratch, environment, scratch, measuring.sandbox_exec,
-                         settings.time_limit, raw, raw.replace(".txt", ".stderr.txt"))
+                         settings.time_limit, raw, raw.replace(".txt", ".stderr.txt"),
+                         deny_exec=real_programs(settings))
         if code is None:
             return {"hung": f"over {settings.time_limit} seconds"}
         with open(raw, encoding="utf-8", errors="replace") as handle:

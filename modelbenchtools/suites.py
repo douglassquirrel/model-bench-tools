@@ -186,12 +186,31 @@ def environment_in(scratch, settings, test_folder):
     }
 
 
+def real_programs(settings):
+    """The real programs the stand-ins replace: each stand-in's name found in the system folders,
+    by its path and, if that is a link, by where it leads."""
+    found = []
+    for name in settings.stand_ins:
+        for folder in SYSTEM_PATH:
+            path = os.path.join(folder, name)
+            if os.access(path, os.X_OK) and not os.path.isdir(path):
+                for each in (path, os.path.realpath(path)):
+                    if each not in found:
+                        found.append(each)
+    return found
+
+
 def sandboxed(command, cwd, environment, scratch, sandbox_exec, time_limit, stdout_path,
-              stderr_path=None):
+              stderr_path=None, deny_exec=()):
     """Runs command inside the sandbox, writing allowed only under scratch. Its output goes to new
     files (stderr with stdout unless stderr_path is given). Returns the exit code, or None when it
-    was killed, with its whole process group, at the time limit."""
-    full = [sandbox_exec, "-p", PROFILE, "-D", "SCRATCH=" + scratch, *command]
+    was killed, with its whole process group, at the time limit. deny_exec: programs the sandbox
+    refuses to start (their paths given as parameters, never pasted into the profile)."""
+    profile = PROFILE + "".join(f'(deny process-exec (literal (param "REAL_{n}")))\n'
+                                for n in range(1, len(deny_exec) + 1))
+    parameters = [part for n, path in enumerate(deny_exec, start=1)
+                  for part in ("-D", f"REAL_{n}={path}")]
+    full = [sandbox_exec, "-p", profile, "-D", "SCRATCH=" + scratch, *parameters, *command]
     with contextlib.ExitStack() as files:
         out = files.enter_context(open(stdout_path, "x", encoding="utf-8"))
         err = (files.enter_context(open(stderr_path, "x", encoding="utf-8")) if stderr_path
@@ -225,7 +244,7 @@ def run_once(suite, settings, test_folder, sandbox_exec, raw_path, after=None):
         command = [settings.python, shim, "--out", outcomes]
         command += ["--modules", *suite.modules] if suite.modules else ["--discover"]
         if sandboxed(command, work, environment, scratch, sandbox_exec, settings.time_limit,
-                     raw_path) is None:
+                     raw_path, deny_exec=real_programs(settings)) is None:
             return "hung", None
         try:
             with open(outcomes, encoding="utf-8") as handle:
