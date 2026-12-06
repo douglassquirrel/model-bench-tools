@@ -92,6 +92,14 @@ def _copy_folder(source, target):
             shutil.copyfile(os.path.join(top, name), os.path.join(here, name))
 
 
+def _make_executable(folder, names):
+    """Each file named in names, anywhere under folder (a scratch copy), made executable."""
+    for top, _folders, files in os.walk(folder):
+        for name in files:
+            if name in names:
+                os.chmod(os.path.join(top, name), 0o755)
+
+
 def _make_bin(scratch, settings, test_folder):
     folder = os.path.join(scratch, "bin")
     os.mkdir(folder)
@@ -192,6 +200,7 @@ def run_once(suite, settings, test_folder, sandbox_exec, raw_path, after=None):
     try:
         work = os.path.join(scratch, "work")
         _copy_folder(suite.tests_folder, work)
+        _make_executable(work, settings.stand_ins)
         program = _place_program(scratch, suite, work, settings)
         environment = environment_in(scratch, settings, test_folder)
         environment[settings.program_variable] = program

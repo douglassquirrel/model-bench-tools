@@ -1,0 +1,74 @@
+"""Tier 2: stand-ins stay executable in scratch copies, and the real programs they replace are never
+run (PLAN.md, request 03)."""
+
+import os
+import stat
+
+import pytest
+from conftest import GREET, MAILER, fixed_now, receive_attempt, set_setting
+
+from modelbenchtools.cli import main
+
+# A test written the way model-bench's are: it links the stand-in that sits beside it into a folder
+# of its own under the real program's name, and finds the program on a PATH with that folder first,
+# then a "system" folder.
+LINKS = """\
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SYSTEM = {system!r}
+
+
+class Links(unittest.TestCase):
+    def test_finds_the_stand_in_first(self):
+        folder = tempfile.mkdtemp()
+        os.symlink(os.path.join(HERE, "mailer"), os.path.join(folder, "mailer"))
+        found = shutil.which("mailer", path=folder + ":" + SYSTEM)
+        done = subprocess.run([found], capture_output=True, text=True)
+        self.assertEqual(done.stdout, "sent\\n")
+"""
+
+REAL = "#!/bin/sh\necho ran >> \"${0%/*}/real-mailer-ran.log\"\necho REAL\n"
+
+
+@pytest.fixture
+def system(tmp_path):
+    """An invented "real" mailer that leaves a mark when it runs."""
+    folder = tmp_path / "system"
+    folder.mkdir()
+    (folder / "mailer").write_text(REAL)
+    os.chmod(folder / "mailer", 0o755)
+    return folder
+
+
+def real_ran(system):
+    return (system / "real-mailer-ran.log").exists()
+
+
+def test_a_kept_back_stand_in_is_executable_in_the_copy_and_the_real_program_never_runs(
+        set_test, sandbox, system, tmp_path, capsys):
+    (set_test / "kept-back" / "mailer").write_text(MAILER)
+    (set_test / "kept-back" / "test_links.py").write_text(LINKS.format(system=str(system)))
+    set_setting(set_test, "KEPT_BACK_TESTS", "test_greet test_links")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    assert "A kept-back tests: 3 passed, 0 failed" in capsys.readouterr().out
+    assert not real_ran(system)
+    assert not os.access(set_test / "kept-back" / "mailer", os.X_OK)
+
+
+def test_an_attempts_own_stand_in_works_and_the_received_copy_stays_without_execute_bits(
+        set_test, sandbox, system, tmp_path, capsys):
+    receive_attempt(main, set_test, tmp_path, "A", {
+        "greet": GREET, "mailer": MAILER, "test_links.py": LINKS.format(system=str(system))})
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    assert "A own tests: 1 passed, 0 failed" in capsys.readouterr().out
+    assert not real_ran(system)
+    received = set_test / "attempts" / "A" / "mailer"
+    assert stat.S_IMODE(os.stat(received).st_mode) == 0o444
