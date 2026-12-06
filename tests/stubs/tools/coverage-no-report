@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stand-in for a measuring tool in the tests: it records its arguments, one to a line, in a log
+# beside the link it was started by, and prints canned output. Shell built-ins only.
+here=${0%/*}
+name=${0##*/}
+for argument in "$@"; do printf '%s\n' "$argument" >> "$here/$name.log"; done
+printf -- '--end of call--\n' >> "$here/$name.log"
+# Like the coverage stand-in, but its json writes no report.
+case "$1" in
+    run)
+        shift
+        while [ $# -gt 0 ]; do
+            case "$1" in --*) shift ;; *) break ;; esac
+        done
+        exec "$@" ;;
+esac

@@ -3,6 +3,7 @@ suite is run"). Shared by exam prove and exam run."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -31,18 +32,21 @@ PROFILE = """\
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
 SHIM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner_shim.py")
+WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coverage_wrapper.py")
 
 
 @dataclass
 class Suite:
     """kind: kept-back, own or given. The program is copied in beside the tests (program_inside)
-    or into a folder of its own; modules None means the tests are found by discovery."""
+    or into a folder of its own; modules None means the tests are found by discovery. coverage,
+    if given, is the coverage program: the program is then run under it, through the wrapper."""
 
     kind: str
     tests_folder: str
     program: str
     modules: list[str] | None = None
     program_inside: bool = False
+    coverage: str = ""
 
 
 @dataclass
@@ -111,7 +115,26 @@ def _place_program(scratch, suite, work, settings):
             shutil.copyfile(suite.program, path)
     if os.path.isfile(path):
         os.chmod(path, 0o755)
+    if suite.coverage:
+        return _place_wrapper(scratch, path, suite.coverage)
     return path
+
+
+def _place_wrapper(scratch, program, coverage):
+    """The coverage wrapper in the program's place; the program itself beside it."""
+    real = os.path.join(scratch, "real")
+    os.mkdir(real)
+    if os.path.isfile(program):
+        os.rename(program, os.path.join(real, os.path.basename(program)))
+    os.mkdir(os.path.join(scratch, "coverage"))
+    where = {"coverage": coverage, "data": os.path.join(scratch, "coverage", "data"),
+             "program": os.path.join(real, os.path.basename(program))}
+    with open(os.path.join(os.path.dirname(program), "coverage-wrapper.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump(where, handle)
+    shutil.copyfile(WRAPPER, program)
+    os.chmod(program, 0o755)
+    return program
 
 
 def _remove(scratch):
@@ -123,43 +146,71 @@ def _remove(scratch):
     shutil.rmtree(scratch, onerror=writable_then_retry)
 
 
-def run_once(suite, settings, test_folder, sandbox_exec, raw_path):
-    """One run: ("finished", outcomes), ("hung", None) or ("did not finish", None)."""
-    scratch = os.path.realpath(tempfile.mkdtemp(prefix="exam-"))
+def new_scratch():
+    """A scratch folder, its path resolved (macOS's temporary folder is a link)."""
+    return os.path.realpath(tempfile.mkdtemp(prefix="exam-"))
+
+
+def environment_in(scratch, settings, test_folder):
+    """The environment a model's code runs with: PATH only the stand-ins, python3 and the allowed
+    tools; HOME and TMPDIR inside the scratch folder."""
+    for name in ("home", "tmp"):
+        os.mkdir(os.path.join(scratch, name))
+    return {
+        "PATH": _make_bin(scratch, settings, test_folder),
+        "HOME": os.path.join(scratch, "home"),
+        "TMPDIR": os.path.join(scratch, "tmp"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONIOENCODING": "utf-8",
+    }
+
+
+def sandboxed(command, cwd, environment, scratch, sandbox_exec, time_limit, stdout_path,
+              stderr_path=None):
+    """Runs command inside the sandbox, writing allowed only under scratch. Its output goes to new
+    files (stderr with stdout unless stderr_path is given). Returns the exit code, or None when it
+    was killed, with its whole process group, at the time limit."""
+    full = [sandbox_exec, "-p", PROFILE, "-D", "SCRATCH=" + scratch, *command]
+    with contextlib.ExitStack() as files:
+        out = files.enter_context(open(stdout_path, "x", encoding="utf-8"))
+        err = (files.enter_context(open(stderr_path, "x", encoding="utf-8")) if stderr_path
+               else subprocess.STDOUT)
+        process = subprocess.Popen(full, cwd=cwd, env=environment, stdout=out, stderr=err,
+                                   start_new_session=True)
+        try:
+            return process.wait(timeout=time_limit)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            return None
+
+
+def run_once(suite, settings, test_folder, sandbox_exec, raw_path, after=None):
+    """One run: ("finished", outcomes), ("hung", None) or ("did not finish", None). after, if
+    given, is called with the scratch folder when the run finished, before it is removed."""
+    scratch = new_scratch()
     try:
         work = os.path.join(scratch, "work")
         _copy_folder(suite.tests_folder, work)
         program = _place_program(scratch, suite, work, settings)
-        for name in ("home", "tmp"):
-            os.mkdir(os.path.join(scratch, name))
+        environment = environment_in(scratch, settings, test_folder)
+        environment[settings.program_variable] = program
         shim = os.path.join(scratch, "exam-runner.py")
         shutil.copyfile(SHIM, shim)
         outcomes = os.path.join(scratch, "outcomes.json")
-        environment = {
-            "PATH": _make_bin(scratch, settings, test_folder),
-            "HOME": os.path.join(scratch, "home"),
-            "TMPDIR": os.path.join(scratch, "tmp"),
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONIOENCODING": "utf-8",
-            settings.program_variable: program,
-        }
-        command = [sandbox_exec, "-p", PROFILE, "-D", "SCRATCH=" + scratch,
-                   settings.python, shim, "--out", outcomes]
+        command = [settings.python, shim, "--out", outcomes]
         command += ["--modules", *suite.modules] if suite.modules else ["--discover"]
-        with open(raw_path, "x", encoding="utf-8") as raw:
-            process = subprocess.Popen(command, cwd=work, env=environment, stdout=raw,
-                                       stderr=subprocess.STDOUT, start_new_session=True)
-            try:
-                process.wait(timeout=settings.time_limit)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
-                return "hung", None
+        if sandboxed(command, work, environment, scratch, sandbox_exec, settings.time_limit,
+                     raw_path) is None:
+            return "hung", None
         try:
             with open(outcomes, encoding="utf-8") as handle:
-                return "finished", json.load(handle)
+                found = json.load(handle)
         except (OSError, ValueError):
             return "did not finish", None
+        if after:
+            after(scratch)
+        return "finished", found
     finally:
         _remove(scratch)
 

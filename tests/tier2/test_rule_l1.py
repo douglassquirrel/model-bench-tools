@@ -33,3 +33,27 @@ def test_every_program_exam_starts_is_the_sandbox_command(set_test, sandbox, tmp
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
     assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
     assert started == [str(sandbox)] * 4
+
+
+def test_every_program_exam_measure_starts_is_the_sandbox_command(set_test, sandbox, tmp_path,
+                                                                  monkeypatch):
+    import os
+
+    from conftest import STUBS, set_setting
+
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("ruff", "pylint", "vulture", "radon", "coverage"):
+        os.symlink(os.path.join(STUBS, "tools", name), tools / name)
+    set_setting(set_test, "TOOLS_FOLDER", str(tools))
+    started = []
+    real_popen = subprocess.Popen
+
+    def recording_popen(command, *arguments, **keywords):
+        started.append(command[0])
+        return real_popen(command, *arguments, **keywords)
+
+    monkeypatch.setattr(subprocess, "Popen", recording_popen)
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    assert main(["measure", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    assert started == [str(sandbox)] * 10

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faultsverb import faults
+from modelbenchtools.measure import measure
 from modelbenchtools.prove import prove
 from modelbenchtools.receive import receive
 from modelbenchtools.run import run
@@ -65,6 +66,13 @@ def _parser():
     )
     faults.add_argument("test_folder", metavar="TEST-FOLDER")
     faults.add_argument("letters", metavar="LETTER", nargs="+", type=_letter)
+    measure = verbs.add_parser(
+        "measure",
+        help="measure each attempt: plain measures, linters, coverage of the kept-back tests, "
+        "--help",
+    )
+    measure.add_argument("test_folder", metavar="TEST-FOLDER")
+    measure.add_argument("letters", metavar="LETTER", nargs="+", type=_letter)
     return parser
 
 
@@ -85,6 +93,8 @@ def _run_verb(arguments, now, sandbox_exec):
         return run(folder, arguments.letters, settings, now, sandbox_exec)
     if arguments.verb == "faults":
         return faults(folder, arguments.letters, settings, now, sandbox_exec)
+    if arguments.verb == "measure":
+        return measure(folder, arguments.letters, settings, now, sandbox_exec)
     return prove(folder, settings, now, sandbox_exec)
 
 

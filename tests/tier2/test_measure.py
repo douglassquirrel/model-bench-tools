@@ -1,0 +1,223 @@
+"""Tier 2: exam measure, against stand-ins for sandbox-exec and every measuring tool (PLAN.md,
+"exam measure")."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+from conftest import GREET, STUBS, fixed_now, receive_attempt, sandbox_calls, set_setting
+
+from modelbenchtools.cli import main
+
+STAMP = "20261206T173005Z"
+TOOLS = ("ruff", "pylint", "vulture", "radon", "coverage")
+
+
+@pytest.fixture
+def tools(set_test, tmp_path):
+    """A tools folder of links to the stand-ins, with quotes, a space and $ in its name."""
+    folder = tmp_path / "it's a \"tools\" $HOME folder"
+    folder.mkdir()
+    for name in TOOLS:
+        os.symlink(os.path.join(STUBS, "tools", name), folder / name)
+    set_setting(set_test, "TOOLS_FOLDER", str(folder))
+    return folder
+
+
+def calls(folder, name):
+    log = folder / f"{name}.log"
+    text = log.read_text() if log.exists() else ""
+    return [call.split("\n")[:-1] for call in text.split("--end of call--\n") if call]
+
+
+def measure(test_folder, sandbox, *letters):
+    return main(["measure", str(test_folder), *letters], now=fixed_now,
+                sandbox_exec=str(sandbox))
+
+
+def results(test_folder, letter="A"):
+    folder = test_folder / "results" / letter / f"measure-{STAMP}"
+    return folder, json.loads((folder / "summary.json").read_text())
+
+
+def test_measures_a_letter_with_every_tool_and_keeps_raw_output(set_test, sandbox, tools,
+                                                                tmp_path, capsys):
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    folder, summary = results(set_test)
+    assert summary["kind"] == "measure"
+    assert summary["plain"]["lines"] == 3
+    assert summary["ruff"] == {"total": 3, "by_rule": {"E501": 1, "F401": 2}}
+    assert summary["pylint"]["score"] == 8.5
+    assert summary["vulture"]["total"] == 1
+    assert summary["radon"]["cc"]["average"] == 3.0
+    assert summary["radon"]["raw"]["loc"] == 3
+    assert summary["coverage"]["lines_percent"] == 100.0
+    assert summary["coverage"]["branches_percent"] == 50.0
+    assert summary["help"] == {"exit": 0, "lines": 1, "first_line": "hello, --help"}
+    for name in ("ruff.txt", "pylint.txt", "vulture.txt", "radon-cc.txt", "radon-raw.txt",
+                 "coverage-tests.txt", "help.txt"):
+        assert (folder / name).exists(), name
+    out = capsys.readouterr().out
+    assert "A plain: 3 lines, 0 functions, 0 methods, 0 classes" in out
+    assert "A ruff: 3 findings" in out
+    assert "A pylint: 8.5/10, 1 messages" in out
+    assert "A vulture: 1 findings" in out
+    assert "A radon: average complexity 3.0, 0 blocks graded C or worse" in out
+    assert "A coverage: 100.0% of lines, 50.0% of branches" in out
+    assert "A --help: 1 lines, exit 0" in out
+
+
+def test_runs_each_tool_on_a_py_copy_with_the_settings_asked_for(set_test, sandbox, tools,
+                                                                tmp_path):
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    measure(set_test, sandbox, "A")
+    ruff = calls(tools, "ruff")[0]
+    assert ruff[:2] == ["check", "--no-cache"]
+    assert "--isolated" in ruff
+    assert ruff[ruff.index("--select") + 1] == "F,E,W,B,S,BLE,C90,PLR,PLW,SIM,RET,ARG,TRY"
+    assert ruff[-1] == "greet.py"
+    pylint = calls(tools, "pylint")[0]
+    assert "--py-version=3.9" in pylint
+    assert "--disable=duplicate-code" in pylint
+    assert "--output-format=json2" in pylint
+    assert calls(tools, "vulture")[0] == ["--min-confidence", "60", "greet.py"]
+    assert [call[:2] for call in calls(tools, "radon")] == [["cc", "-j"], ["raw", "-j"]]
+
+
+def test_uses_the_test_folders_own_ruff_settings_when_there_are_some(set_test, sandbox, tools,
+                                                                    tmp_path):
+    (set_test / "ruff.toml").write_text("line-length = 79\n")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    measure(set_test, sandbox, "A")
+    ruff = calls(tools, "ruff")[0]
+    assert ruff[ruff.index("--config") + 1] == str(set_test / "ruff.toml")
+    assert "--select" not in ruff
+
+
+def test_coverage_follows_the_kept_back_tests_through_a_wrapper(set_test, sandbox, tools,
+                                                               tmp_path):
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    measure(set_test, sandbox, "A")
+    runs = [call for call in calls(tools, "coverage") if call[0] == "run"]
+    assert len(runs) == 2
+    for call in runs:
+        assert call[1:3] == ["--branch", "--parallel-mode"]
+        assert call[3].startswith("--data-file=")
+        assert call[4].endswith("/greet")
+    assert [call[0] for call in calls(tools, "coverage")][2:] == ["combine", "json"]
+
+
+def test_a_missing_tool_is_reported_missing_and_the_rest_still_runs(set_test, sandbox, tools,
+                                                                   tmp_path, capsys):
+    os.remove(tools / "pylint")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    assert summary["pylint"] == {"missing": str(tools / "pylint")}
+    assert summary["ruff"]["total"] == 3
+    assert f"A pylint: missing ({tools / 'pylint'})" in capsys.readouterr().out
+
+
+def test_output_in_another_form_is_recorded_as_unreadable(set_test, sandbox, tools, tmp_path,
+                                                         capsys):
+    os.remove(tools / "ruff")
+    os.symlink(os.path.join(STUBS, "tools", "garbled"), tools / "ruff")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    assert summary["ruff"]["unreadable"] == "not JSON"
+    assert "A ruff: output unreadable (not JSON); see ruff.txt" in capsys.readouterr().out
+
+
+def test_a_program_that_will_not_parse_still_gets_the_other_measures(set_test, sandbox, tools,
+                                                                    tmp_path):
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": "def broken(:\n"})
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    assert summary["plain"]["parses"] is False
+    assert summary["ruff"]["total"] == 3
+
+
+def test_refuses_a_letter_not_received(set_test, sandbox, tools, capsys):
+    assert measure(set_test, sandbox, "A") == 3
+    assert "exam: A refused: A was not received" in capsys.readouterr().err
+
+
+def test_every_program_goes_through_the_sandbox_and_received_files_are_unchanged(
+        set_test, sandbox, tools, tmp_path):
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    before = {p: (p.read_bytes(), p.stat().st_mode) for p in Path(set_test, "attempts").rglob("*")
+              if p.is_file()}
+    measure(set_test, sandbox, "A")
+    after = {p: (p.read_bytes(), p.stat().st_mode) for p in Path(set_test, "attempts").rglob("*")
+             if p.is_file()}
+    assert after == before
+    # python --version, ruff, pylint, vulture, radon cc, radon raw, the kept-back tests,
+    # coverage combine, coverage json, --help
+    assert len(sandbox_calls(sandbox)) == 10
+
+
+def swap(tools, name, stand_in):
+    os.remove(tools / name)
+    os.symlink(os.path.join(STUBS, "tools", stand_in), tools / name)
+
+
+def test_with_no_tools_every_tool_is_missing_and_help_still_runs(set_test, sandbox, tools,
+                                                                tmp_path, capsys):
+    for name in TOOLS:
+        os.remove(tools / name)
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    for name in TOOLS:
+        assert summary[name] == {"missing": str(tools / name)}
+    assert summary["help"]["exit"] == 0
+    out = capsys.readouterr().out
+    assert f"A radon: missing ({tools / 'radon'})" in out
+    assert f"A coverage: missing ({tools / 'coverage'})" in out
+
+
+def test_a_tool_or_help_that_hangs_is_reported_hung(set_test, sandbox, tools, tmp_path, capsys):
+    set_setting(set_test, "TIME_LIMIT", "1")
+    swap(tools, "vulture", "sleeper")
+    hangs_on_help = GREET.replace("import sys\n", "import sys\nimport time\n"
+                                  "if '--help' in sys.argv:\n    time.sleep(30)\n")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": hangs_on_help})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    assert summary["vulture"] == {"hung": "over 1 seconds"}
+    assert summary["help"] == {"hung": "over 1 seconds"}
+    out = capsys.readouterr().out
+    assert "A vulture: hung (over 1 seconds)" in out
+    assert "A --help: hung (over 1 seconds)" in out
+
+
+def test_radon_or_coverage_output_in_another_form_is_unreadable(set_test, sandbox, tools,
+                                                               tmp_path, capsys):
+    swap(tools, "radon", "garbled")
+    swap(tools, "coverage", "coverage-no-report")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    assert summary["radon"]["cc"]["unreadable"] == "not JSON"
+    assert summary["coverage"]["raw"] == "coverage-json.txt"
+    out = capsys.readouterr().out
+    assert "A radon: output unreadable (not JSON); see radon-cc.txt" in out
+    assert "A coverage: output unreadable" in out
+
+
+def test_an_attempt_with_no_program_has_nothing_to_measure(set_test, sandbox, tools, tmp_path,
+                                                          capsys):
+    receive_attempt(main, set_test, tmp_path, "A", {"notes.txt": "no program\n"})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    assert "A: no greet in attempts/A; nothing to measure" in capsys.readouterr().out
+    assert not (set_test / "results" / "A").exists()

@@ -1,0 +1,240 @@
+"""exam measure: plain measures, linters, coverage of the kept-back tests and --help, for each
+received attempt (PLAN.md, "exam measure")."""
+
+import json
+import os
+import re
+import shutil
+import sys
+
+from modelbenchtools.astmeasures import measure_source
+from modelbenchtools.receive import Refused
+from modelbenchtools.run import new_results_folder, verify_received
+from modelbenchtools.suites import (
+    Suite,
+    _remove,
+    check_can_run,
+    environment_in,
+    new_scratch,
+    run_once,
+    sandboxed,
+)
+from modelbenchtools.toolreports import (
+    Unreadable,
+    coverage_totals,
+    help_summary,
+    pylint_report,
+    radon_cc,
+    radon_raw,
+    ruff_counts,
+    vulture_findings,
+)
+
+DEFAULT_RUFF_RULES = "F,E,W,B,S,BLE,C90,PLR,PLW,SIM,RET,ARG,TRY"
+
+
+class Measuring:
+    """What one letter's measuring needs: where things are, and how to run a tool."""
+
+    def __init__(self, test_folder, settings, sandbox_exec, results, scratch):
+        self.test_folder, self.settings, self.sandbox_exec = test_folder, settings, sandbox_exec
+        self.results, self.scratch = results, scratch
+        self.lint = os.path.join(scratch, "lint")
+        os.mkdir(self.lint)
+        for name in ("home", "tmp"):
+            os.mkdir(os.path.join(scratch, name))
+        self.environment = {
+            "PATH": settings.tools_folder + ":/usr/bin:/bin",
+            "HOME": os.path.join(scratch, "home"),
+            "TMPDIR": os.path.join(scratch, "tmp"),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONIOENCODING": "utf-8",
+        }
+
+    def tool(self, name):
+        path = os.path.join(self.settings.tools_folder, name)
+        return path if os.access(path, os.X_OK) and not os.path.isdir(path) else None
+
+    def run(self, command, raw_name, cwd=None, scratch=None):
+        """(exit code or None if hung, stdout text)."""
+        raw = os.path.join(self.results, raw_name)
+        code = sandboxed(command, cwd or self.lint, self.environment, scratch or self.scratch,
+                         self.sandbox_exec, self.settings.time_limit, raw,
+                         raw.replace(".txt", ".stderr.txt"))
+        with open(raw, encoding="utf-8", errors="replace") as handle:
+            return code, handle.read()
+
+    def report(self, command, raw_name, reader, **where):
+        code, text = self.run(command, raw_name, **where)
+        if code is None:
+            return {"hung": f"over {self.settings.time_limit} seconds"}
+        try:
+            return reader(text)
+        except Unreadable as reason:
+            return {"unreadable": str(reason), "exit": code, "raw": raw_name}
+
+
+def _python_version(measuring):
+    code, text = measuring.run([measuring.settings.python, "--version"], "python-version.txt")
+    found = re.search(r"Python (\d+)\.(\d+)", text)
+    return f"{found.group(1)}.{found.group(2)}" if code == 0 and found else None
+
+
+def _linters(measuring, name):
+    summary = {}
+    ruff = measuring.tool("ruff")
+    if ruff:
+        own = [os.path.join(measuring.test_folder, n) for n in ("ruff.toml", ".ruff.toml")]
+        own = [path for path in own if os.path.isfile(path)]
+        rules = ["--config", own[0]] if own else ["--isolated", "--select", DEFAULT_RUFF_RULES]
+        summary["ruff"] = measuring.report(
+            [ruff, "check", "--no-cache", "--output-format", "json", *rules, name], "ruff.txt",
+            ruff_counts)
+    pylint = measuring.tool("pylint")
+    if pylint:
+        version = _python_version(measuring)
+        flags = [f"--py-version={version}"] if version else []
+        summary["pylint"] = measuring.report(
+            [pylint, "--output-format=json2", *flags, "--disable=duplicate-code",
+             "--persistent=n", name], "pylint.txt", pylint_report)
+    vulture = measuring.tool("vulture")
+    if vulture:
+        summary["vulture"] = measuring.report([vulture, "--min-confidence", "60", name],
+                                              "vulture.txt", vulture_findings)
+    radon = measuring.tool("radon")
+    if radon:
+        summary["radon"] = {
+            "cc": measuring.report([radon, "cc", "-j", name], "radon-cc.txt", radon_cc),
+            "raw": measuring.report([radon, "raw", "-j", name], "radon-raw.txt", radon_raw)}
+    for tool in ("ruff", "pylint", "vulture", "radon"):
+        if tool not in summary:
+            summary[tool] = {"missing": os.path.join(measuring.settings.tools_folder, tool)}
+    return summary
+
+
+def _coverage(measuring, program):
+    coverage = measuring.tool("coverage")
+    if not coverage:
+        return {"missing": os.path.join(measuring.settings.tools_folder, "coverage")}
+    found = {}
+
+    def report(scratch):
+        data = "--data-file=" + os.path.join(scratch, "coverage", "data")
+        out = os.path.join(scratch, "coverage", "report.json")
+        work = os.path.join(scratch, "work")
+        measuring.run([coverage, "combine", data], "coverage-combine.txt", cwd=work,
+                      scratch=scratch)
+        code, _text = measuring.run([coverage, "json", data, "-o", out], "coverage-json.txt",
+                                    cwd=work, scratch=scratch)
+        try:
+            with open(out, encoding="utf-8") as handle:
+                found.update(coverage_totals(handle.read()))
+        except (OSError, Unreadable) as reason:
+            found.update({"unreadable": str(reason), "exit": code, "raw": "coverage-json.txt"})
+
+    settings = measuring.settings
+    suite = Suite("coverage-tests", os.path.join(measuring.test_folder, "kept-back"), program,
+                  modules=settings.kept_back_tests, coverage=coverage)
+    status, _outcomes = run_once(suite, settings, measuring.test_folder, measuring.sandbox_exec,
+                                 os.path.join(measuring.results, "coverage-tests.txt"),
+                                 after=report)
+    return found if status == "finished" else {status: "the kept-back tests under coverage"}
+
+
+def _help(measuring, program):
+    settings = measuring.settings
+    scratch = new_scratch()
+    try:
+        environment = environment_in(scratch, settings, measuring.test_folder)
+        copy = os.path.join(scratch, settings.program)
+        shutil.copyfile(program, copy)
+        os.chmod(copy, 0o755)
+        raw = os.path.join(measuring.results, "help.txt")
+        code = sandboxed([copy, "--help"], scratch, environment, scratch, measuring.sandbox_exec,
+                         settings.time_limit, raw, raw.replace(".txt", ".stderr.txt"))
+        if code is None:
+            return {"hung": f"over {settings.time_limit} seconds"}
+        with open(raw, encoding="utf-8", errors="replace") as handle:
+            return help_summary(code, handle.read())
+    finally:
+        _remove(scratch)
+
+
+def _problem(found):
+    """Words for a measure that did not come out, or None if it did."""
+    if "missing" in found:
+        return f"missing ({found['missing']})"
+    if "unreadable" in found:
+        return f"output unreadable ({found['unreadable']}); see {found['raw']}"
+    if "hung" in found:
+        return f"hung ({found['hung']})"
+    return None
+
+
+def _describe(letter, summary):
+    lines = []
+
+    def say(tool, words):
+        problem = _problem(summary[tool])
+        lines.append(f"{letter} {tool}: {problem or words()}")
+
+    plain = summary["plain"]
+    if plain["parses"]:
+        lines.append(f"{letter} plain: {plain['lines']} lines, {plain['functions']} functions, "
+                     f"{plain['methods']} methods, {plain['classes']} classes")
+    else:
+        lines.append(f"{letter} plain: does not parse ({plain['error']})")
+    say("ruff", lambda: f"{summary['ruff']['total']} findings")
+    say("pylint", lambda: f"{summary['pylint']['score']}/10, "
+                          f"{summary['pylint']['total']} messages")
+    say("vulture", lambda: f"{summary['vulture']['total']} findings")
+    radon = summary["radon"]
+    cc = radon.get("cc", {})
+    problem = _problem(radon) or _problem(cc)
+    lines.append(f"{letter} radon: " + (problem or f"average complexity {cc['average']}, "
+                                                   f"{len(cc['c_or_worse'])} blocks graded C or "
+                                                   "worse"))
+    say("coverage", lambda: f"{summary['coverage']['lines_percent']}% of lines, "
+                            f"{summary['coverage']['branches_percent']}% of branches")
+    say("help", lambda: f"{summary['help']['lines']} lines, exit {summary['help']['exit']}")
+    return [line.replace(f"{letter} help:", f"{letter} --help:") for line in lines]
+
+
+def _letter(test_folder, letter, settings, now, sandbox_exec):
+    attempt = verify_received(test_folder, letter)
+    program = os.path.join(attempt, settings.program)
+    if not os.path.isfile(program):
+        print(f"{letter}: no {settings.program} in attempts/{letter}; nothing to measure")
+        return
+    results = new_results_folder(test_folder, letter, now, prefix="measure-")
+    with open(program, encoding="utf-8", errors="replace") as handle:
+        text = handle.read()
+    summary = {"kind": "measure", "letter": letter,
+               "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "plain": measure_source(text)}
+    scratch = new_scratch()
+    try:
+        measuring = Measuring(test_folder, settings, sandbox_exec, results, scratch)
+        name = settings.program + ".py"
+        shutil.copyfile(program, os.path.join(measuring.lint, name))
+        summary.update(_linters(measuring, name))
+        summary["coverage"] = _coverage(measuring, program)
+        summary["help"] = _help(measuring, program)
+    finally:
+        _remove(scratch)
+    with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
+        json.dump(summary, handle, indent=1, sort_keys=True)
+    print("\n".join(_describe(letter, summary)))
+    print(f"{letter}: results in {results}")
+
+
+def measure(test_folder, letters, settings, now, sandbox_exec):
+    check_can_run(settings, test_folder, sandbox_exec)
+    refused = 0
+    for letter in letters:
+        try:
+            _letter(test_folder, letter, settings, now, sandbox_exec)
+        except Refused as reason:
+            refused += 1
+            print(f"exam: {letter} refused: {reason}", file=sys.stderr)
+        sys.stdout.flush()
+    return 3 if refused else 0

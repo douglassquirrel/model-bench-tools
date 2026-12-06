@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stand-in for a measuring tool in the tests: it records its arguments, one to a line, in a log
+# beside the link it was started by, and prints canned output. Shell built-ins only.
+here=${0%/*}
+name=${0##*/}
+for argument in "$@"; do printf '%s\n' "$argument" >> "$here/$name.log"; done
+printf -- '--end of call--\n' >> "$here/$name.log"
+printf '%s\n' '[{"code": "F401"}, {"code": "F401"}, {"code": "E501"}]'
