@@ -1,0 +1,4 @@
+{"faults": [
+  {"number": 1, "replacements": [{"find": "\"hello, \"", "replace": "\"hi, \""}]},
+  {"number": 2, "replacements": [{"find": "else \"world\"", "replace": "else \"World\""}]}
+]}

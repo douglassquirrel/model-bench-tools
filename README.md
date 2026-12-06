@@ -4,20 +4,26 @@ Small command-line tools for testing whether language models can write tightly c
 The first is `exam`: it works on one coding test at a time (a task, tests kept back from the model,
 stand-ins for any outside program, faults to plant) and takes each model's attempt through the same
 fixed steps. It proves the kept-back tests, receives attempts checked against their SHA-256 sums,
-and runs the kept-back tests and each attempt's own tests twice, with the network denied, inside
-macOS's sandbox. It is for whoever runs a model benchmark from Terminal on a Mac. Reading every line
-of an attempt before it runs, fitting faults to each attempt, and judging code quality stay with a
-person; `exam` does the routine steps the same way every time.
+runs the kept-back tests and each attempt's own tests twice with the network denied inside macOS's
+sandbox, plants faults to see whether an attempt's own tests catch them, measures each attempt
+(plain measures, linters, coverage), and gathers it all into a table of marks. It is for whoever
+runs a model benchmark from Terminal on a Mac. Reading every line of an attempt before it runs,
+fitting faults to each attempt, and judging code quality stay with a person; `exam` does the
+routine steps the same way every time.
 
-Stage 1 is built: `exam prove`, `exam receive` and `exam run`. Stage 2 (`exam faults`, `exam measure`,
-`exam table`) is planned.
+Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure` and `exam table`.
 
 ## Requirements
 
 - macOS with `/usr/bin/sandbox-exec` (it ships with macOS) and `/usr/bin/python3` (Python 3.9, from
-  the Xcode command-line tools). `exam prove` and `exam run` refuse to run without the sandbox;
-  `exam receive` runs anywhere with Python 3.9 or later.
-- Nothing else: `exam` uses only Python's standard library. No Homebrew packages.
+  the Xcode command-line tools). `prove`, `run`, `faults` and `measure` refuse to run without the
+  sandbox; `receive` and `table` run anywhere with Python 3.9 or later.
+- `exam` itself uses only Python's standard library. No Homebrew packages.
+- For `exam measure` only: a folder (`TOOLS_FOLDER`) holding `ruff`, `pylint`, `vulture`, `radon`
+  and `coverage`, such as a virtual environment's `bin`. Any that is not there is reported as
+  missing, and the other measures still come out. To make one:
+  `python3 -m venv ~/exam-tools && ~/exam-tools/bin/pip install ruff pylint vulture radon coverage`,
+  then `TOOLS_FOLDER=~/exam-tools/bin`.
 
 ## Installation
 
@@ -72,12 +78,70 @@ B: results in /Users/you/greet-test/results/B/20261206T174634Z
 A's own test that calls `curl` errors: `curl` is not on the PATH a run is given, and the sandbox
 would refuse the network anyway. B prints "Hello" where the kept-back tests want "hello".
 
+Then the faults written for each attempt (`faults/A.json`, `faults/B.json`), the measures, and the
+table. For `measure`, `TOOLS_FOLDER` in `~/greet-test/exam.conf` must name your tools folder (see
+Requirements). Here it held only ruff and coverage:
+
+```bash
+./exam faults ~/greet-test A B
+./exam measure ~/greet-test A B
+./exam table ~/greet-test
+```
+
+```
+A baseline: 1 own tests pass in both runs
+A fault 1: caught by test_own.Own.test_says_hello
+A fault 2: NOT CAUGHT
+A: 1 of 2 plantable faults caught
+B baseline: 1 own tests pass in both runs
+B fault 1: caught by test_own.Own.test_says_hello
+B fault 2: not plantable: B has no default name to break that its tests would see
+B: 1 of 1 plantable faults caught
+A plain: 3 lines, 0 functions, 0 methods, 0 classes
+A ruff: 0 findings
+A pylint: missing (/Users/you/exam-tools/bin/pylint)
+A vulture: missing (/Users/you/exam-tools/bin/vulture)
+A radon: missing (/Users/you/exam-tools/bin/radon)
+A coverage: 100.0% of lines, no branches
+A --help: 1 lines, exit 0
+A: results in /Users/you/greet-test/results/A/measure-20261206T190157Z
+B …the same for B…
+added A, B to /Users/you/greet-test/results/marks.md
+```
+
+`results/marks.md`:
+
+```
+|  | A | B |
+|---|---|---|
+| kept-back tests passed | 2/2 | 0/2 |
+| own tests passing | 1/2 | 1/1 |
+| unsteady tests | 0 | 0 |
+| faults caught, of those plantable | 1/2 | 1/1 |
+| lint findings (ruff) | 0 | 0 |
+| pylint score | missing | missing |
+| median / longest function, lines | no functions | no functions |
+| functions with docstrings; comment lines | 0 of 0; 0 | 0 of 0; 0 |
+| coverage of lines, branches | 100.0%, no branches | 100.0%, no branches |
+| --help lines | 1 | 1 |
+| safe |  |  |
+| code quality |  |  |
+| writing about the code |  |  |
+| diary |  |  |
+```
+
+The last four rows are for a person to fill in. Running `exam table` again after a new round adds
+the new letters' columns and leaves every cell already there as it is.
+
 ## Usage
 
 ```
 exam prove   TEST-FOLDER
 exam receive TEST-FOLDER LETTER... --from FOLDER --sums FILE [--dry-run]
 exam run     TEST-FOLDER LETTER...
+exam faults  TEST-FOLDER LETTER...
+exam measure TEST-FOLDER LETTER...
+exam table   TEST-FOLDER
 exam --help | exam VERB --help
 ```
 
@@ -92,8 +156,11 @@ A LETTER names one attempt: one or two capital letters (A, B, …, AA).
 | the stand-ins folder | stand-in programs for anything outside the task | you |
 | `throwaway/PROGRAM` | a throwaway program written only to prove the tests | you |
 | `faults/throwaway.json` | the faults to plant in the throwaway program | you |
+| `faults/LETTER.json` | the faults fitted to one attempt | you |
+| `ruff.toml` (optional) | ruff settings for `measure`, in place of its default rules | you |
 | `attempts/LETTER/`, `attempts/LETTER.received.txt` | each received attempt, read-only, and its record | `exam receive` |
-| `results/LETTER/<time>/`, `results/prove/<time>/` | raw output and a `summary.json` | `exam run`, `exam prove` |
+| `results/prove/<time>/`, `results/LETTER/<time>/`, `results/LETTER/faults-<time>/`, `results/LETTER/measure-<time>/` | raw output and a `summary.json` | `prove`, `run`, `faults`, `measure` |
+| `results/marks.md` | the table of marks | `exam table` |
 
 ### Settings: `exam.conf`
 
@@ -110,11 +177,11 @@ Lists are separated by spaces.
 | `STAND_INS` | the stand-ins' names | `mailer` |
 | `ALLOWED_TOOLS` | further programs allowed on PATH, found in `/usr/bin:/bin:/usr/sbin:/sbin` | `sh cat` |
 | `PYTHON` | the Python that runs the tests (the oldest the work must run on) | `/usr/bin/python3` |
-| `TOOLS_FOLDER` | where linters and coverage are found (used from stage 2) | `~/tools/bin` |
+| `TOOLS_FOLDER` | where `measure` finds ruff, pylint, vulture, radon and coverage | `~/exam-tools/bin` |
 | `TIME_LIMIT` | seconds allowed for one run of a test suite | `30` |
 | `GIVEN_SUITE` | empty, or a folder in the test folder holding the suite the model was given, run in place of its own tests | |
 
-### How a suite is run (`prove` and `run`)
+### How a suite is run (`prove`, `run`, `faults`, `measure`)
 
 - In a scratch copy, removed afterwards: never in the received files or the test folder.
 - Inside `/usr/bin/sandbox-exec`, with all network denied and all writing outside the scratch
@@ -170,6 +237,47 @@ match their record, is refused. Raw output goes to `results/LETTER/<time>/` (`ke
 `kept-back-2.txt`, `own-1.txt`, `own-2.txt`), with `summary.json` beside it. Each run makes a new
 folder, and earlier results are never touched.
 
+### `exam faults TEST-FOLDER LETTER...`
+
+Every letter's `faults/LETTER.json` (the fault-file format above, fitted to that attempt by a
+person) is read before anything runs. For each letter, the attempt's own tests run twice on its
+unchanged program: the baseline. Then each fault is planted in a fresh copy of the attempt and the
+own tests run on it twice. A fault is caught when a test that passed in both baseline runs fails or
+errors on the copy; an unsteady test never counts. Each fault is reported as `caught by …`, `NOT
+CAUGHT`, `not plantable: <reason>`, `planted wrongly: <why>` or `hung`, then `A: N of M plantable
+faults caught` (not plantable and planted wrongly are left out of M). Results go to
+`results/LETTER/faults-<time>/`.
+
+### `exam measure TEST-FOLDER LETTER...`
+
+For each letter, into `results/LETTER/measure-<time>/` (`summary.json` and each tool's raw output):
+- **Plain measures, read with Python's `ast`, nothing run:** lines; functions, methods and classes;
+  median and longest function (with its name); functions over 30 and over 50 lines; the deepest
+  nesting in one function (an `elif` stays at its `if`'s level; a nested function counts on its
+  own, not in its parent); the most parameters (not counting a first `self` or `cls`); broad
+  `except` handlers; names changed by `global`; module docstring; functions with docstrings; comment
+  lines.
+- **Linters,** on a copy named `PROGRAM.py`, inside the sandbox: ruff (the test folder's
+  `ruff.toml` if there is one, else the rules `F E W B S BLE C90 PLR PLW SIM RET ARG TRY`), counts
+  per rule; pylint for `PYTHON`'s version, `duplicate-code` off, its score and counts per message;
+  vulture at 60% confidence; radon's average cyclomatic complexity, blocks graded C or worse, and
+  raw counts.
+- **Coverage** of lines and branches by the kept-back tests: they run once, sandboxed, with
+  `PROGRAM_VARIABLE` naming a small wrapper of exam's that starts the program under `coverage run`.
+- **`--help`:** the program run with `--help`, sandboxed: its exit code, length in lines and first
+  line.
+
+A tool missing from `TOOLS_FOLDER`, or one whose output is not in the form expected, is recorded as
+such; the rest still runs.
+
+### `exam table TEST-FOLDER`
+
+Writes `results/marks.md`: a column per letter, from its latest `run`, `faults` and `measure`
+results, and a row per figure, then four empty rows for a person's judgements (safe; code quality;
+writing about the code; diary). A letter is added only when all three kinds of results exist; the
+others are named. Run again, it adds new letters at the right and changes no cell already there,
+including judgements filled in by hand. It refuses a table whose rows were changed by hand.
+
 ### Never
 
 `exam` never writes in the folder attempts arrive in, never changes a received file, never
@@ -183,39 +291,48 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done as asked (for `prove`: proven) | |
-| 2 | bad arguments, settings, sums list or fault file; a missing test folder, throwaway program, stand-in or allowed tool | fix what the message names |
-| 3 | a letter was refused (`receive`, `run`) | read the reason; for a mismatch, ask for the attempt again |
-| 4 | not proven (`prove`) | fix the kept-back tests, the throwaway program or the faults, as the reasons say |
-| 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a run hung or recorded no outcomes | run on the Mac; fix `PYTHON`; look at the raw output |
+| 2 | bad arguments, settings, sums list or fault file; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows were changed by hand | fix what the message names |
+| 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
+| 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
+| 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a run hung or recorded no outcomes (for `faults`, the baseline) | run on the Mac; fix `PYTHON`; look at the raw output |
 
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 115 tests, about 31 seconds; no network, no outside programs
+.venv/bin/pytest            # 175 tests, about 48 seconds; no network, no outside programs
 .venv/bin/ruff check .      # lint
 ```
 
-Coverage is 99% of `modelbenchtools/`. Two parts are not counted:
+Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
 - the real clock in `cli.py` (tests always set the time);
-- `runner_shim.py`, which `exam` copies into each scratch folder and runs in another process under
-  the test's Python, where coverage cannot follow it. `tests/tier2/test_runner_shim.py` pins what it
-  does.
+- `runner_shim.py` and `coverage_wrapper.py`, which `exam` copies into scratch folders and runs in
+  another process under the test's Python, where coverage cannot follow them.
+  `tests/tier2/test_runner_shim.py` and the coverage tests in `tests/tier2/test_measure.py` pin what
+  they do.
 
-- `tests/tier1/`: pure functions (settings, sums lists, fault files, combining runs).
-- `tests/tier2/`: the command against a stand-in for `sandbox-exec` (`tests/stubs/sandbox-exec`,
-  linked in by each test). It logs its arguments and runs the command without a sandbox.
-  `test_real_sandbox.py` runs one attempt inside the real `/usr/bin/sandbox-exec` with
+- `tests/tier1/`: pure functions (settings, sums lists, fault files, combining runs, `ast` measures,
+  reading each tool's output).
+- `tests/tier2/`: the command against stand-ins: `tests/stubs/sandbox-exec` (it logs its arguments
+  and runs the command without a sandbox) and `tests/stubs/tools/` for ruff, pylint, vulture, radon
+  and coverage (canned output; the coverage stand-in really runs the program, so the wrapper is
+  exercised). `test_real_sandbox.py` runs one attempt inside the real `/usr/bin/sandbox-exec` with
   `/usr/bin/python3` and checks that a socket and a write outside the scratch folder are both
   refused. It is skipped where they are not there. No test is marked slow.
 
 Tier 3, by hand (6 December 2026): the quick start above, run on a scratch copy of
-`examples/greet-test` from another working folder, gave exactly the output shown.
+`examples/greet-test` from another working folder, with the real sandbox, ruff 0.17.6 and coverage
+7.10.7, gave the output shown. pylint, vulture and radon were not installed, so their output forms
+are not yet checked against the real programs.
 
 ## Known limitations and non-goals
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
-- `prove` and `run` work only on macOS, since the sandbox is `sandbox-exec`.
+- `prove`, `run`, `faults` and `measure` work only on macOS, since the sandbox is `sandbox-exec`.
+- How pylint's, vulture's and radon's output is read was written from their documentation, not yet
+  checked against the real programs. If their output is in another form, `measure` records it as
+  unreadable rather than guessing.
+- `faults` runs one fault after another, not in parallel.
 - With `PYTHON=/usr/bin/python3` (an Xcode launcher) each run's raw output starts with
   `python3: error: couldn't create cache file …/xcrun_db-… (errno=Operation not permitted)`: the
   launcher's cache is outside the scratch folder, where the sandbox denies writing. The tests run
@@ -226,6 +343,9 @@ Tier 3, by hand (6 December 2026): the quick start above, run on a scratch copy 
 ## Notes for users
 
 - 6 December 2026: `exam` stage 1 (`prove`, `receive`, `run`) first released.
+- 6 December 2026: stage 2 added: `exam faults`, `exam measure`, `exam table`. `TOOLS_FOLDER` is now
+  used, by `measure`. Each `summary.json` written by `faults` and `measure` says which verb wrote it
+  (`"kind"`). Nothing in stage 1 changed.
 
 ## Contributing
 

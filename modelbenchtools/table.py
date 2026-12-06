@@ -74,7 +74,10 @@ def _docstrings(_run, _faults, measure):
 
 def _coverage(_run, _faults, measure):
     found = measure["coverage"]
-    return _problem(found) or f"{found['lines_percent']}%, {found['branches_percent']}%"
+    if _problem(found):
+        return _problem(found)
+    branches = found["branches_percent"]
+    return f"{found['lines_percent']}%, " + ("no branches" if branches is None else f"{branches}%")
 
 
 def _help(_run, _faults, measure):

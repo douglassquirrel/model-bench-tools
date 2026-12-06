@@ -1,0 +1,4 @@
+{"faults": [
+  {"number": 1, "replacements": [{"find": "\"Hello, \"", "replace": "\"Hi, \""}]},
+  {"number": 2, "not_plantable": "B has no default name to break that its tests would see"}
+]}

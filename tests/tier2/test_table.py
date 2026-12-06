@@ -150,3 +150,11 @@ def test_a_program_with_no_functions_and_a_stray_folder_in_its_results(test_fold
     assert table(test_folder) == 0
     lines = (test_folder / "results" / "marks.md").read_text().splitlines()
     assert lines[8] == "| median / longest function, lines | no functions |"
+
+
+def test_coverage_of_a_program_with_no_branches_says_no_branches(test_folder):
+    no_branches = dict(GOOD_MEASURE, coverage={"lines_percent": 100.0, "branches_percent": None})
+    complete(test_folder, "A", measure=no_branches)
+    table(test_folder)
+    lines = (test_folder / "results" / "marks.md").read_text().splitlines()
+    assert lines[10] == "| coverage of lines, branches | 100.0%, no branches |"

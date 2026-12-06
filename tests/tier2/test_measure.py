@@ -221,3 +221,13 @@ def test_an_attempt_with_no_program_has_nothing_to_measure(set_test, sandbox, to
     assert measure(set_test, sandbox, "A") == 0
     assert "A: no greet in attempts/A; nothing to measure" in capsys.readouterr().out
     assert not (set_test / "results" / "A").exists()
+
+
+def test_a_program_with_no_branches_says_so_rather_than_a_percentage():
+    from modelbenchtools.measure import _describe
+
+    summary = {"plain": {"parses": False, "error": "x"}, "ruff": {"total": 0},
+               "pylint": {"missing": "p"}, "vulture": {"missing": "v"}, "radon": {"missing": "r"},
+               "coverage": {"lines_percent": 100.0, "branches_percent": None},
+               "help": {"lines": 1, "exit": 0}}
+    assert "A coverage: 100.0% of lines, no branches" in _describe("A", summary)

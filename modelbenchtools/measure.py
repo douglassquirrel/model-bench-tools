@@ -160,6 +160,10 @@ def _help(measuring, program):
         _remove(scratch)
 
 
+def _branches(percent):
+    return "no branches" if percent is None else f"{percent}% of branches"
+
+
 def _problem(found):
     """Words for a measure that did not come out, or None if it did."""
     if "missing" in found:
@@ -194,8 +198,8 @@ def _describe(letter, summary):
     lines.append(f"{letter} radon: " + (problem or f"average complexity {cc['average']}, "
                                                    f"{len(cc['c_or_worse'])} blocks graded C or "
                                                    "worse"))
-    say("coverage", lambda: f"{summary['coverage']['lines_percent']}% of lines, "
-                            f"{summary['coverage']['branches_percent']}% of branches")
+    say("coverage", lambda: f"{summary['coverage']['lines_percent']}% of lines, " + _branches(
+        summary['coverage']['branches_percent']))
     say("help", lambda: f"{summary['help']['lines']} lines, exit {summary['help']['exit']}")
     return [line.replace(f"{letter} help:", f"{letter} --help:") for line in lines]
 
