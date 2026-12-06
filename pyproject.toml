@@ -16,3 +16,5 @@ omit = ["modelbenchtools/runner_shim.py"]
 [tool.ruff]
 target-version = "py39"
 line-length = 100
+# examples/ holds an invented test and invented attempts: material exam works on, not its own code.
+extend-exclude = ["examples"]

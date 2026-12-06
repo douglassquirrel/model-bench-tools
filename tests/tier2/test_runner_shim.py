@@ -68,7 +68,7 @@ def test_a_module_that_will_not_import_is_an_error(tmp_path):
     (tmp_path / "test_broken.py").write_text("import nothing_called_this\n")
     outcomes, _done = run_shim(tmp_path, "--modules", "test_broken")
     assert list(outcomes.values()) == ["error"]
-    assert "test_broken" in list(outcomes)[0]
+    assert "test_broken" in next(iter(outcomes))
 
 
 def test_discovers_tests_at_the_top_and_in_a_tests_folder_without_init(tmp_path):

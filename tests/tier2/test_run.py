@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 from conftest import GREET, OWN_TESTS, fixed_now, receive_attempt, sandbox_calls, set_setting
 
@@ -60,13 +61,14 @@ def snapshot(folder):
         for name in folders + names:
             path = os.path.join(top, name)
             info = os.lstat(path)
-            content = open(path, "rb").read() if os.path.isfile(path) else b""
+            content = Path(path).read_bytes() if os.path.isfile(path) else b""
             seen[os.path.relpath(path, folder)] = (info.st_mode, info.st_mtime_ns, content)
     return seen
 
 
 ONE_TEST = """\
 import os
+from pathlib import Path
 import unittest
 
 
@@ -209,3 +211,16 @@ def test_an_attempt_with_no_program_errors_its_kept_back_tests(set_test, sandbox
     receive_attempt(main, set_test, tmp_path, "A", {"notes.txt": "no program\n"})
     assert run(set_test, sandbox, "A") == 0
     assert "A kept-back tests: 0 passed, 0 failed, 2 errors" in capsys.readouterr().out
+
+
+def test_removes_the_scratch_folder_even_when_a_test_leaves_a_read_only_folder(
+        set_test, sandbox, tmp_path):
+    locks = own("folder = os.path.join(os.getcwd(), 'locked')\n"
+                "os.mkdir(folder)\n"
+                "open(os.path.join(folder, 'inside.txt'), 'w').close()\n"
+                "os.chmod(folder, 0o555)")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": locks})
+    assert run(set_test, sandbox, "A") == 0
+    for call in sandbox_calls(sandbox):
+        scratch = call[call.index("-D") + 1][len("SCRATCH="):]
+        assert not os.path.exists(scratch)

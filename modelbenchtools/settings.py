@@ -3,7 +3,6 @@
 import os
 import re
 from dataclasses import dataclass
-from typing import List
 
 from modelbenchtools.errors import ExamError
 
@@ -29,10 +28,10 @@ _MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 class Settings:
     program: str
     program_variable: str
-    kept_back_tests: List[str]
+    kept_back_tests: list[str]
     stand_ins_folder: str
-    stand_ins: List[str]
-    allowed_tools: List[str]
+    stand_ins: list[str]
+    allowed_tools: list[str]
     python: str
     tools_folder: str
     time_limit: int

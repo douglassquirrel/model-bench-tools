@@ -49,6 +49,8 @@ def _parser():
                          help="the folder the attempts arrived in, one subfolder per letter")
     receive.add_argument("--sums", metavar="FILE", required=True,
                          help="the SHA-256 list sent with them (shasum -a 256 form)")
+    receive.add_argument("--dry-run", action="store_true",
+                         help="check every letter as receive would, and copy nothing")
 
     run = verbs.add_parser(
         "run",
@@ -70,7 +72,8 @@ def _run_verb(arguments, now, sandbox_exec):
                         "exam.conf.", 2)
     settings = read_settings(os.path.join(folder, "exam.conf"))
     if arguments.verb == "receive":
-        return receive(folder, arguments.letters, arguments.source, arguments.sums, now)
+        return receive(folder, arguments.letters, arguments.source, arguments.sums, now,
+                       dry_run=arguments.dry_run)
     if arguments.verb == "run":
         return run(folder, arguments.letters, settings, now, sandbox_exec)
     return prove(folder, settings, now, sandbox_exec)

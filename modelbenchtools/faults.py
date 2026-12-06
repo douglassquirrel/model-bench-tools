@@ -2,7 +2,6 @@
 
 import json
 from dataclasses import dataclass, field
-from typing import List
 
 from modelbenchtools.errors import ExamError
 
@@ -21,7 +20,7 @@ class Replacement:
 @dataclass
 class Fault:
     number: int
-    replacements: List[Replacement] = field(default_factory=list)
+    replacements: list[Replacement] = field(default_factory=list)
     not_plantable: str = ""
 
 

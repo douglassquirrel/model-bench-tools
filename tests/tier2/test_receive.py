@@ -2,6 +2,7 @@
 
 import os
 import stat
+from pathlib import Path
 
 from conftest import fixed_now, make_arrival, sha256
 
@@ -45,7 +46,7 @@ def snapshot(folder):
         for name in folders + names:
             path = os.path.join(top, name)
             info = os.lstat(path)
-            content = open(path, "rb").read() if stat.S_ISREG(info.st_mode) else b""
+            content = Path(path).read_bytes() if stat.S_ISREG(info.st_mode) else b""
             seen[os.path.relpath(path, folder)] = (info.st_mode, info.st_mtime_ns, content)
     return seen
 
@@ -177,3 +178,16 @@ def test_refuses_a_file_that_changes_while_it_is_copied_and_leaves_no_half_copy(
     assert receive(test_folder, arrival, sums, "A") == 3
     assert "A refused: A/greet changed while it was copied" in capsys.readouterr().err
     assert nothing_left_for(test_folder, "A")
+
+
+def test_dry_run_checks_every_letter_and_writes_nothing(test_folder, tmp_path, capsys):
+    arrival = tmp_path / "arrived"
+    sums = make_arrival(arrival, {"A/greet": GREET, "B/greet": GREET})
+    (arrival / "B" / "greet").write_text("changed\n")
+    code = main(["receive", str(test_folder), "A", "B", "--from", str(arrival), "--sums",
+                 str(sums), "--dry-run"], now=fixed_now)
+    assert code == 3
+    captured = capsys.readouterr()
+    assert "A: would receive 1 files (dry run: nothing copied)" in captured.out
+    assert "B refused: B/greet does not match its sum" in captured.err
+    assert sorted(os.listdir(test_folder)) == ["exam.conf"]

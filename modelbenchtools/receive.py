@@ -46,7 +46,7 @@ def _check_against_list(letter, origin, files, sums):
             raise Refused(f"{letter}/{name} is not in the sums list")
         wanted[name] = listed.pop(key)
     if listed:
-        raise Refused(f"{sorted(listed)[0]} is listed but did not arrive")
+        raise Refused(f"{min(listed)} is listed but did not arrive")
     for name, digest in wanted.items():
         if sum_of(os.path.join(origin, name)) != digest:
             raise Refused(f"{letter}/{name} does not match its sum")
@@ -77,7 +77,7 @@ def _copy_in(letter, origin, incoming, wanted):
     _make_read_only(incoming)
 
 
-def _receive_letter(test_folder, letter, source, sums_path, sums, now):
+def _receive_letter(test_folder, letter, source, sums_path, sums, now, dry_run):
     attempts = os.path.join(test_folder, "attempts")
     final = os.path.join(attempts, letter)
     record = os.path.join(attempts, letter + ".received.txt")
@@ -87,6 +87,8 @@ def _receive_letter(test_folder, letter, source, sums_path, sums, now):
     if not os.path.isdir(origin) or os.path.islink(origin):
         raise Refused(f"no folder {letter} in {source}")
     wanted = _check_against_list(letter, origin, _files_under(letter, origin), sums)
+    if dry_run:
+        return len(wanted)
     os.makedirs(attempts, exist_ok=True)
     incoming = os.path.join(attempts, "." + letter + ".incoming")
     if os.path.lexists(incoming):
@@ -104,7 +106,7 @@ def _receive_letter(test_folder, letter, source, sums_path, sums, now):
     return len(wanted)
 
 
-def receive(test_folder, letters, source, sums_path, now):
+def receive(test_folder, letters, source, sums_path, now, dry_run=False):
     if not os.path.isdir(source):
         raise ExamError(f"no folder at {source}; give the folder the attempts arrived in.", 2)
     source = os.path.realpath(source)
@@ -113,11 +115,14 @@ def receive(test_folder, letters, source, sums_path, now):
     refused = 0
     for letter in letters:
         try:
-            count = _receive_letter(test_folder, letter, source, sums_path, sums, now)
+            count = _receive_letter(test_folder, letter, source, sums_path, sums, now, dry_run)
         except Refused as reason:
             refused += 1
             print(f"exam: {letter} refused: {reason}", file=sys.stderr)
             continue
-        print(f"{letter}: received {count} files")
+        if dry_run:
+            print(f"{letter}: would receive {count} files (dry run: nothing copied)")
+        else:
+            print(f"{letter}: received {count} files")
     sys.stdout.flush()
     return 3 if refused else 0

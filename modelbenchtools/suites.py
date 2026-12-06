@@ -1,6 +1,8 @@
 """Running one test suite twice, in a scratch folder, inside the sandbox (PLAN.md, "How a test
 suite is run"). Shared by exam prove and exam run."""
 
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -8,7 +10,6 @@ import signal
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.outcomes import combine, count
@@ -40,16 +41,16 @@ class Suite:
     kind: str
     tests_folder: str
     program: str
-    modules: Optional[List[str]] = None
+    modules: list[str] | None = None
     program_inside: bool = False
 
 
 @dataclass
 class SuiteResult:
-    runs: List[str] = field(default_factory=list)
-    outcomes: Dict[str, str] = field(default_factory=dict)
-    counts: Dict[str, int] = field(default_factory=dict)
-    names: Dict[str, List[str]] = field(default_factory=dict)
+    runs: list[str] = field(default_factory=list)
+    outcomes: dict[str, str] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+    names: dict[str, list[str]] = field(default_factory=dict)
     problem: str = ""
 
 

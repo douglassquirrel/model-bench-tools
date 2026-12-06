@@ -50,9 +50,9 @@ def describe(letter, label, result):
     if result.problem:
         return [f"{letter} {label}: {result.problem}"]
     counts = result.counts
-    lines = [f"{letter} {label}: {counts['passed']} passed, {counts['failed']} failed, "
-             f"{counts['error']} errors, {counts['skipped']} skipped, "
-             f"{counts['unsteady']} unsteady"]
+    lines = [(f"{letter} {label}: {counts['passed']} passed, {counts['failed']} failed, "
+              f"{counts['error']} errors, {counts['skipped']} skipped, "
+              f"{counts['unsteady']} unsteady")]
     for kind, names in result.names.items():
         if names:
             lines.append(f"  {kind}: {', '.join(names)}")
