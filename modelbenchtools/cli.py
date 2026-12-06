@@ -1,0 +1,84 @@
+"""exam: set, run and mark coding tests for models (PLAN.md, "exam")."""
+
+import argparse
+import os
+import re
+import sys
+from datetime import datetime, timezone
+
+from modelbenchtools.errors import ExamError
+from modelbenchtools.receive import receive
+from modelbenchtools.settings import read_settings
+
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+
+_LETTER = re.compile(r"[A-Z]{1,2}")
+
+
+def _letter(text):
+    if not _LETTER.fullmatch(text):
+        raise argparse.ArgumentTypeError(
+            f"{text!r}: a LETTER is one or two capital letters, such as A or AB"
+        )
+    return text
+
+
+def _parser():
+    parser = argparse.ArgumentParser(
+        prog="exam",
+        description="Set, run and mark coding tests for models, one test folder at a time.",
+    )
+    verbs = parser.add_subparsers(dest="verb", metavar="VERB", required=True)
+
+    prove = verbs.add_parser(
+        "prove",
+        help="prove the kept-back tests: they fail on an empty program, pass on the "
+        "throwaway one and catch each fault planted in it",
+    )
+    prove.add_argument("test_folder", metavar="TEST-FOLDER")
+
+    receive = verbs.add_parser(
+        "receive",
+        help="copy attempts in, read-only, checked against their SHA-256 list",
+    )
+    receive.add_argument("test_folder", metavar="TEST-FOLDER")
+    receive.add_argument("letters", metavar="LETTER", nargs="+", type=_letter)
+    receive.add_argument("--from", dest="source", metavar="FOLDER", required=True,
+                         help="the folder the attempts arrived in, one subfolder per letter")
+    receive.add_argument("--sums", metavar="FILE", required=True,
+                         help="the SHA-256 list sent with them (shasum -a 256 form)")
+
+    run = verbs.add_parser(
+        "run",
+        help="run the kept-back tests and each attempt's own tests, twice, in the sandbox",
+    )
+    run.add_argument("test_folder", metavar="TEST-FOLDER")
+    run.add_argument("letters", metavar="LETTER", nargs="+", type=_letter)
+    return parser
+
+
+def _utc_now():
+    return datetime.now(timezone.utc)
+
+
+def _run_verb(arguments, now, sandbox_exec):
+    folder = os.path.realpath(arguments.test_folder)
+    if not os.path.isdir(folder):
+        raise ExamError(f"no test folder at {arguments.test_folder}; give the folder that holds "
+                        "exam.conf.", 2)
+    settings = read_settings(os.path.join(folder, "exam.conf"))
+    if arguments.verb == "receive":
+        return receive(folder, arguments.letters, arguments.source, arguments.sums, now)
+    raise NotImplementedError(arguments.verb, settings, sandbox_exec)
+
+
+def main(argv=None, now=_utc_now, sandbox_exec=SANDBOX_EXEC):
+    try:
+        arguments = _parser().parse_args(argv)
+    except SystemExit as leaving:
+        return leaving.code if isinstance(leaving.code, int) else 2
+    try:
+        return _run_verb(arguments, now, sandbox_exec)
+    except ExamError as error:
+        print(f"exam: {error.message}", file=sys.stderr)
+        return error.code
