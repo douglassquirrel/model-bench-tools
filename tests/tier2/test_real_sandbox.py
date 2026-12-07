@@ -13,10 +13,10 @@ from modelbenchtools.cli import SANDBOX_EXEC, main
 _BEHIND = os.path.join(os.path.realpath("/var/db/xcode_select_link"), "usr", "bin", "python3")
 REAL_PYTHON = _BEHIND if os.access(_BEHIND, os.X_OK) else None
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.slow, pytest.mark.skipif(
     not (os.access(SANDBOX_EXEC, os.X_OK) and REAL_PYTHON),
     reason="needs macOS's /usr/bin/sandbox-exec and the Python behind the Xcode launcher",
-)
+)]
 
 PROBES = """\
 import socket

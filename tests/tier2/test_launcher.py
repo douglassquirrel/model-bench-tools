@@ -93,7 +93,7 @@ def test_faults_and_measure_warn_too_and_a_clean_run_does_not(set_test, sandbox,
     (set_test / "faults").mkdir()
     for letter in "AB":
         (set_test / "faults" / f"{letter}.json").write_text(json.dumps({"faults": [
-            {"number": 1, "replacements": [{"find": '"hello, "', "replace": '"hi, "'}]}]}))
+            {"number": 1, "replacements": [{"find": "hello, ", "replace": "hi, "}]}]}))
     capsys.readouterr()
     main(["faults", str(set_test), "A", "B"], now=fixed_now, sandbox_exec=str(sandbox))
     out = capsys.readouterr().out

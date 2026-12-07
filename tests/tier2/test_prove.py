@@ -3,21 +3,20 @@
 import json
 import os
 
-from conftest import fixed_now, sandbox_calls, set_setting
+from conftest import HANG_ONCE, fixed_now, sandbox_calls, set_setting
 
 from modelbenchtools.cli import main
 
 STAMP = "20261206T173005Z"
 BOTH = "test_greet.Greet.test_greets_by_name, test_greet.Greet.test_greets_the_world_by_default"
+SHEBANG = "#!/bin/sh\n"
 
-CAUGHT_BY_BOTH = {"number": 1, "replacements": [{"find": '"hello, "', "replace": '"hi, "'}]}
-CAUGHT_BY_ONE = {"number": 2, "replacements": [{"find": 'else "world"',
-                                                 "replace": 'else "World"'}]}
-MISSED = {"number": 3, "replacements": [{"find": "import sys", "replace": "import sys  # same"}]}
+CAUGHT_BY_BOTH = {"number": 1, "replacements": [{"find": "hello, ", "replace": "hi, "}]}
+CAUGHT_BY_ONE = {"number": 2, "replacements": [{"find": ":-world", "replace": ":-World"}]}
+MISSED = {"number": 3, "replacements": [{"find": SHEBANG, "replace": SHEBANG + "# the same\n"}]}
 WRONG = {"number": 4, "replacements": [{"find": "zzz", "replace": "y"}]}
 NOT_PLANTABLE = {"number": 5, "not_plantable": "the throwaway has no such branch"}
-HANGS = {"number": 6, "replacements": [{"find": "import sys",
-                                        "replace": "import sys, time\ntime.sleep(30)"}]}
+HANGS = {"number": 6, "replacements": [{"find": SHEBANG, "replace": SHEBANG + HANG_ONCE}]}
 
 
 def write_faults(test_folder, *faults):
@@ -51,7 +50,7 @@ def test_proves_a_test_that_fails_empty_passes_throwaway_and_catches_every_fault
 
 def test_a_fault_no_test_catches_is_not_caught_and_the_test_not_proven(set_test, sandbox,
                                                                       capsys):
-    write_faults(set_test, CAUGHT_BY_BOTH, MISSED)
+    write_faults(set_test, MISSED)
     assert prove(set_test, sandbox) == 4
     out = capsys.readouterr().out
     assert "fault 3: NOT CAUGHT" in out
@@ -70,11 +69,11 @@ def test_reports_planted_wrongly_and_not_plantable_without_running_them(set_test
 
 
 def test_a_fault_that_hangs_is_reported_hung(set_test, sandbox, capsys):
-    set_setting(set_test, "TIME_LIMIT", "1")
-    write_faults(set_test, CAUGHT_BY_BOTH, HANGS)
+    set_setting(set_test, "TIME_LIMIT", "3")
+    write_faults(set_test, HANGS)
     assert prove(set_test, sandbox) == 4
     out = capsys.readouterr().out
-    assert "fault 6: hung (over 1 seconds)" in out
+    assert "fault 6: hung (over 3 seconds)" in out
     assert "NOT PROVEN: fault 6 hung." in out
 
 
@@ -93,7 +92,7 @@ def test_a_test_that_passes_on_the_empty_program_proves_nothing(set_test, sandbo
 
 def test_a_test_that_fails_on_the_throwaway_program_is_named(set_test, sandbox, capsys):
     program = set_test / "throwaway" / "greet"
-    program.write_text(program.read_text().replace('"world"', '"everyone"'))
+    program.write_text(program.read_text().replace(":-world", ":-everyone"))
     write_faults(set_test, CAUGHT_BY_BOTH)
     assert prove(set_test, sandbox) == 4
     out = capsys.readouterr().out
@@ -125,13 +124,12 @@ def test_writes_nothing_in_the_test_folder_but_its_results(set_test, sandbox):
 
 
 def test_gives_up_when_the_throwaway_program_hangs(set_test, sandbox, capsys):
-    set_setting(set_test, "TIME_LIMIT", "1")
+    set_setting(set_test, "TIME_LIMIT", "3")
     program = set_test / "throwaway" / "greet"
-    program.write_text(program.read_text().replace("import sys", "import sys, time\n"
-                                                                 "time.sleep(30)"))
+    program.write_text(program.read_text().replace(SHEBANG, SHEBANG + HANG_ONCE))
     write_faults(set_test, CAUGHT_BY_BOTH)
     assert prove(set_test, sandbox) == 5
-    assert ("the throwaway program's run hung in run 1 (over 1 seconds); nothing is proven"
+    assert ("the throwaway program's run hung in run 1 (over 3 seconds); nothing is proven"
             in capsys.readouterr().err)
 
 
@@ -184,6 +182,6 @@ def test_a_listed_test_that_fails_on_the_empty_program_is_reported_and_does_not_
 def test_a_listed_test_must_still_pass_on_the_throwaway_program(set_test, sandbox, capsys):
     with_never(set_test, "test_never.Never.test_never_prints_an_error")
     program = set_test / "throwaway" / "greet"
-    program.write_text(program.read_text() + "import sys as _s\n_s.stderr.write('oops')\n")
+    program.write_text(program.read_text() + "echo oops >&2\n")
     assert prove(set_test, sandbox) == 4
     assert "NOT PROVEN: a test does not pass on the throwaway program." in capsys.readouterr().out

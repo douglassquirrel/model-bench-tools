@@ -5,7 +5,7 @@ pythonpath = ["."]
 addopts = "--cov=modelbenchtools --cov-report=term-missing --strict-markers"
 # The complete suite runs in under a minute as a rule; a test with a special reason to be slower is
 # marked slow, so that -m "not slow" runs the rest fast (CLAUDE.md, "Testing").
-markers = ["slow: needs real time (a real render, encode or speech); left out by -m 'not slow'"]
+markers = ["slow: starts a real program on purpose (the real sandbox, the real coverage); left out by -m 'not slow'"]
 
 [tool.coverage.run]
 branch = true

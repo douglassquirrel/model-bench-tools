@@ -348,7 +348,8 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 205 tests, about 50 to 65 seconds; no network, no outside programs
+.venv/bin/pytest            # 220 tests, about 100 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 214 that start no real program: about 85 seconds
 .venv/bin/ruff check .      # lint
 ```
 
@@ -366,7 +367,11 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   and coverage (canned output; the coverage stand-in really runs the program, so the wrapper is
   exercised). `test_real_sandbox.py` runs attempts inside the real `/usr/bin/sandbox-exec` with
   the Python behind Apple's launcher and checks that a socket and a write outside the scratch folder are both
-  refused. It is skipped where they are not there. No test is marked slow.
+  refused. It is skipped where they are not there.
+- Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
+  real `sandbox-exec` and the Python behind Apple's launcher) and
+  `test_real_coverage_counts_only_the_program_whatever_python_files_the_tests_make` in
+  `test_measure.py` (the real coverage). About 11 seconds together.
 
 Tier 3, by hand (6 December 2026): the quick start above, run on a scratch copy of
 `examples/greet-test` from another working folder, with the real sandbox, ruff 0.17.6 and coverage

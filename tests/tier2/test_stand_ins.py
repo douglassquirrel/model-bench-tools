@@ -191,6 +191,6 @@ def test_prove_names_the_refused_programs_too_and_none_when_there_are_none(set_t
 
     (set_test / "faults").mkdir()
     (set_test / "faults" / "throwaway.json").write_text(json.dumps({"faults": [
-        {"number": 1, "replacements": [{"find": '"hello, "', "replace": '"hi, "'}]}]}))
+        {"number": 1, "replacements": [{"find": "hello, ", "replace": "hi, "}]}]}))
     assert main(["prove", str(set_test)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
     assert capsys.readouterr().out.startswith("refused in the sandbox: none\n")

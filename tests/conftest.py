@@ -63,11 +63,23 @@ def make_arrival(root, files):
 
 STUBS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stubs")
 
+# The invented program, as sh: it starts in a fraction of the time Python takes, and the tests start
+# it hundreds of times (open question 14). exam measure's tests use the Python one, GREET_PY, since
+# they measure a Python program.
 GREET = """\
+#!/bin/sh
+printf 'hello, %s\\n' "${1:-world}"
+"""
+
+GREET_PY = """\
 #!/usr/bin/env python3
 import sys
 print("hello, " + (sys.argv[1] if len(sys.argv) > 1 else "world"))
 """
+
+# A line that makes the sh program hang, in the first of each pair of runs only (the sandbox
+# stand-in numbers its runs in EXAM_STUB_RUN), so a test waits out the time limit once, not twice.
+HANG_ONCE = "[ $((EXAM_STUB_RUN % 2)) -eq 1 ] && exec /bin/sleep 30\n"
 
 KEPT_BACK = """\
 import os

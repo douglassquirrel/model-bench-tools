@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 
 import pytest
-from conftest import GREET, STUBS, fixed_now, receive_attempt, sandbox_calls, set_setting
+from conftest import GREET_PY as GREET
+from conftest import STUBS, fixed_now, receive_attempt, sandbox_calls, set_setting
 
 from modelbenchtools.cli import main
 
@@ -72,6 +73,7 @@ def test_measures_a_letter_with_every_tool_and_keeps_raw_output(set_test, sandbo
 
 def test_runs_each_tool_on_a_py_copy_with_the_settings_asked_for(set_test, sandbox, tools,
                                                                 tmp_path):
+    os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
     measure(set_test, sandbox, "A")
     ruff = calls(tools, "ruff")[0]
@@ -89,6 +91,7 @@ def test_runs_each_tool_on_a_py_copy_with_the_settings_asked_for(set_test, sandb
 
 def test_uses_the_test_folders_own_ruff_settings_when_there_are_some(set_test, sandbox, tools,
                                                                     tmp_path):
+    os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
     (set_test / "ruff.toml").write_text("line-length = 79\n")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
     measure(set_test, sandbox, "A")
@@ -116,6 +119,7 @@ def test_coverage_follows_the_kept_back_tests_through_a_wrapper(set_test, sandbo
 
 def test_a_missing_tool_is_reported_missing_and_the_rest_still_runs(set_test, sandbox, tools,
                                                                    tmp_path, capsys):
+    os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
     os.remove(tools / "pylint")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
     capsys.readouterr()
@@ -128,6 +132,7 @@ def test_a_missing_tool_is_reported_missing_and_the_rest_still_runs(set_test, sa
 
 def test_output_in_another_form_is_recorded_as_unreadable(set_test, sandbox, tools, tmp_path,
                                                          capsys):
+    os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
     os.remove(tools / "ruff")
     os.symlink(os.path.join(STUBS, "tools", "garbled"), tools / "ruff")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
@@ -140,6 +145,7 @@ def test_output_in_another_form_is_recorded_as_unreadable(set_test, sandbox, too
 
 def test_a_program_that_will_not_parse_still_gets_the_other_measures(set_test, sandbox, tools,
                                                                     tmp_path):
+    os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
     receive_attempt(main, set_test, tmp_path, "A", {"greet": "def broken(:\n"})
     assert measure(set_test, sandbox, "A") == 0
     _folder, summary = results(set_test)
@@ -188,6 +194,7 @@ def test_with_no_tools_every_tool_is_missing_and_help_still_runs(set_test, sandb
 
 
 def test_a_tool_or_help_that_hangs_is_reported_hung(set_test, sandbox, tools, tmp_path, capsys):
+    os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
     set_setting(set_test, "TIME_LIMIT", "1")
     swap(tools, "vulture", "sleeper")
     hangs_on_help = GREET.replace("import sys\n", "import sys\nimport time\n"
@@ -220,6 +227,7 @@ def test_radon_or_coverage_output_in_another_form_is_unreadable(set_test, sandbo
 
 def test_an_attempt_with_no_program_has_nothing_to_measure(set_test, sandbox, tools, tmp_path,
                                                           capsys):
+    os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
     receive_attempt(main, set_test, tmp_path, "A", {"notes.txt": "no program\n"})
     capsys.readouterr()
     assert measure(set_test, sandbox, "A") == 0
@@ -264,6 +272,7 @@ class Hooked(unittest.TestCase):
 """
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not os.access(REAL_COVERAGE, os.X_OK), reason="needs coverage in the dev tools")
 @pytest.mark.parametrize("remove", ["shutil.rmtree(folder)", "pass"])
 def test_real_coverage_counts_only_the_program_whatever_python_files_the_tests_make(

@@ -141,12 +141,12 @@ def test_a_test_that_passes_once_and_fails_once_is_unsteady(set_test, sandbox, t
 
 def test_a_run_over_the_time_limit_is_killed_and_reported_hung(set_test, sandbox, tmp_path,
                                                               capsys):
-    set_setting(set_test, "TIME_LIMIT", "1")
-    sleeps = own("import time\ntime.sleep(30)")
+    set_setting(set_test, "TIME_LIMIT", "3")
+    sleeps = own("import time\nif int(os.environ['EXAM_STUB_RUN']) % 2:\n    time.sleep(30)")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": sleeps})
     assert run(set_test, sandbox, "A") == 5
     out = capsys.readouterr().out
-    assert "A own tests: hung in run 1 (over 1 seconds)" in out
+    assert "A own tests: hung in run 1 (over 3 seconds)" in out
     assert "A kept-back tests: 2 passed" in out
 
 
