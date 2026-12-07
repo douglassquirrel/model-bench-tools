@@ -15,9 +15,13 @@ Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure` a
 
 ## Requirements
 
-- macOS with `/usr/bin/sandbox-exec` (it ships with macOS) and `/usr/bin/python3` (Python 3.9, from
-  the Xcode command-line tools). `prove`, `run`, `faults` and `measure` refuse to run without the
-  sandbox; `receive` and `table` run anywhere with Python 3.9 or later.
+- macOS with `/usr/bin/sandbox-exec` (it ships with macOS) and Python 3.9 from Xcode or its
+  command-line tools. `PYTHON` must name the interpreter itself, not Apple's launcher
+  `/usr/bin/python3`, whose cache warning would reach the attempts' output inside the sandbox: exam
+  refuses the launcher and names the path to use (with Xcode,
+  `/Applications/Xcode.app/Contents/Developer/usr/bin/python3`; `xcrun --find python3` says where).
+  `prove`, `run`, `faults` and `measure` refuse to run without the sandbox; `receive` and `table`
+  run anywhere with Python 3.9 or later.
 - `exam` itself uses only Python's standard library. No Homebrew packages.
 - For `exam measure` only: a folder (`TOOLS_FOLDER`) holding `ruff`, `pylint`, `vulture`, `radon`
   and `coverage`, such as a virtual environment's `bin`. Any that is not there is reported as
@@ -47,6 +51,7 @@ cp -R examples/greet-test ~/greet-test
 ```
 
 ```
+refused in the sandbox: none
 empty program: all 2 kept-back tests fail
 throwaway program: all 2 kept-back tests pass, twice
 fault 1: caught by test_greet.Greet.test_greets_by_name, test_greet.Greet.test_greets_the_world_by_default
@@ -65,6 +70,7 @@ A: would receive 2 files (dry run: nothing copied)
 B: would receive 2 files (dry run: nothing copied)
 A: received 2 files
 B: received 2 files
+refused in the sandbox: none
 A kept-back tests: 2 passed, 0 failed, 0 errors, 0 skipped, 0 unsteady
 A own tests: 1 passed, 0 failed, 1 errors, 0 skipped, 0 unsteady
   error: test_own.Own.test_can_fetch_a_web_page
@@ -178,7 +184,7 @@ Lists are separated by spaces.
 | `ALLOWED_TOOLS` | further programs allowed on PATH, found in `/usr/bin:/bin:/usr/sbin:/sbin` | `sh cat` |
 | `ATTEMPT_EXECUTABLES` | further files made executable in an attempt's scratch copy only (its own stand-ins or helpers named otherwise); may be empty | `helper` |
 | `REFUSED_PROGRAMS` | further real programs, in `/usr/bin:/bin:/usr/sbin:/sbin`, the sandbox refuses to start (for a stand-in kept under another name); not also in `ALLOWED_TOOLS`; may be empty | `ssh scp` |
-| `PYTHON` | the Python that runs the tests (the oldest the work must run on) | `/usr/bin/python3` |
+| `PYTHON` | the Python interpreter that runs the tests (the oldest the work must run on); not Apple's launcher `/usr/bin/python3`, which is refused | `/Applications/Xcode.app/Contents/Developer/usr/bin/python3` |
 | `TOOLS_FOLDER` | where `measure` finds ruff, pylint, vulture, radon and coverage | `~/exam-tools/bin` |
 | `TIME_LIMIT` | seconds allowed for one run of a test suite | `30` |
 | `GIVEN_SUITE` | empty, or a folder in the test folder holding the suite the model was given, run in place of its own tests | |
@@ -207,6 +213,8 @@ Lists are separated by spaces.
   (`test*.py` at its top, and in a first-level folder such as `tests/` even without `__init__.py`).
 - **Twice.** A test with the same outcome both times has that outcome. One whose outcomes differ,
   or that ran only once, is **unsteady** and counted neither way.
+- If any raw output holds the Xcode launcher's "couldn't create cache file" line, the verb ends with
+  a warning naming the files: those results may be spoiled by the harness, not the attempt.
 - A run over `TIME_LIMIT` is killed and reported **hung**. A run that records no outcomes did not
   finish.
 
@@ -329,7 +337,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done as asked (for `prove`: proven) | |
-| 2 | bad arguments, settings, sums list or fault file; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
+| 2 | bad arguments, settings, sums list or fault file; a `PYTHON` that is Apple's launcher; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
 | 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | run on the Mac; fix `PYTHON`; look at the raw output |
@@ -354,8 +362,8 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
 - `tests/tier2/`: the command against stand-ins: `tests/stubs/sandbox-exec` (it logs its arguments
   and runs the command without a sandbox) and `tests/stubs/tools/` for ruff, pylint, vulture, radon
   and coverage (canned output; the coverage stand-in really runs the program, so the wrapper is
-  exercised). `test_real_sandbox.py` runs one attempt inside the real `/usr/bin/sandbox-exec` with
-  `/usr/bin/python3` and checks that a socket and a write outside the scratch folder are both
+  exercised). `test_real_sandbox.py` runs attempts inside the real `/usr/bin/sandbox-exec` with
+  the Python behind Apple's launcher and checks that a socket and a write outside the scratch folder are both
   refused. It is skipped where they are not there. No test is marked slow.
 
 Tier 3, by hand (6 December 2026): the quick start above, run on a scratch copy of
@@ -374,10 +382,6 @@ are not yet checked against the real programs.
 - The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
   another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
   `REFUSED_PROGRAMS`.
-- With `PYTHON=/usr/bin/python3` (an Xcode launcher) each run's raw output starts with
-  `python3: error: couldn't create cache file …/xcrun_db-… (errno=Operation not permitted)`: the
-  launcher's cache is outside the scratch folder, where the sandbox denies writing. The tests run
-  all the same.
 - Not doing: reading an attempt before it runs, fitting faults to an attempt, judging code quality
   or writing, and deciding to send marks. These stay with a person.
 
@@ -398,6 +402,11 @@ are not yet checked against the real programs.
 - 6 December 2026: one more required setting: add `REFUSED_PROGRAMS=` (may be empty) to every `exam.conf`.
   Name there the real programs the sandbox must refuse when a stand-in is kept under another name
   (`standin-ssh` for `ssh`). `prove` and `run` now begin with a line naming the refused programs.
+- 7 December 2026: `PYTHON` may no longer be Apple's launcher `/usr/bin/python3`: `prove`, `run`,
+  `faults` and `measure` refuse it and name the interpreter to use (with Xcode,
+  `/Applications/Xcode.app/Contents/Developer/usr/bin/python3`). Its cache warning reached attempts'
+  output inside the sandbox and spoiled results. Each verb now also warns when that line turns up in
+  any raw output.
 
 ## Contributing
 
