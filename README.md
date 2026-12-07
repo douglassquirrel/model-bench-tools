@@ -291,6 +291,8 @@ For each letter, into `results/LETTER/measure-<time>/` (`summary.json` and each 
   raw counts.
 - **Coverage** of lines and branches by the kept-back tests: they run once, sandboxed, with
   `PROGRAM_VARIABLE` naming a small wrapper of exam's that starts the program under `coverage run`.
+  Only the program is counted: a Python file the tests make (a `sitecustomize.py` on the program's
+  `PYTHONPATH`, say) is never recorded, and the report ignores a file that has gone.
 - **`--help`:** the program run with `--help`, sandboxed: its exit code, length in lines and first
   line.
 
@@ -407,6 +409,9 @@ are not yet checked against the real programs.
   `/Applications/Xcode.app/Contents/Developer/usr/bin/python3`). Its cache warning reached attempts'
   output inside the sandbox and spoiled results. Each verb now also warns when that line turns up in
   any raw output.
+- 7 December 2026: `exam measure`'s coverage now counts only the program (`--include`), and its report
+  ignores files that have gone (`--ignore-errors`). A Python file the kept-back tests make no longer
+  makes the coverage figure unreadable.
 
 ## Contributing
 

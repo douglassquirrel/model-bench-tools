@@ -105,9 +105,13 @@ def test_coverage_follows_the_kept_back_tests_through_a_wrapper(set_test, sandbo
     assert len(runs) == 2
     for call in runs:
         assert call[1:3] == ["--branch", "--parallel-mode"]
-        assert call[3].startswith("--data-file=")
-        assert call[4].endswith("/greet")
+        assert call[3] == "--include=" + call[5]
+        assert call[4].startswith("--data-file=")
+        assert call[5].endswith("/real/greet")
     assert [call[0] for call in calls(tools, "coverage")][2:] == ["combine", "json"]
+    report = calls(tools, "coverage")[3]
+    assert "--ignore-errors" in report
+    assert "--include=" + runs[0][5] in report
 
 
 def test_a_missing_tool_is_reported_missing_and_the_rest_still_runs(set_test, sandbox, tools,
@@ -231,3 +235,46 @@ def test_a_program_with_no_branches_says_so_rather_than_a_percentage():
                "coverage": {"lines_percent": 100.0, "branches_percent": None},
                "help": {"lines": 1, "exit": 0}}
     assert "A coverage: 100.0% of lines, no branches" in _describe("A", summary)
+
+
+REAL_COVERAGE = os.path.join(os.path.dirname(os.path.abspath(os.sys.executable)), "coverage")
+
+HOOKED = """\
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+PROGRAM = os.environ["GREET"]
+
+
+class Hooked(unittest.TestCase):
+    def test_greets_with_a_hook_of_its_own(self):
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, "sitecustomize.py"), "w") as handle:
+            handle.write("import builtins\\n_print = builtins.print\\n\\n\\n"
+                         "def hooked(*arguments, **keywords):\\n"
+                         "    return _print(*arguments, **keywords)\\n\\n\\n"
+                         "builtins.print = hooked\\n")
+        done = subprocess.run([PROGRAM, "Ada"], capture_output=True, text=True,
+                              env=dict(os.environ, PYTHONPATH=folder))
+        {remove}
+        self.assertEqual(done.stdout, "hello, Ada\\n")
+"""
+
+
+@pytest.mark.skipif(not os.access(REAL_COVERAGE, os.X_OK), reason="needs coverage in the dev tools")
+@pytest.mark.parametrize("remove", ["shutil.rmtree(folder)", "pass"])
+def test_real_coverage_counts_only_the_program_whatever_python_files_the_tests_make(
+        set_test, sandbox, tmp_path, remove):
+    real_tools = tmp_path / "real-tools"
+    real_tools.mkdir()
+    os.symlink(REAL_COVERAGE, real_tools / "coverage")
+    set_setting(set_test, "TOOLS_FOLDER", str(real_tools))
+    (set_test / "kept-back" / "test_greet.py").write_text(HOOKED.format(remove=remove))
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    assert summary["coverage"]["lines"] == 2
+    assert summary["coverage"]["lines_percent"] == 100.0

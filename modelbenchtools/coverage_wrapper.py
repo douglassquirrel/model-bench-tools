@@ -14,4 +14,5 @@ with open(os.path.join(HERE, "coverage-wrapper.json"), encoding="utf-8") as hand
     WHERE = json.load(handle)
 
 os.execv(WHERE["coverage"], [WHERE["coverage"], "run", "--branch", "--parallel-mode",
+                             "--include=" + WHERE["program"],
                              "--data-file=" + WHERE["data"], WHERE["program"], *sys.argv[1:]])

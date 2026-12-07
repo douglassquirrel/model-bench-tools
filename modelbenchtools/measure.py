@@ -126,7 +126,9 @@ def _coverage(measuring, program):
         work = os.path.join(scratch, "work")
         measuring.run([coverage, "combine", data], "coverage-combine.txt", cwd=work,
                       scratch=scratch)
-        code, _text = measuring.run([coverage, "json", data, "-o", out], "coverage-json.txt",
+        only = "--include=" + os.path.join(scratch, "real", measuring.settings.program)
+        code, _text = measuring.run([coverage, "json", data, only, "--ignore-errors", "-o", out],
+                                    "coverage-json.txt",
                                     cwd=work, scratch=scratch)
         try:
             with open(out, encoding="utf-8") as handle:
