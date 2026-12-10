@@ -1,0 +1,103 @@
+"""Tier 1: the part of the report for one attempt, from its log's events (PLAN.md, "Step 2",
+attempt-report). The events are invented."""
+
+from modelbenchtools.report import section
+
+SUITE_OK = ("[ran: python3 -m unittest -v test_prog test_new]\nexit 0\ntest_a ... ok\n"
+            + "-" * 70 + "\nRan 41 tests in 3.210s\n\nOK\n")
+SUITE_FAILED = ("[ran: python3 -m unittest test_prog]\nexit 1\n" + "-" * 70
+                + "\nRan 12 tests in 0.500s\n\nFAILED (failures=2)\n")
+
+
+def log(*middle, ending=None):
+    start = {"t": 0.0, "event": "start", "model": "secret-model-name", "think": True,
+             "command_seconds": 300}
+    end = {"t": 2250.0, "event": "end", "turn": 12, "minutes": 37.5}
+    return [start, *middle, *(ending or []), end]
+
+
+def answer(turn, finish="stop"):
+    return {"t": 1.0, "event": "answer", "turn": turn, "usage": {}, "finish": finish,
+            "reasoning_chars": 5, "text": "..."}
+
+
+def results(turn, text):
+    return {"t": 2.0, "event": "results", "turn": turn, "text": text}
+
+
+def test_a_mending_attempt_that_said_done():
+    events = log(answer(1), results(1, SUITE_FAILED), answer(2, "length"),
+                 results(2, "[ran: ]\nexit 0\n\n\n[nothing was run: no command was found]"),
+                 answer(3), results(3, "[ran: sleep 900]\nexit 124\n\n[stopped after 300 s]"),
+                 answer(4), results(4, SUITE_OK),
+                 ending=[{"t": 3.0, "event": "done", "turn": 12},
+                         {"t": 3.0, "event": "given-check", "unchanged": True, "changed": []},
+                         {"t": 3.0, "event": "changed-from-start", "files": {
+                             "prog": {"lines_added": 2, "lines_removed": 1, "lines_before": 2,
+                                      "lines_after": 3},
+                             "README.md": "unchanged", "notes.txt": "gone"},
+                          "new_files": ["extra.txt"]}])
+    assert section("M", events, mends="K", before=["", "Ran 40 tests", "", "FAILED (errors=1)"]) == [
+        "## M (K mended)",
+        "",
+        "- Ended: said it was done after 12 answers, 37.5 min.",
+        "- The one-command cut: 300 s.",
+        "- Test runs in its results: 2; the last, as printed:",
+        "",
+        "```",
+        "-" * 70 + "\nRan 41 tests in 3.210s\n\nOK",
+        "```",
+        "",
+        "- Given files unchanged at the end, by the harness's own check: yes.",
+        ("- Change from the start: prog +2 -1 (2 to 3 lines), README.md unchanged, notes.txt gone; "
+         "new files: extra.txt."),
+        ("- The harness: commands run empty 1; commands not run (nothing read) 1; commands cut at "
+         "the limit 1; answers cut at the length limit 1 of 4."),
+        "- Before: Ran 40 tests / FAILED (errors=1).",
+    ]
+
+
+def test_suite_words_count_only_runs_of_the_whole_suite():
+    events = log(answer(1), results(1, SUITE_OK), answer(2), results(2, SUITE_FAILED))
+    lines = section("N", events, suite=["test_prog", "test_new"])
+    assert "- Test runs in its results: 1; the last, as printed:" in lines
+    assert "Ran 41 tests" in lines[lines.index("```") + 1]
+
+
+def test_an_attempt_with_no_test_run_stuck_and_given_files_changed():
+    events = log(answer(1), results(1, "[ran: ls]\nexit 0\n"),
+                 ending=[{"t": 3.0, "event": "stuck", "turn": 9},
+                         {"t": 3.0, "event": "given-check", "unchanged": False,
+                          "changed": ["test_prog.py", "standin"]}])
+    lines = section("G", events)
+    assert lines[0] == "## G"
+    assert "- Ended: stuck (nine answers in a row with no block) after 12 answers, 37.5 min." in lines
+    assert "- Test runs in its results: none." in lines
+    assert ("- Given files unchanged at the end, by the harness's own check: no: test_prog.py, "
+            "standin.") in lines
+    assert not any(line.startswith("- Change from the start") for line in lines)
+
+
+def test_a_model_that_stopped_answering_and_one_that_ran_out_of_time():
+    errors = [{"t": 1.0, "event": "error", "turn": 3, "error": "refused"}] * 6
+    assert "- Ended: the model stopped answering after 12 answers, 37.5 min." in section(
+        "H", log(answer(1), results(1, "x"), *errors))
+    assert "- Ended: did not say done (a limit was reached) after 12 answers, 37.5 min." in section(
+        "H", log(answer(1), results(1, "x")))
+
+
+def test_a_test_run_in_another_form_is_shown_by_its_end():
+    text = "[ran: python3 t.py]\nexit 1\n" + "x" * 700 + "\nRan 3 tests oddly"
+    lines = section("J", log(answer(1), results(1, text)))
+    assert lines[lines.index("```") + 1] == text[-600:].strip()
+
+
+def test_the_model_is_never_named():
+    lines = section("M", log(answer(1), results(1, SUITE_OK)), mends="K")
+    assert not any("secret-model-name" in line for line in lines)
+
+
+def test_a_model_that_never_answered_at_all():
+    errors = [{"t": 1.0, "event": "error", "turn": 1, "error": "refused"}] * 6
+    assert "- Ended: the model stopped answering after 12 answers, 37.5 min." in section(
+        "H", log(*errors))

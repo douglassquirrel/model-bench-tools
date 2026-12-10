@@ -22,7 +22,7 @@ its answers' write, edit and run blocks is carried out, its commands only inside
 a Linux server that has bubblewrap and the model being served.
 
 Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`,
-`letter`, and `attempt`.
+`letter`, `attempt` and `attempt-report`.
 
 ## Requirements
 
@@ -51,6 +51,7 @@ cd model-bench-tools
 ./exam --help
 ./letter --help
 ./attempt --help
+./attempt-report --help
 ```
 
 Run each from where it is (`/path/to/model-bench-tools/exam`), or put that folder on your PATH. Do
@@ -486,6 +487,51 @@ $ attempt --settings attempt.conf --task task.md --dir work --log log.jsonl --mo
 would run invented-model (reasoning on) on task.md in work, logging to log.jsonl; limits: 200 answers, 120 minutes, 120 s a command; endpoint http://127.0.0.1:8000/v1/chat/completions
 ```
 
+### `attempt-report`: how each attempt ended, from its log
+
+```
+attempt-report LETTER=LOG... --out FILE [--suite WORD...] [--mends NEW=OLD...]
+               [--before LETTER=FILE...] [--dry-run]
+attempt-report --help
+```
+
+For lettered attempts, from each one's `attempt` log, it writes a new Markdown file saying for each
+letter, in the order given: how it ended (said done, stuck, the model stopped answering, or a limit
+reached) after how many answers and minutes; the one-command cut; how many of its command outputs
+hold a test run (`Ran N tests`) and the last as printed; whether the given files were unchanged; what
+changed from the start, for a mending round; and the harness's own counts (commands run empty, not
+run, cut at the limit, and answers cut at the length limit). It names no model and no log's path.
+
+- `--suite WORD...`: count only test runs whose command holds every WORD (the whole suite, say
+  `test_prog test_new`).
+- `--mends NEW=OLD...`: headings say "M (K mended)".
+- `--before LETTER=FILE...`: the last three lines of FILE that are not blank, shown as the run before
+  (the whole suite on the program before it was mended).
+- `--dry-run`: read every log and check everything; write nothing.
+
+```
+$ attempt-report M=log-1.jsonl N=log-2.jsonl --mends M=K N=L --out report.md
+report written to report.md
+$ cat report.md
+# How each attempt ended: M and N
+
+Made by attempt-report from each attempt's log. No model is named here.
+
+## M (K mended)
+
+- Ended: said it was done after 2 answers, 1.3 min.
+- The one-command cut: 300 s.
+- Test runs in its results: 1; the last, as printed:
+...
+- Given files unchanged at the end, by the harness's own check: yes.
+- The harness: commands run empty 0; commands not run (nothing read) 0; commands cut at the limit 0; answers cut at the length limit 0 of 1.
+
+## N (L mended)
+
+- Ended: did not say done (a limit was reached) after 2 answers, 1.3 min.
+...
+```
+
 ## Errors and exit codes
 
 Every failure is one line on stderr starting `exam:`, saying what happened and what to do.
@@ -518,12 +564,21 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 5 | `BWRAP` is not a program that can be run | run on the server, where it is `/usr/bin/bwrap` |
 | 6 | the model did not answer six times in a row; the end events are logged | check that the model is served, then `--resume` |
 
+`attempt-report`'s failures are one line on stderr starting `attempt-report:`.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | the report is written (or, with `--dry-run`, every check passed) | |
+| 2 | bad arguments: a letter not one or two capitals, or given twice; an attempt not given as LETTER=LOG; a log or `--before` file not there; `--mends` or `--before` for a letter not given | fix what the message names |
+| 3 | the report file is there already | give a new file |
+| 4 | a log that is not an `attempt` log: a line that is not JSON, or no start or end event | give the log `attempt` wrote, of a finished attempt |
+
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 374 tests, about 80 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 368 that start no real program: about 75 seconds
+.venv/bin/pytest            # 395 tests, about 80 to 100 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 389 that start no real program: about 75 seconds when the Mac is quiet
 .venv/bin/ruff check .      # lint
 ```
 
@@ -574,7 +629,7 @@ listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list
   `REFUSED_PROGRAMS`.
 - `attempt` runs only where bubblewrap is (Linux); on the Mac it is tested against a stand-in. It
   has not yet been run on the server: that waits for a standard way to put this checkout there.
-  `attempt-report` and `round` (a command to test models on a task) are not built yet.
+  `round` (a command to test models on a task) is not built yet.
 - `letter` copies files at the top of each attempt's folder only (a NAME has no `/`). It does not
   write a mending round's report (how each attempt ended, from the harness's log): that comes with
   the harness.
@@ -613,6 +668,8 @@ listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list
   unchanged.
 - 10 December 2026: a new command, `attempt`, the harness: one model on one task in the sandbox (see
   "Usage"). Its log has the same events and fields as the harness it replaces.
+- 10 December 2026: a new command, `attempt-report`, says how each lettered attempt ended, from its
+  log, naming no model (see "Usage").
 
 ## Contributing
 
