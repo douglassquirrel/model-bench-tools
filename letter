@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""letter: letter finished attempts at random for blind marking. See README.md, or letter --help."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from modelbenchtools.letter import main  # noqa: E402
+
+sys.exit(main())

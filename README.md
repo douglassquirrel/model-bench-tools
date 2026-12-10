@@ -11,7 +11,13 @@ runs a model benchmark from Terminal on a Mac. Reading every line of an attempt 
 fitting faults to each attempt, and judging code quality stay with a person; `exam` does the
 routine steps the same way every time.
 
-Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure` and `exam table`.
+The second is `letter`, for whoever runs a round of attempts: it gives the finished attempts letters
+at random for blind marking, copies only the named files into the folder sent to the marker, writes
+their SHA-256 list (the one `exam receive` reads), and keeps the key (which attempt got which letter)
+in a file of its own that it never prints.
+
+Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`, and
+`letter`.
 
 ## Requirements
 
@@ -35,10 +41,11 @@ Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure` a
 git clone https://github.com/douglassquirrel/model-bench-tools.git
 cd model-bench-tools
 ./exam --help
+./letter --help
 ```
 
-Run it from where it is (`/path/to/model-bench-tools/exam`), or put that folder on your PATH. Do not
-copy the file elsewhere: it finds its code beside it.
+Run each from where it is (`/path/to/model-bench-tools/exam`), or put that folder on your PATH. Do
+not copy the files elsewhere: they find their code beside them.
 
 ## Quick start
 
@@ -332,6 +339,49 @@ names the letters not yet in the table. Run it just before the marks are sent.
 overwrites earlier results, never runs anything not received with matching sums, and never runs an
 attempt's code outside the sandbox. It reads no settings file but the test folder's `exam.conf`.
 
+### `letter`: letter finished attempts for blind marking
+
+```
+letter SOURCE... --letters LETTER... --files NAME... --out FOLDER --sums FILE --key FILE
+       [--exact] [--dry-run]
+letter --help
+```
+
+Run by whoever ran the round, who keeps the key; never by the marker. Each SOURCE is one finished
+attempt's folder; give one LETTER (one or two capitals) for each. Which attempt gets which letter is
+drawn with the system's random source, not taken from the order given.
+
+- `--files`: the files to copy from each attempt's folder, by name. Nothing else goes: a log that
+  names the model stays behind. With `--exact`, an attempt whose folder holds anything besides them
+  is refused instead.
+- `--out`: the folder sent to the marker, which must be there; each attempt's files go in
+  `OUT/LETTER/`, with their contents and permission bits but not their times, since a file's time
+  could hint at which attempt ran first.
+- `--sums`: a new file for the SHA-256 list, in `shasum -a 256` form with paths like `C/greet`: the
+  list `exam receive --sums` reads. It may be inside OUT.
+- `--key`: a new file for the key, a JSON object from each letter to its attempt's folder. It must
+  be outside OUT, so that it cannot go out with the attempts, and it is never printed.
+- `--dry-run`: make every check and say what would be written; write nothing and draw nothing.
+
+Every check is made before anything is written. Nothing is ever written over or added to: if a
+letter's folder, the sums file or the key is there already, `letter` stops with "already lettered".
+It reads nothing in an attempt's folder but the named files, and changes nothing there. It opens no
+network connection and starts no program.
+
+An example, run from a folder holding two invented attempts (`model-one`, `model-two`) as in the
+Tier 3 check below:
+
+```
+$ letter model-one model-two --letters C D --files greet test_own.py --out ../to-marker --sums ../to-marker/SUMS-C-D.txt --key ../keys/key-C-D.json --exact --dry-run
+would letter C and D: 2 attempts, 2 files each, into ../to-marker; sums to ../to-marker/SUMS-C-D.txt; key to ../keys/key-C-D.json
+$ letter model-one model-two --letters C D --files greet test_own.py --out ../to-marker --sums ../to-marker/SUMS-C-D.txt --key ../keys/key-C-D.json --exact
+lettered C and D into ../to-marker; key written to ../keys/key-C-D.json (not shown)
+91046173e061a01c56ad5356ffa333176b522e77db9f7c49a56c8d442e235ed5  C/greet
+e335628d332f7b366590db92c5eb4fc6dceec61f3a4ea4d72bc11ce8a2c352a2  C/test_own.py
+cf2ded3434e6936c6760942d10fcf38259e85ddf46c76d649373c09ebfee439d  D/greet
+e593165c80f46b4d0ca883c52b95c82dbca5026925808540f859ed06379876a1  D/test_own.py
+```
+
 ## Errors and exit codes
 
 Every failure is one line on stderr starting `exam:`, saying what happened and what to do.
@@ -344,12 +394,22 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
 | 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | run on the Mac; fix `PYTHON`; look at the raw output |
 
+`letter`'s failures are one line on stderr starting `letter:`.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | lettered (or, with `--dry-run`, every check passed) | send OUT; keep the key |
+| 2 | bad arguments: a letter not one or two capitals, or given twice; not one letter per attempt; the same attempt twice; a file name with `/` or a line break, or given twice; a folder for OUT, the sums or the key that is not there; the key inside OUT | fix what the message names |
+| 3 | already lettered: a letter's folder in OUT, the sums file or the key file is there already; nothing done | letter into a new folder, or give new names |
+| 4 | an attempt is not as required: not a folder; a named file missing, or a folder or symbolic link; with `--exact`, anything else in its folder | look at the attempt's folder |
+| 5 | a write failed part-way (a full disk, no permission); what this run wrote is removed | fix the cause and run again |
+
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 220 tests, about 100 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 214 that start no real program: about 85 seconds
+.venv/bin/pytest            # 261 tests, about 100 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 255 that start no real program: about 80 seconds
 .venv/bin/ruff check .      # lint
 ```
 
@@ -361,13 +421,14 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   they do.
 
 - `tests/tier1/`: pure functions (settings, sums lists, fault files, combining runs, `ast` measures,
-  reading each tool's output).
+  reading each tool's output, how `letter` names its letters).
 - `tests/tier2/`: the command against stand-ins: `tests/stubs/sandbox-exec` (it logs its arguments
   and runs the command without a sandbox) and `tests/stubs/tools/` for ruff, pylint, vulture, radon
   and coverage (canned output; the coverage stand-in really runs the program, so the wrapper is
   exercised). `test_real_sandbox.py` runs attempts inside the real `/usr/bin/sandbox-exec` with
   the Python behind Apple's launcher and checks that a socket and a write outside the scratch folder are both
-  refused. It is skipped where they are not there.
+  refused. It is skipped where they are not there. `test_letter.py` runs `letter` on invented
+  attempts in each test's own folders; it needs no stand-in, since `letter` starts no program.
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
   `test_real_coverage_counts_only_the_program_whatever_python_files_the_tests_make` in
@@ -377,6 +438,11 @@ Tier 3, by hand (6 December 2026): the quick start above, run on a scratch copy 
 `examples/greet-test` from another working folder, with the real sandbox, ruff 0.17.6 and coverage
 7.10.7, gave the output shown. pylint, vulture and radon were not installed, so their output forms
 are not yet checked against the real programs.
+
+Tier 3 for `letter`, by hand (10 December 2026): the two invented attempts of `examples/greet-test`
+lettered C and D for real in a scratch folder, from another working folder: the dry run, the
+lettering, a second run refused with exit 3, and `exam receive --dry-run` reading the sums list
+("would receive 2 files" for each). The output is in "Usage".
 
 ## Known limitations and non-goals
 
@@ -389,6 +455,9 @@ are not yet checked against the real programs.
 - The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
   another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
   `REFUSED_PROGRAMS`.
+- `letter` copies files at the top of each attempt's folder only (a NAME has no `/`), and does not
+  yet letter a mending round, where the letters are set rather than drawn (M is K mended) and
+  diffs against the earlier letter are wanted.
 - Not doing: reading an attempt before it runs, fitting faults to an attempt, judging code quality
   or writing, and deciding to send marks. These stay with a person.
 
@@ -417,6 +486,8 @@ are not yet checked against the real programs.
 - 7 December 2026: `exam measure`'s coverage now counts only the program (`--include`), and its report
   ignores files that have gone (`--ignore-errors`). A Python file the kept-back tests make no longer
   makes the coverage figure unreadable.
+- 10 December 2026: a new command, `letter`, letters finished attempts at random for blind marking
+  (see "Usage"). Nothing in `exam` changed.
 
 ## Contributing
 
