@@ -1,0 +1,83 @@
+"""The pure parts of a turn with the model (PLAN.md, "Step 2", attempt), as the harness attempt
+replaces does them."""
+
+import re
+
+_RULES = """You are working alone in a folder that {folder}. You act by writing blocks like these in your answer, as many as you
+like; they are carried out in order, and the results come back in the next message:
+
+<write path="NAME">
+the whole content of the file
+</write>
+
+<edit path="NAME">
+<old>text that is in the file exactly once</old>
+<new>what replaces it</new>
+</edit>
+
+<run>a shell command, run with bash in your folder, at most {seconds} seconds</run>
+
+Nothing else you write is carried out. Files are written in your own folder only. There is no network; python3 is {python}.
+A run is cut at 8,000 characters of output. Work in small steps, as the task says, and keep DIARY.md as you go. Do not leave
+blocks half-written at the end of an answer. When everything in the task is done and all {whose} tests pass, answer with the line
+<done/> and no other block.
+"""
+_EARLIER = "already holds your own earlier work (the task says what is there)"
+_OUTPUT_LIMIT = 8000
+_KEPT_LAST = 6
+
+
+def rules_text(python_said, command_seconds, start_from, given, turns, minutes):
+    text = _RULES.format(folder=_EARLIER if start_from else "starts empty",
+                         seconds=command_seconds, python=python_said,
+                         whose="the" if given else "your")
+    if turns and minutes:
+        return text + (f"You have at most {turns} answers and {int(minutes)} minutes; when they "
+                       "are used up, the files are taken as they are.")
+    return text + ("There is no limit on the number of answers or on time: take what the task "
+                   "needs, and stop only when it is done.")
+
+
+def task_for_model(text):
+    """The task as the model sees it: a leading HTML comment, a note for us, is taken off."""
+    if text.startswith("<!--"):
+        return text.split("-->", 1)[1].lstrip("\n")
+    return text
+
+
+def clean_answer(text, reasoning, think):
+    """The answer without its reasoning, and whether it was cut off while still reasoning (then
+    nothing in it is carried out)."""
+    if think and not reasoning and "</think>" not in text:
+        return "", True
+    clean = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    return clean.split("</think>")[-1], False
+
+
+def said_done(clean):
+    return re.search(r"^\s*<done/>\s*$", clean, flags=re.MULTILINE) is not None
+
+
+def shorten_output(text):
+    if len(text) <= _OUTPUT_LIMIT:
+        return text
+    return (text[:3000] + f"\n[... {len(text) - _OUTPUT_LIMIT} characters left out ...]\n"
+            + text[-5000:])
+
+
+def shorten_talk(messages, max_context):
+    """Older messages shortened, oldest first, until the talk fits; the rules, the task and the
+    last six messages are never shortened."""
+    messages = [dict(message) for message in messages]
+
+    def size():
+        return sum(len(message["content"]) for message in messages) // 3
+
+    index = 2
+    while size() > max_context and index < len(messages) - _KEPT_LAST:
+        content = messages[index]["content"]
+        if len(content) > 400:
+            messages[index]["content"] = (content[:200] + "\n[... older text left out to save "
+                                          "room ...]\n" + content[-150:])
+        index += 1
+    return messages

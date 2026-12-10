@@ -1,0 +1,396 @@
+"""attempt: one model works on one task by itself, turn by turn, its commands run only in the
+sandbox (PLAN.md, "Step 2", attempt). Its log keeps the events and fields of the harness it
+replaces exactly."""
+
+import argparse
+import difflib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+from modelbenchtools import talk
+from modelbenchtools.blocks import read_blocks
+from modelbenchtools.errors import ExamError as AttemptError
+from modelbenchtools.settings import _parse
+from modelbenchtools.sums import sum_of
+
+KEYS = ("BWRAP", "CHECKERS", "PYTHON_SAID")
+_ERRORS_BEFORE_GIVING_UP = 5
+_EMPTY_BEFORE_STUCK = 8
+
+
+def _parser():
+    parser = argparse.ArgumentParser(
+        prog="attempt",
+        description="One model works on one task by itself, turn by turn: each answer's write, "
+        "edit and run blocks are carried out, its commands only in the sandbox, and every turn "
+        "is logged.")
+    parser.add_argument("--settings", metavar="FILE", required=True,
+                        help="KEY=value lines: BWRAP, CHECKERS, PYTHON_SAID")
+    parser.add_argument("--task", metavar="FILE", required=True, help="the task, as sent")
+    parser.add_argument("--dir", metavar="FOLDER", required=True,
+                        help="the attempt's folder, new or empty (unless --resume)")
+    parser.add_argument("--log", metavar="FILE", required=True, help="the log, JSON lines")
+    parser.add_argument("--model", metavar="NAME", required=True)
+    parser.add_argument("--endpoint", metavar="URL", required=True,
+                        help="the model's chat completions address, the only one reached")
+    parser.add_argument("--think", choices=("on", "off"), required=True)
+    parser.add_argument("--minutes", type=float, default=120, help="0: no limit (120)")
+    parser.add_argument("--turns", type=int, default=200, help="answers; 0: no limit (200)")
+    parser.add_argument("--command-seconds", type=int, default=120)
+    parser.add_argument("--max-context", type=int, default=90000)
+    parser.add_argument("--given", metavar="FOLDER",
+                        help="files put in the folder at the start, read-only to the model")
+    parser.add_argument("--start-from", metavar="FOLDER",
+                        help="an earlier attempt's files: the folder starts with them")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="make every check and say what would run; ask and run nothing")
+    parser.add_argument("--resume", action="store_true",
+                        help="carry on from the log, in the folder as it was left")
+    parser.add_argument("--checkers", action="store_true",
+                        help="put the settings' CHECKERS folder first on the sandbox's PATH")
+    return parser
+
+
+def _read_settings(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            values = _parse(path, handle.read())
+    except FileNotFoundError:
+        raise AttemptError(f"no settings file at {path}; give one with BWRAP, CHECKERS and "
+                           "PYTHON_SAID (see the README).", 2) from None
+    unknown = [key for key in values if key not in KEYS]
+    if unknown:
+        raise AttemptError(f"{path}: unknown setting {', '.join(unknown)}; fix the settings file "
+                           "and run again.", 2)
+    missing = [key for key in KEYS if key not in values]
+    if missing:
+        raise AttemptError(f"{path}: missing setting {', '.join(missing)}; fix the settings file "
+                           "and run again.", 2)
+    return values
+
+
+def _check(a, settings):
+    """Every refusal, before anything is written or asked."""
+    for option, value, least in (("--minutes", a.minutes, 0), ("--turns", a.turns, 0),
+                                 ("--command-seconds", a.command_seconds, 1),
+                                 ("--max-context", a.max_context, 1)):
+        if value < least:
+            raise AttemptError(f"{option} {value}: give a number of at least {least}.", 2)
+    if not a.endpoint.startswith(("http://", "https://")):
+        raise AttemptError(f"--endpoint {a.endpoint}: give the model's http:// or https:// "
+                           "address.", 2)
+    if not os.path.isfile(a.task):
+        raise AttemptError(f"no task file at {a.task}; give the task to send.", 2)
+    try:
+        with open(a.task, encoding="utf-8") as handle:
+            handle.read()
+    except UnicodeDecodeError:
+        raise AttemptError(f"{a.task} is not UTF-8 text; give the task as UTF-8.", 2) from None
+    for option, folder in (("--given", a.given), ("--start-from", a.start_from)):
+        if folder is None:
+            continue
+        if not os.path.isdir(folder):
+            raise AttemptError(f"{option} {folder}: not a folder; give the folder of files.", 2)
+    for name in sorted(os.listdir(a.given)) if a.given else []:
+        if not os.path.isfile(os.path.join(a.given, name)):
+            raise AttemptError(f"--given {a.given}: holds {name}, which is not a plain file; "
+                               "give a folder of files only.", 2)
+    bwrap = settings["BWRAP"]
+    if not (os.path.isfile(bwrap) and os.access(bwrap, os.X_OK)):
+        raise AttemptError(f"BWRAP {bwrap} is not a program that can be run; on the server it is "
+                           "/usr/bin/bwrap (bubblewrap).", 5)
+    if a.resume:
+        if not os.path.isfile(a.log):
+            raise AttemptError(f"no log at {a.log} to resume from; run without --resume to "
+                               "start.", 3)
+        return
+    if os.path.exists(a.log):
+        raise AttemptError(f"{a.log} is there already; give a new log, or --resume to carry on "
+                           "from it.", 3)
+    if os.path.isdir(a.dir) and os.listdir(a.dir):
+        raise AttemptError(f"{a.dir} is not empty; give a new folder, or --resume to carry on.",
+                           3)
+
+
+class _Run:
+    """One attempt: the folder, the talk with the model, and the log."""
+
+    def __init__(self, arguments, settings, ask, clock):
+        self.a, self.settings, self.ask, self.clock = arguments, settings, ask, clock
+        self.folder = os.path.abspath(arguments.dir)
+        self.think = arguments.think == "on"
+        self.log_file = None
+        self.given = sorted(os.listdir(arguments.given)) if arguments.given else []
+        self.at_start = {}
+        self.start = clock()
+
+    def prepare(self):
+        """The folder as the model first sees it: an earlier attempt's files, if any, then the
+        given files, which replace any of the same name. On --resume the folder is left as it
+        is, and only what the end's checks compare with is read."""
+        os.makedirs(self.folder, exist_ok=True)
+        os.chmod(self.folder, 0o777)
+        if self.a.start_from:
+            for name in sorted(os.listdir(self.a.start_from)):
+                source = os.path.join(self.a.start_from, name)
+                if not os.path.isfile(source) or name in self.given or name.startswith("."):
+                    continue
+                with open(source, "rb") as handle:
+                    self.at_start[name] = handle.read()
+                if self.a.resume:
+                    continue
+                with open(os.path.join(self.folder, name), "wb") as handle:
+                    handle.write(self.at_start[name])
+                os.chmod(os.path.join(self.folder, name), 0o777)
+        self.given_sums = {name: sum_of(os.path.join(self.a.given, name)) for name in self.given}
+        for name in [] if self.a.resume else self.given:
+            source, copy = os.path.join(self.a.given, name), os.path.join(self.folder, name)
+            shutil.copyfile(source, copy)
+            os.chmod(copy, 0o755 if os.access(source, os.X_OK) else 0o644)
+
+    def check_at_end(self):
+        if self.given:
+            changed = [name for name in self.given
+                       if not os.path.exists(os.path.join(self.folder, name))
+                       or sum_of(os.path.join(self.folder, name)) != self.given_sums[name]]
+            self.log(event="given-check", unchanged=not changed, changed=changed)
+        if self.a.start_from:
+            self.log(event="changed-from-start", files=self._changes(),
+                     new_files=sorted(name for name in os.listdir(self.folder)
+                                      if os.path.isfile(os.path.join(self.folder, name))
+                                      and name not in self.at_start and name not in self.given
+                                      and not name.startswith(".")))
+
+    def _changes(self):
+        def lines(data):
+            return data.decode("utf-8", "replace").splitlines()
+
+        changes = {}
+        for name, was in self.at_start.items():
+            path = os.path.join(self.folder, name)
+            if not os.path.exists(path):
+                changes[name] = "gone"
+                continue
+            with open(path, "rb") as handle:
+                now = handle.read()
+            if now == was:
+                changes[name] = "unchanged"
+                continue
+            diff = [line for line in difflib.unified_diff(lines(was), lines(now), lineterm="", n=0)
+                    if not line.startswith(("+++", "---", "@@"))]
+            changes[name] = {"lines_added": sum(line.startswith("+") for line in diff),
+                             "lines_removed": sum(line.startswith("-") for line in diff),
+                             "lines_before": len(lines(was)), "lines_after": len(lines(now))}
+        return changes
+
+    def log(self, **fields):
+        line = dict(t=round(self.clock() - self.start, 1), **fields)
+        self.log_file.write(json.dumps(line, ensure_ascii=False) + "\n")
+        self.log_file.flush()
+
+    def safe(self, path):
+        full = os.path.normpath(os.path.join(self.folder, path))
+        if not full.startswith(self.folder + "/") or os.path.islink(full):
+            raise ValueError("outside the folder: " + path)
+        if os.path.relpath(full, self.folder) in self.given:
+            raise ValueError(path + " was given and cannot be changed")
+        return full
+
+    def sandbox(self, command):
+        path = (self.settings["CHECKERS"] + ":" if self.a.checkers else "") + "/usr/bin:/bin"
+        line = [self.settings["BWRAP"], "--unshare-all", "--die-with-parent", "--new-session",
+                "--uid", "65534", "--gid", "65534", "--ro-bind", "/usr", "/usr",
+                "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+                "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
+                "--ro-bind", "/etc/alternatives", "/etc/alternatives",
+                "--ro-bind", "/etc/passwd", "/etc/passwd", "--proc", "/proc", "--dev", "/dev",
+                "--tmpfs", "/tmp", "--bind", self.folder, "/work",
+                *[word for name in self.given for word in (
+                    "--ro-bind", os.path.join(self.folder, name), "/work/" + name)],
+                "--chdir", "/work",
+                "--clearenv", "--setenv", "PATH", path, "--setenv", "HOME", "/tmp",
+                "--setenv", "LANG", "C.UTF-8", "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
+                "bash", "-c", "ulimit -v 4000000; ulimit -u 400 2>/dev/null; " + command]
+        seconds = self.a.command_seconds
+        try:
+            done = subprocess.run(line, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, timeout=seconds, check=False)
+            output, code = done.stdout, done.returncode
+        except subprocess.TimeoutExpired as cut:
+            output, code = (cut.stdout or b"") + b"\n[stopped after %d s]" % seconds, 124
+        return f"exit {code}\n{talk.shorten_output(output.decode('utf-8', 'replace'))}"
+
+    def act(self, acts):
+        out = []
+        for act in acts:
+            try:
+                if act[0] == "write":
+                    _, name, text = act
+                    path = self.safe(name)
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "w", encoding="utf-8") as handle:
+                        handle.write(text + "\n")
+                    os.chmod(path, 0o777)
+                    out.append(f"[wrote {name}: {len(text)} characters]")
+                elif act[0] == "edit":
+                    _, name, old, new = act
+                    path = self.safe(name)
+                    with open(path, encoding="utf-8") as handle:
+                        text = handle.read()
+                    if text.count(old) != 1:
+                        out.append(f"[edit of {name} not done: the old text is there "
+                                   f"{text.count(old)} times]")
+                    else:
+                        with open(path, "w", encoding="utf-8") as handle:
+                            handle.write(text.replace(old, new))
+                        out.append(f"[edited {name}]")
+                elif not act[1].strip():
+                    out.append("[nothing was run: no command was found in your run block. "
+                               "Write it as <run>the command</run>.]")
+                else:
+                    out.append(f"[ran: {act[1].strip()[:300]}]\n{self.sandbox(act[1])}")
+            except (OSError, ValueError, UnicodeDecodeError) as error:
+                out.append(f"[error: {error}]")
+        return out
+
+    def body(self, messages):
+        return {"model": self.a.model, "messages": messages,
+                "max_tokens": 30000 if self.think else 16000, "temperature": 0.6, "seed": 11,
+                "chat_template_kwargs": {"enable_thinking": self.think}}
+
+    def resume(self, messages):
+        """The talk rebuilt from the log, the time already used counted (not the pause); an
+        answer cut off by the pause is asked for again. Returns the last turn logged."""
+        turn, used = 0, 0.0
+        with open(self.a.log, encoding="utf-8") as handle:
+            for line in handle:
+                event = json.loads(line)
+                if event["event"] == "answer":
+                    messages.append({"role": "assistant", "content": event["text"]})
+                    turn, used = event["turn"], max(used, event["t"])
+                elif event["event"] == "results":
+                    messages.append({"role": "user", "content": event["text"]})
+                    used = max(used, event["t"])
+        if messages[-1]["role"] == "assistant":
+            messages.append({"role": "user", "content": "(The run was paused here and goes on "
+                             "now; your last blocks were not carried out: send them again.)"})
+        self.start = self.clock() - used
+        return turn
+
+    def run(self, sleep):
+        a = self.a
+        with open(a.task, encoding="utf-8") as handle:
+            task = talk.task_for_model(handle.read())
+        rules = talk.rules_text(self.settings["PYTHON_SAID"], a.command_seconds,
+                                bool(a.start_from), bool(a.given), a.turns, a.minutes)
+        messages = [{"role": "system", "content": rules}, {"role": "user", "content": task}]
+        self.prepare()
+        turn = 0
+        if a.resume:
+            turn = self.resume(messages)
+        with open(a.log, "a", encoding="utf-8") as self.log_file:
+            return self._carry_on(messages, turn, sleep)
+
+    def _carry_on(self, messages, turn, sleep):
+        """The turns, from the first or the one after the last logged, to the end."""
+        a = self.a
+        empty = 0
+        if a.resume:
+            self.log(event="resume", turn=turn,
+                     used_minutes=round((self.clock() - self.start) / 60, 1))
+        else:
+            self.log(event="start", model=a.model, think=self.think,
+                     command_seconds=a.command_seconds)
+        gave_up = False
+        while ((not a.turns or turn < a.turns)
+               and (not a.minutes or self.clock() - self.start < a.minutes * 60)):
+            turn += 1
+            messages = talk.shorten_talk(messages, a.max_context)
+            try:
+                text, reasoning, usage, finish = self.ask(a.endpoint, self.body(messages))
+            except Exception as error:  # noqa: BLE001 - any failure to answer is logged alike
+                self.log(event="error", turn=turn, error=str(error)[:300])
+                sleep(5)
+                empty += 1
+                if empty > _ERRORS_BEFORE_GIVING_UP:
+                    gave_up = True
+                    break
+                continue
+            clean, _cut = talk.clean_answer(text, reasoning, self.think)
+            self.log(event="answer", turn=turn, usage=usage, finish=finish,
+                     reasoning_chars=len(reasoning) or max(0, len(text) - len(clean)),
+                     text=clean[-60000:])
+            messages.append({"role": "assistant", "content": clean})
+            out = self.act(read_blocks(clean))
+            if talk.said_done(clean) and not out:
+                self.log(event="done", turn=turn)
+                break
+            results = "\n\n".join(out)
+            if out:
+                empty = 0
+            else:
+                results = ("Nothing was carried out: no complete block was found in your answer. "
+                           "Use exactly the blocks described at the start, for example "
+                           "<run>ls -la</run>" + (" (it was cut off at the length limit: use "
+                                                  "shorter answers)" if finish == "length" else "")
+                           + ".")
+                empty += 1
+            if empty > _EMPTY_BEFORE_STUCK:
+                self.log(event="stuck", turn=turn)
+                break
+            if a.turns and a.minutes:
+                minutes_left = max(0, int(a.minutes - (self.clock() - self.start) / 60))
+                left = f"(answers left: {a.turns - turn}; minutes left: {minutes_left})"
+            else:
+                left = f"(answers so far: {turn}; no limit)"
+            self.log(event="results", turn=turn, text=results[:20000])
+            messages.append({"role": "user", "content": results + "\n\n" + left})
+        self.check_at_end()
+        minutes = round((self.clock() - self.start) / 60, 1)
+        self.log(event="end", turn=turn, minutes=minutes)
+        print(f"ended after {turn} answers, {minutes} min")
+        if gave_up:
+            raise AttemptError(f"the model did not answer six times in a row at {a.endpoint}; "
+                               f"the attempt ended (see the errors in {a.log}). Check that the "
+                               "model is being served, then run again with --resume.", 6)
+        return 0
+
+
+def _ask_over_http(endpoint, body):
+    """The model's answer, reasoning, usage and finish, from its chat completions address."""
+    request = urllib.request.Request(endpoint, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=3000) as answer:
+        reply = json.load(answer)
+    message = reply["choices"][0]["message"]
+    return (message.get("content") or "", message.get("reasoning_content")
+            or message.get("reasoning") or "", reply["usage"], reply["choices"][0]["finish_reason"])
+
+
+def _say_dry_run(a):
+    limits = (f"{a.turns} answers" if a.turns else "no answer limit") + ", " + (
+        f"{a.minutes:g} minutes" if a.minutes else "no time limit")
+    print(f"would run {a.model} (reasoning {a.think}) on {a.task} in {a.dir}, logging to "
+          f"{a.log}; limits: {limits}, {a.command_seconds} s a command; endpoint {a.endpoint}")
+    return 0
+
+
+def main(argv=None, ask=_ask_over_http, clock=time.monotonic, sleep=time.sleep):
+    try:
+        arguments = _parser().parse_args(argv)
+    except SystemExit as leaving:
+        return leaving.code if isinstance(leaving.code, int) else 2
+    try:
+        settings = _read_settings(arguments.settings)
+        _check(arguments, settings)
+        if arguments.dry_run:
+            return _say_dry_run(arguments)
+        return _Run(arguments, settings, ask, clock).run(sleep)
+    except AttemptError as error:
+        print(f"attempt: {error.message}", file=sys.stderr)
+        return error.code

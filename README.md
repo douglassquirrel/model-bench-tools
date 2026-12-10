@@ -16,8 +16,13 @@ at random for blind marking, copies only the named files into the folder sent to
 their SHA-256 list (the one `exam receive` reads), and keeps the key (which attempt got which letter)
 in a file of its own that it never prints.
 
-Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`, and
-`letter`.
+The third is `attempt`, the harness: one model works on one task by itself, turn by turn. Each of
+its answers' write, edit and run blocks is carried out, its commands only inside a `bwrap` sandbox
+(no network, only its own folder writable), and every turn is logged as a line of JSON. It runs on
+a Linux server that has bubblewrap and the model being served.
+
+Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`,
+`letter`, and `attempt`.
 
 ## Requirements
 
@@ -34,6 +39,9 @@ Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, 
   missing, and the other measures still come out. To make one:
   `python3 -m venv ~/exam-tools && ~/exam-tools/bin/pip install ruff pylint vulture radon coverage`,
   then `TOOLS_FOLDER=~/exam-tools/bin`.
+- For `attempt`: Linux with bubblewrap (`bwrap`, 0.11.1 checked) and Python 3.9 or later, and the
+  model served at a chat completions address (`/v1/chat/completions`). On the Mac only its tests and
+  `--dry-run` run.
 
 ## Installation
 
@@ -42,6 +50,7 @@ git clone https://github.com/douglassquirrel/model-bench-tools.git
 cd model-bench-tools
 ./exam --help
 ./letter --help
+./attempt --help
 ```
 
 Run each from where it is (`/path/to/model-bench-tools/exam`), or put that folder on your PATH. Do
@@ -423,6 +432,60 @@ cf2ded3434e6936c6760942d10fcf38259e85ddf46c76d649373c09ebfee439d  D/greet
 e593165c80f46b4d0ca883c52b95c82dbca5026925808540f859ed06379876a1  D/test_own.py
 ```
 
+### `attempt`: one model, one task, in the sandbox
+
+```
+attempt --settings FILE --task FILE --dir FOLDER --log FILE --model NAME --endpoint URL
+        --think on|off [--given FOLDER] [--start-from FOLDER] [--checkers]
+        [--minutes N] [--turns N] [--command-seconds N] [--max-context N] [--resume] [--dry-run]
+attempt --help
+```
+
+It sends the model a short set of rules, then the task (a first line that is an HTML comment, a note
+for whoever set the task, is taken off). Each answer may hold blocks:
+
+```
+<write path="NAME">the whole file</write>
+<edit path="NAME"><old>text there exactly once</old><new>what replaces it</new></edit>
+<run>a shell command</run>
+```
+
+They are carried out in order, and what came back is the next message. A model that answers in its
+own tool-call form (`<tool_call><function=run>…`) is read the same way. A write or edit outside the
+folder, through a link, or to a given file is refused, and the model is told. A command runs only
+through the sandbox: bubblewrap, as user 65534, with no network, `/usr` read-only and only the
+folder writable (at `/work`), memory capped at about 4 GB and processes at 400. It is cut after
+`--command-seconds` (120 unless given), and its output at 8,000 characters. A command that is empty
+is never run. The attempt ends when the model answers `<done/>` alone, when `--turns` answers (200)
+or `--minutes` (120) are used up (0 means no limit, and a limit is told to the model only when both
+are set), or after nine answers in a row with no block in them ("stuck").
+
+- `--settings FILE`: KEY=value lines, as `exam.conf`; every key is needed:
+  `BWRAP` (the bubblewrap program, `/usr/bin/bwrap`), `CHECKERS` (a folder of code checkers, put
+  first on the sandbox's PATH with `--checkers`), `PYTHON_SAID` (the Python version the rules tell
+  the model, such as `3.14`).
+- `--dir FOLDER`: the attempt's folder, new or empty. `--log FILE`: a new log.
+- `--model NAME`, `--endpoint URL`: the model's name as served, and its chat completions address,
+  the only address `attempt` ever reaches. `--think on|off`: whether the model reasons; with it on,
+  an answer cut off while still reasoning is not carried out.
+- `--given FOLDER`: files put in the folder at the start, read-only to the model; at the end the log
+  says whether they are unchanged (`given-check`).
+- `--start-from FOLDER`: an earlier attempt's files to begin from (a mending round); the given files
+  replace any of the same name. At the end the log says what changed (`changed-from-start`).
+- `--max-context N`: older messages are shortened when the talk grows past about N tokens (90,000).
+- `--resume`: carry on from the log, in the folder as it was left; the time already used counts.
+- `--dry-run`: make every check and say what would run; ask and run nothing.
+
+The log is one JSON object a line, each with `t` (seconds since the start) and `event`: `start`,
+`answer` (`turn`, `usage`, `finish`, `reasoning_chars`, `text`), `results` (`turn`, `text`), `error`,
+`done`, `stuck`, `resume`, `given-check`, `changed-from-start`, and `end` (`turn`, `minutes`). These
+are the events and fields of the harness `attempt` replaces, so logs of either can be read alike.
+
+```
+$ attempt --settings attempt.conf --task task.md --dir work --log log.jsonl --model invented-model --endpoint http://127.0.0.1:8000/v1/chat/completions --think on --dry-run
+would run invented-model (reasoning on) on task.md in work, logging to log.jsonl; limits: 200 answers, 120 minutes, 120 s a command; endpoint http://127.0.0.1:8000/v1/chat/completions
+```
+
 ## Errors and exit codes
 
 Every failure is one line on stderr starting `exam:`, saying what happened and what to do.
@@ -445,12 +508,22 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 4 | an attempt is not as required: not a folder; a named file missing, or a folder or symbolic link; with `--exact`, anything else in its folder; an earlier letter not in OUT, or without a file to diff; a given file that differs from the earlier letter's or from its listed sum | look at the attempt's folder, or at what was given |
 | 5 | a write failed part-way (a full disk, no permission); what this run wrote is removed | fix the cause and run again |
 
+`attempt`'s failures are one line on stderr starting `attempt:`.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | the attempt ran and ended: said done, a limit reached, or stuck (the log's last events say which) | read the log |
+| 2 | bad arguments or settings: a setting missing or unknown, a limit below its least, an endpoint that is not `http://` or `https://`, a task that is missing or not UTF-8, a `--given` or `--start-from` that is not a folder, or a given folder holding anything but plain files | fix what the message names |
+| 3 | the folder is not empty or the log is there already (without `--resume`); with `--resume`, no log to carry on from | give a new folder and log, or `--resume` |
+| 5 | `BWRAP` is not a program that can be run | run on the server, where it is `/usr/bin/bwrap` |
+| 6 | the model did not answer six times in a row; the end events are logged | check that the model is served, then `--resume` |
+
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 290 tests, about 100 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 284 that start no real program: about 80 seconds
+.venv/bin/pytest            # 374 tests, about 80 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 368 that start no real program: about 75 seconds
 .venv/bin/ruff check .      # lint
 ```
 
@@ -499,6 +572,9 @@ listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list
 - The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
   another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
   `REFUSED_PROGRAMS`.
+- `attempt` runs only where bubblewrap is (Linux); on the Mac it is tested against a stand-in. It
+  has not yet been run on the server: that waits for a standard way to put this checkout there.
+  `attempt-report` and `round` (a command to test models on a task) are not built yet.
 - `letter` copies files at the top of each attempt's folder only (a NAME has no `/`). It does not
   write a mending round's report (how each attempt ended, from the harness's log): that comes with
   the harness.
@@ -535,6 +611,8 @@ listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list
 - 10 December 2026: `letter` can now letter a round whose letters are set, such as a mending round:
   `--fixed`, `--mends`, `--given`, `--given-sums`, `--diff` and `--diffs`. Lettering at random is
   unchanged.
+- 10 December 2026: a new command, `attempt`, the harness: one model on one task in the sandbox (see
+  "Usage"). Its log has the same events and fields as the harness it replaces.
 
 ## Contributing
 

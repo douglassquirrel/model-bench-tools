@@ -1,0 +1,24 @@
+#!/bin/sh
+# A stand-in for bubblewrap, for attempt's tests (PLAN.md, "Step 2"). It writes its arguments, one a
+# line, to the file BWRAP_STUB_LOG names (each run starting "--- run"), then runs the command it was
+# given (the words after "bash -c") with bash in the folder bound at /work, with only the PATH, HOME and
+# LANG the real one would set. It enforces nothing: no network denial, no read-only binds, no user.
+# The limits the harness puts before the command (ulimit) are taken off, since macOS refuses them.
+log=${BWRAP_STUB_LOG:?BWRAP_STUB_LOG is not set}
+echo "--- run" >> "$log"
+for word in "$@"; do printf '%s\n' "$word" >> "$log"; done
+work= path=/usr/bin:/bin
+while [ $# -gt 0 ]; do
+  case $1 in
+    --bind) [ "$3" = /work ] && work=$2; shift 3 ;;
+    --ro-bind|--symlink) shift 3 ;;
+    --setenv) [ "$2" = PATH ] && path=$3; shift 3 ;;
+    --uid|--gid|--chdir|--proc|--dev|--tmpfs) shift 2 ;;
+    bash) shift; [ "$1" = -c ] && shift; break ;;
+    *) shift ;;
+  esac
+done
+command=$1
+command=${command#"ulimit -v 4000000; ulimit -u 400 2>/dev/null; "}
+cd "$work" || exit 125
+exec env -i PATH="$path" HOME=/tmp LANG=C.UTF-8 /bin/bash -c "$command"
