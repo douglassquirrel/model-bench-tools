@@ -343,11 +343,13 @@ attempt's code outside the sandbox. It reads no settings file but the test folde
 
 ```
 letter SOURCE... --letters LETTER... --files NAME... --out FOLDER --sums FILE --key FILE
-       [--exact] [--dry-run]
+       [--exact] [--fixed [--mends OLD... [--given NAME...] [--diff NAME... --diffs FOLDER]]
+       [--given-sums FILE]] [--dry-run]
 letter --help
 ```
 
-Run by whoever ran the round, who keeps the key; never by the marker. Each SOURCE is one finished
+Run by whoever runs the round. The key must be kept from whoever marks: a marker who sees it, or
+who watched the attempts being made, is no longer blind. Each SOURCE is one finished
 attempt's folder; give one LETTER (one or two capitals) for each. Which attempt gets which letter is
 drawn with the system's random source, not taken from the order given.
 
@@ -362,6 +364,45 @@ drawn with the system's random source, not taken from the order given.
 - `--key`: a new file for the key, a JSON object from each letter to its attempt's folder. It must
   be outside OUT, so that it cannot go out with the attempts, and it is never printed.
 - `--dry-run`: make every check and say what would be written; write nothing and draw nothing.
+
+**A round whose letters are set**, such as a mending round, where each model mends its own earlier
+attempt and the new letters are fixed in advance (M is K mended, N is L mended):
+
+- `--fixed`: draw nothing; the first SOURCE gets the first LETTER, and so on. The key is still
+  written, since it names the folders.
+- `--mends OLD...` (with `--fixed`): the earlier letter each attempt mends, one for each LETTER in
+  the same order, already lettered in OUT (`OUT/K/`).
+- `--given NAME...` (with `--mends`): files given unchanged from the earlier round. Each must be
+  byte for byte the earlier letter's (`OUT/K/NAME`), or nothing is lettered.
+- `--given-sums FILE` (with `--fixed`): a SHA-256 list, in `shasum -a 256` form with paths like
+  `M/change-request.md`, of what was given to each attempt in this round. Each file listed must have
+  that sum, or nothing is lettered.
+- `--diff NAME...` with `--diffs FOLDER` (with `--mends`): writes the new folder FOLDER, holding
+  `K-to-M-NAME.diff` for each letter and file: a unified diff of the earlier letter's file against
+  the new one, labelled `K/NAME` and `M/NAME`, empty when unchanged. Bytes that are not UTF-8 are
+  kept as they are.
+
+For example, two attempts that mend C and D, each given a new change request:
+
+```
+$ letter mended-C mended-D --letters E F --fixed --mends C D --given test_own.py --given-sums ../given-sums.txt --files greet test_own.py change-request.md --diff greet --diffs ../to-marker/E-F-diffs --out ../to-marker --sums ../to-marker/SUMS-E-F.txt --key ../keys/key-E-F.json
+lettered E and F into ../to-marker; key written to ../keys/key-E-F.json (not shown)
+de9bc8db0a3c6a593076e98b45cf5f01d82ba318b6eb27485b44bfcd9342ab0b  E/greet
+e593165c80f46b4d0ca883c52b95c82dbca5026925808540f859ed06379876a1  E/test_own.py
+5da577579c2541fd7715e0d80a07891faf1edb3fc396c4f98990f675cfdbb3e5  E/change-request.md
+be75ed81a014ad37ee0b6a328ee6c54387e201a22b2e61299919e88f2c0f2130  F/greet
+e335628d332f7b366590db92c5eb4fc6dceec61f3a4ea4d72bc11ce8a2c352a2  F/test_own.py
+93044d50ad290b08958ec19237d00a33da10a4c16116856a2bbf62d8a1664dfa  F/change-request.md
+diffs written to ../to-marker/E-F-diffs
+$ cat ../to-marker/E-F-diffs/C-to-E-greet.diff
+--- C/greet
++++ E/greet
+@@ -1,3 +1,4 @@
+ #!/usr/bin/env python3
+ import sys
+ print("hello, " + (sys.argv[1] if len(sys.argv) > 1 else "world"))
++# mended
+```
 
 Every check is made before anything is written. Nothing is ever written over or added to: if a
 letter's folder, the sums file or the key is there already, `letter` stops with "already lettered".
@@ -399,17 +440,17 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | lettered (or, with `--dry-run`, every check passed) | send OUT; keep the key |
-| 2 | bad arguments: a letter not one or two capitals, or given twice; not one letter per attempt; the same attempt twice; a file name with `/` or a line break, or given twice; a folder for OUT, the sums or the key that is not there; the key inside OUT | fix what the message names |
-| 3 | already lettered: a letter's folder in OUT, the sums file or the key file is there already; nothing done | letter into a new folder, or give new names |
-| 4 | an attempt is not as required: not a folder; a named file missing, or a folder or symbolic link; with `--exact`, anything else in its folder | look at the attempt's folder |
+| 2 | bad arguments: a letter not one or two capitals, or given twice; not one letter per attempt; the same attempt twice; a file name with `/` or a line break, or given twice; a folder for OUT, the sums or the key that is not there; the key inside OUT; a mending option without what it needs (`--mends` without `--fixed`, `--diff` without `--diffs`), an earlier letter that is one of this round's, or a `--given` or `--diff` file not among `--files`; a `--given-sums` list that cannot be read or names another letter or file | fix what the message names |
+| 3 | already lettered: a letter's folder in OUT, the sums file, the key file or the diffs folder is there already; nothing done | letter into a new folder, or give new names |
+| 4 | an attempt is not as required: not a folder; a named file missing, or a folder or symbolic link; with `--exact`, anything else in its folder; an earlier letter not in OUT, or without a file to diff; a given file that differs from the earlier letter's or from its listed sum | look at the attempt's folder, or at what was given |
 | 5 | a write failed part-way (a full disk, no permission); what this run wrote is removed | fix the cause and run again |
 
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 261 tests, about 100 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 255 that start no real program: about 80 seconds
+.venv/bin/pytest            # 290 tests, about 100 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 284 that start no real program: about 80 seconds
 .venv/bin/ruff check .      # lint
 ```
 
@@ -442,7 +483,10 @@ are not yet checked against the real programs.
 Tier 3 for `letter`, by hand (10 December 2026): the two invented attempts of `examples/greet-test`
 lettered C and D for real in a scratch folder, from another working folder: the dry run, the
 lettering, a second run refused with exit 3, and `exam receive --dry-run` reading the sums list
-("would receive 2 files" for each). The output is in "Usage".
+("would receive 2 files" for each). Then a mending round of those two: mended copies lettered E and
+F with `--fixed --mends C D`, a given file checked against C and D, a new given file against its
+listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list. The output is in
+"Usage".
 
 ## Known limitations and non-goals
 
@@ -455,9 +499,9 @@ lettering, a second run refused with exit 3, and `exam receive --dry-run` readin
 - The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
   another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
   `REFUSED_PROGRAMS`.
-- `letter` copies files at the top of each attempt's folder only (a NAME has no `/`), and does not
-  yet letter a mending round, where the letters are set rather than drawn (M is K mended) and
-  diffs against the earlier letter are wanted.
+- `letter` copies files at the top of each attempt's folder only (a NAME has no `/`). It does not
+  write a mending round's report (how each attempt ended, from the harness's log): that comes with
+  the harness.
 - Not doing: reading an attempt before it runs, fitting faults to an attempt, judging code quality
   or writing, and deciding to send marks. These stay with a person.
 
@@ -488,6 +532,9 @@ lettering, a second run refused with exit 3, and `exam receive --dry-run` readin
   makes the coverage figure unreadable.
 - 10 December 2026: a new command, `letter`, letters finished attempts at random for blind marking
   (see "Usage"). Nothing in `exam` changed.
+- 10 December 2026: `letter` can now letter a round whose letters are set, such as a mending round:
+  `--fixed`, `--mends`, `--given`, `--given-sums`, `--diff` and `--diffs`. Lettering at random is
+  unchanged.
 
 ## Contributing
 

@@ -368,3 +368,250 @@ def test_the_sums_list_is_one_exam_receive_reads(round_):
     assert read_sums(out / "SUMS-G-H.txt") == {
         f"{letter}/{name}": sha256(out / letter / name)
         for letter in "GH" for name in ("prog", "DIARY.md")}
+
+
+# A round whose letters are set: a mending round (PLAN.md, "letter", open question 18).
+
+def test_fixed_gives_the_letters_in_the_order_given_without_a_draw(round_):
+    tmp_path, (alpha, beta) = round_
+    drawn = []
+    assert main(arguments(tmp_path, [alpha, beta], "--fixed"), shuffle=drawn.append) == 0
+    assert drawn == []
+    assert (tmp_path / "out" / "G" / "prog").read_text() == PROGRAM.format(n=1)
+    assert json.loads((tmp_path / "keys" / "key-G-H.json").read_text()) == {
+        "G": str(alpha), "H": str(beta)}
+
+
+STANDIN = "#!/bin/sh\necho invented stand-in\n"
+
+
+@pytest.fixture
+def mending(tmp_path):
+    """K and L already lettered in OUT; two invented attempts that mend them, M and N to be."""
+    out = tmp_path / "out"
+    for letter, n in (("K", 1), ("L", 2)):
+        (out / letter).mkdir(parents=True)
+        (out / letter / "prog").write_text(PROGRAM.format(n=n), encoding="utf-8")
+        (out / letter / "DIARY.md").write_text(f"# diary {n}\n", encoding="utf-8")
+        (out / letter / "standin").write_text(STANDIN, encoding="utf-8")
+    sources = []
+    for name, n in (("mends-k", 1), ("mends-l", 2)):
+        folder = tmp_path / "round2" / name
+        folder.mkdir(parents=True)
+        (folder / "prog").write_text(PROGRAM.format(n=n) + "echo mended\n", encoding="utf-8")
+        (folder / "DIARY.md").write_text(f"# diary {n}\nmended\n", encoding="utf-8")
+        (folder / "standin").write_text(STANDIN, encoding="utf-8")
+        (folder / "test_mending.py").write_text(f"# invented new tests for {n}\n",
+                                                encoding="utf-8")
+        sources.append(folder)
+    (tmp_path / "keys").mkdir()
+    return tmp_path, sources
+
+
+def mending_arguments(tmp_path, sources, *more):
+    return [*map(str, sources), "--letters", "M", "N", "--fixed", "--mends", "K", "L",
+            "--files", "prog", "DIARY.md", "standin", "test_mending.py",
+            "--out", str(tmp_path / "out"), "--sums", str(tmp_path / "out" / "SUMS-M-N.txt"),
+            "--key", str(tmp_path / "keys" / "key-M-N.json"), *more]
+
+
+def test_mends_letters_a_round_that_mends_earlier_letters(mending, capsys):
+    tmp_path, (one, two) = mending
+    assert main(mending_arguments(tmp_path, [one, two], "--given", "standin")) == 0
+    out = tmp_path / "out"
+    assert sorted(os.listdir(out)) == ["K", "L", "M", "N", "SUMS-M-N.txt"]
+    assert (out / "N" / "prog").read_text() == PROGRAM.format(n=2) + "echo mended\n"
+    assert json.loads((tmp_path / "keys" / "key-M-N.json").read_text()) == {
+        "M": str(one), "N": str(two)}
+
+
+def test_given_refuses_a_given_file_changed_since_the_earlier_letter(mending, capsys):
+    tmp_path, (one, two) = mending
+    (two / "standin").write_text(STANDIN + "echo changed\n", encoding="utf-8")
+    assert main(mending_arguments(tmp_path, [one, two], "--given", "standin")) == 4
+    assert "N: standin differs from L/standin; nothing was lettered" in capsys.readouterr().err
+    assert sorted(os.listdir(tmp_path / "out")) == ["K", "L"]
+
+
+def test_mends_refuses_an_earlier_letter_that_is_not_in_out(mending, capsys):
+    tmp_path, sources = mending
+    argv = mending_arguments(tmp_path, sources)
+    argv[argv.index("L")] = "J"
+    assert main(argv) == 4
+    assert f"J is not lettered in {tmp_path / 'out'}" in capsys.readouterr().err
+    assert sorted(os.listdir(tmp_path / "out")) == ["K", "L"]
+
+
+def test_given_refuses_a_file_the_earlier_letter_does_not_have(mending, capsys):
+    tmp_path, sources = mending
+    assert main(mending_arguments(tmp_path, sources, "--given", "test_mending.py")) == 4
+    assert "M: test_mending.py differs from K/test_mending.py" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda argv: [a for a in argv if a != "--fixed"], "--mends needs --fixed"),
+    (swap("L", ["L", "J"]), "2 letters but 3 earlier letters: give one earlier letter for each"),
+    (swap("L", ["l"]), "'l': a LETTER is one or two capital letters, such as A or AB"),
+    (swap("L", ["N"]), "N cannot mend itself or another letter of this round"),
+    (lambda argv: argv + ["--given", "README.md"], "--given README.md is not among --files"),
+    (lambda argv: [a for a in argv if a not in ("--mends", "K", "L")] + ["--given", "standin"],
+     "--given needs --mends"),
+])
+def test_refuses_bad_mending_arguments(mending, capsys, change, message):
+    tmp_path, sources = mending
+    assert main(change(mending_arguments(tmp_path, sources))) == 2
+    assert message in capsys.readouterr().err
+    assert sorted(os.listdir(tmp_path / "out")) == ["K", "L"]
+
+
+def given_list(tmp_path, entries):
+    """A sums list of what was given, written beside the round, from {"M/name": path}."""
+    path = tmp_path / "given-sums.txt"
+    path.write_text("".join(f"{sha256(p)}  {name}\n" for name, p in entries.items()),
+                    encoding="utf-8")
+    return path
+
+
+def test_given_sums_accepts_files_that_are_what_was_given(mending):
+    tmp_path, (one, two) = mending
+    given = given_list(tmp_path, {"M/test_mending.py": one / "test_mending.py",
+                                  "N/test_mending.py": two / "test_mending.py"})
+    assert main(mending_arguments(tmp_path, [one, two], "--given-sums", str(given))) == 0
+
+
+def test_given_sums_refuses_a_file_that_is_not_what_was_given(mending, capsys):
+    tmp_path, (one, two) = mending
+    given = given_list(tmp_path, {"M/test_mending.py": one / "test_mending.py",
+                                  "N/test_mending.py": one / "test_mending.py"})
+    assert main(mending_arguments(tmp_path, [one, two], "--given-sums", str(given))) == 4
+    assert (f"N: test_mending.py is not what was given (its sum in {given}); nothing was "
+            "lettered") in capsys.readouterr().err
+    assert sorted(os.listdir(tmp_path / "out")) == ["K", "L"]
+
+
+@pytest.mark.parametrize("listed, message", [
+    ("K/test_mending.py", "K/test_mending.py: K is not one of the letters given"),
+    ("M/notes.txt", "M/notes.txt: notes.txt is not among --files"),
+    ("M/sub/test_mending.py", "M/sub/test_mending.py: sub/test_mending.py is not among --files"),
+])
+def test_given_sums_refuses_a_path_that_names_no_lettered_file(mending, capsys, listed, message):
+    tmp_path, (one, two) = mending
+    given = given_list(tmp_path, {listed: one / "test_mending.py"})
+    assert main(mending_arguments(tmp_path, [one, two], "--given-sums", str(given))) == 2
+    err = capsys.readouterr().err
+    assert f"{tmp_path / 'given-sums.txt'}: {message}" in err
+
+
+def test_given_sums_refuses_a_list_it_cannot_read_or_that_is_not_there(mending, capsys):
+    tmp_path, sources = mending
+    (tmp_path / "broken.txt").write_text("not a sums line\n", encoding="utf-8")
+    assert main(mending_arguments(tmp_path, sources, "--given-sums",
+                                  str(tmp_path / "broken.txt"))) == 2
+    assert "line 1 is not '<64 hex digits>  <path>'" in capsys.readouterr().err
+    assert main(mending_arguments(tmp_path, sources, "--given-sums",
+                                  str(tmp_path / "nowhere.txt"))) == 2
+    assert f"no list of given files at {tmp_path / 'nowhere.txt'}" in capsys.readouterr().err
+
+
+def test_given_sums_needs_fixed(round_, capsys):
+    tmp_path, sources = round_
+    (tmp_path / "given.txt").write_text("", encoding="utf-8")
+    assert main(arguments(tmp_path, sources, "--given-sums", str(tmp_path / "given.txt"))) == 2
+    assert "--given-sums needs --fixed" in capsys.readouterr().err
+
+
+def expected_diff(old_path, new_path, old_label, new_label):
+    import difflib
+
+    old = old_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    new = new_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    return "".join(difflib.unified_diff(old, new, old_label, new_label))
+
+
+def test_diff_writes_a_diff_of_each_named_file_against_the_earlier_letter(mending, capsys):
+    tmp_path, sources = mending
+    diffs = tmp_path / "out" / "M-N-diffs"
+    assert main(mending_arguments(tmp_path, sources, "--diff", "prog", "standin",
+                                  "--diffs", str(diffs))) == 0
+    out = tmp_path / "out"
+    assert sorted(os.listdir(diffs)) == ["K-to-M-prog.diff", "K-to-M-standin.diff",
+                                         "L-to-N-prog.diff", "L-to-N-standin.diff"]
+    assert (diffs / "L-to-N-prog.diff").read_text() == expected_diff(
+        out / "L" / "prog", out / "N" / "prog", "L/prog", "N/prog")
+    assert "+echo mended\n" in (diffs / "L-to-N-prog.diff").read_text()
+    assert (diffs / "K-to-M-standin.diff").read_text() == ""
+    assert capsys.readouterr().out.endswith(f"diffs written to {diffs}\n")
+
+
+def test_diff_keeps_bytes_that_are_not_utf8(mending):
+    tmp_path, sources = mending
+    (tmp_path / "out" / "K" / "prog").write_bytes(b"old \xff\n")
+    (sources[0] / "prog").write_bytes(b"new \xfe\n")
+    diffs = tmp_path / "diffs"
+    assert main(mending_arguments(tmp_path, sources, "--diff", "prog",
+                                  "--diffs", str(diffs))) == 0
+    text = (diffs / "K-to-M-prog.diff").read_bytes()
+    assert b"-old \xff\n" in text and b"+new \xfe\n" in text
+
+
+def test_diff_refuses_diffs_folder_that_is_there_already(mending, capsys):
+    tmp_path, sources = mending
+    (tmp_path / "diffs").mkdir()
+    assert main(mending_arguments(tmp_path, sources, "--diff", "prog",
+                                  "--diffs", str(tmp_path / "diffs"))) == 3
+    assert f"already lettered: nothing done ({tmp_path / 'diffs'} is there)" in (
+        capsys.readouterr().err)
+    assert sorted(os.listdir(tmp_path / "out")) == ["K", "L"]
+
+
+def test_diff_refuses_a_file_the_earlier_letter_does_not_have(mending, capsys):
+    tmp_path, sources = mending
+    assert main(mending_arguments(tmp_path, sources, "--diff", "test_mending.py",
+                                  "--diffs", str(tmp_path / "diffs"))) == 4
+    assert "K has no test_mending.py to diff against" in capsys.readouterr().err
+    assert not (tmp_path / "diffs").exists()
+
+
+@pytest.mark.parametrize("more, message", [
+    (["--diff", "prog"], "--diff needs --diffs, the folder to write the diffs in"),
+    (["--diffs", "DIFFS"], "--diffs needs --diff, the files to diff"),
+    (["--diff", "README.md", "--diffs", "DIFFS"], "--diff README.md is not among --files"),
+    (["--diff", "prog", "--diffs", "NOWHERE/diffs"], "no folder at NOWHERE"),
+])
+def test_refuses_bad_diff_arguments(mending, capsys, more, message):
+    tmp_path, sources = mending
+    more = [m.replace("DIFFS", str(tmp_path / "diffs")).replace("NOWHERE", str(tmp_path / "x"))
+            for m in more]
+    assert main(mending_arguments(tmp_path, sources, *more)) == 2
+    assert message.replace("NOWHERE", str(tmp_path / "x")) in capsys.readouterr().err
+    assert not (tmp_path / "diffs").exists()
+
+
+def test_diff_needs_mends(round_, capsys):
+    tmp_path, sources = round_
+    assert main(arguments(tmp_path, sources, "--fixed", "--diff", "prog",
+                          "--diffs", str(tmp_path / "diffs"))) == 2
+    assert "--diff needs --mends" in capsys.readouterr().err
+
+
+def test_a_failure_after_the_diffs_removes_them_too(mending, capsys):
+    tmp_path, sources = mending
+    os.chmod(tmp_path / "keys", 0o500)
+    try:
+        assert main(mending_arguments(tmp_path, sources, "--diff", "prog",
+                                      "--diffs", str(tmp_path / "diffs"))) == 5
+    finally:
+        os.chmod(tmp_path / "keys", 0o700)
+    assert sorted(os.listdir(tmp_path / "out")) == ["K", "L"]
+    assert not (tmp_path / "diffs").exists()
+
+
+def test_dry_run_says_the_letters_are_set_and_where_the_diffs_go(mending, capsys):
+    tmp_path, sources = mending
+    assert main(mending_arguments(tmp_path, sources, "--diff", "prog", "--diffs",
+                                  str(tmp_path / "diffs"), "--dry-run")) == 0
+    assert capsys.readouterr().out == (
+        f"would letter M and N (set, not drawn): 2 attempts, 4 files each, into "
+        f"{tmp_path / 'out'}; sums to {tmp_path / 'out' / 'SUMS-M-N.txt'}; key to "
+        f"{tmp_path / 'keys' / 'key-M-N.json'}; diffs to {tmp_path / 'diffs'}\n")
+    assert sorted(os.listdir(tmp_path / "out")) == ["K", "L"]
