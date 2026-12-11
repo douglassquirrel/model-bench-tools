@@ -589,3 +589,13 @@ def test_refuses_at_home_a_window_too_small_for_a_turns_allowance(bench, capsys,
                                           "was sent.")
     else:
         assert code == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_says_plainly_when_the_card_cannot_start_the_models_service(bench, capsys):
+    fail_run(bench, "invented/alpha", 130)
+    assert run(bench) == 27
+    assert capsys.readouterr().err.endswith(
+        "round: the card could not start alpha-7b's service, or it did not answer (card exit 130): "
+        "the attempt was not run; ask model-manager-tools about the service, then run round again "
+        "to carry on.\n")
