@@ -9,6 +9,10 @@ import pytest
 from modelbenchtools.attempt import main
 
 STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
+DEFAULT_SETTINGS = {"temperature": 0.6, "top_p": None, "top_k": None, "min_p": None,
+                    "presence_penalty": None, "max_tokens": 30000,
+                    "chat_template_kwargs": {"enable_thinking": True}, "keep_reasoning": False,
+                    "window": None}
 TASK = "<!-- a note for us -->\n# Task\nWrite hello.txt saying hello, then say done.\n"
 
 
@@ -61,6 +65,7 @@ def events(tmp_path):
     return [json.loads(line) for line in (tmp_path / "log.jsonl").read_text().splitlines()]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_short_attempt_writes_runs_and_ends_when_the_model_says_done(setup, capsys):
     model = Model(['<write path="hello.txt">\nhello\n</write>\n<run>cat hello.txt</run>',
                    "<done/>"])
@@ -69,7 +74,7 @@ def test_a_short_attempt_writes_runs_and_ends_when_the_model_says_done(setup, ca
     log = events(setup)
     assert [e["event"] for e in log] == ["start", "answer", "results", "answer", "done", "end"]
     assert log[0] == {"t": 0.0, "event": "start", "model": "invented-model", "think": True,
-                      "command_seconds": 120}
+                      "command_seconds": 120, "settings": DEFAULT_SETTINGS}
     assert log[1]["turn"] == 1 and log[1]["finish"] == "stop" and log[1]["reasoning_chars"] == 8
     assert log[1]["usage"] == {"prompt_tokens": 7, "completion_tokens": 3}
     assert log[2]["text"] == ("[wrote hello.txt: 5 characters]\n\n[ran: cat hello.txt]\n"
@@ -558,3 +563,34 @@ def test_the_answer_event_keeps_the_last_20000_characters_of_the_reasoning(setup
     assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
     answer = events(setup)[1]
     assert answer["reasoning"] == "s" * 20000 and answer["reasoning_chars"] == 25000
+
+
+SAMPLING = ("top_p", "top_k", "min_p", "presence_penalty", "reasoning_effort")
+
+
+def test_with_no_settings_given_the_request_is_as_before(setup):
+    model = Model(["<done/>"])
+    assert main(arguments(setup, "--think", "off"), ask=model, clock=Clock(0.0), sleep=None) == 0
+    body = model.sent[0][1]
+    assert body["max_tokens"] == 16000 and body["temperature"] == 0.6
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert not any(field in body for field in SAMPLING)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_makers_settings_are_sent_and_logged(setup):
+    model = Model(["<done/>"])
+    assert main(arguments(setup, "--temperature", "1.0", "--top-p", "0.95", "--top-k", "20",
+                          "--min-p", "0", "--presence-penalty", "0", "--reasoning-effort", "xhigh",
+                          "--max-tokens", "131072"),
+                ask=model, clock=Clock(0.0), sleep=None) == 0
+    body = model.sent[0][1]
+    kwargs = {"enable_thinking": True, "reasoning_effort": "xhigh"}
+    assert {k: body[k] for k in ("temperature", "top_p", "top_k", "min_p", "presence_penalty",
+                                 "max_tokens", "chat_template_kwargs")} == {
+        "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0,
+        "max_tokens": 131072, "chat_template_kwargs": kwargs}
+    assert events(setup)[0]["settings"] == {
+        "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0,
+        "max_tokens": 131072, "chat_template_kwargs": kwargs, "keep_reasoning": False,
+        "window": None}
