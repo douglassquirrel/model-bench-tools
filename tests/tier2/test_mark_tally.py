@@ -221,3 +221,14 @@ def test_an_item_without_the_grouping_field_is_in_no_group(marked):
 def test_mark_refuses_a_verb_it_does_not_have(capsys):
     assert main(["shuffle"]) == 2
     assert "invalid choice: 'shuffle'" in capsys.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_a_prefix_only_the_keys_items_with_it_are_expected(marked):
+    key = {"test/" + item: letters for item, letters in KEY.items()}
+    key["control/q9"] = {"A": "alpha", "B": "beta"}
+    (marked / "key.json").write_text(json.dumps(key), encoding="utf-8")
+    assert tally(marked, "--item-prefix", "test/") == 0
+    text = report(marked)
+    assert "*5 answers marked of 6 expected" in text
+    assert "q9" not in text
