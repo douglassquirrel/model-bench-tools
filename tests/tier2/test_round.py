@@ -271,3 +271,252 @@ def test_says_plainly_when_the_services_cannot_be_read(bench, capsys, code, want
     (bench / "stub" / "services-exit").write_text(f"{code}\n", encoding="utf-8")
     assert run(bench) == wanted
     assert capsys.readouterr().err.endswith(f"round: {message}\n")
+
+
+class EndsWith(str):
+    """Equal to any string ending as this one does: a scratch folder's path, made by round."""
+
+    def __eq__(self, other):
+        return isinstance(other, str) and other.endswith(str(self))
+
+    __hash__ = str.__hash__
+
+
+SCRATCH = EndsWith("")
+S = ["--settings", "/invented/servers.conf"]
+
+
+def model_calls(service, line, resume=False):
+    run_line = card_run(service, line + (["--resume"] if resume else []))
+    return [["server-card", *S, "status", "--json"],
+            ["server-copy", *S, "--json", "ls", f"{R}/logs"],
+            ["server-card", *S, *run_line],
+            ["server-copy", *S, "get", f"{R}/attempts/{service}", f"{R}/logs/{service}.jsonl",
+             SCRATCH]]
+
+
+def fail_run(bench, model, code):
+    path = bench / "stub" / f"run-exit-{model}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{code}\n", encoding="utf-8")
+    return path
+
+
+def snapshot(folder):
+    return {str(path.relative_to(folder)): (path.read_bytes() if path.is_file() else None)
+            for path in sorted(folder.rglob("*"))}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_round_runs_each_model_on_the_card_brings_it_home_and_letters_it(bench, capsys):
+    assert run(bench) == 0
+    assert calls(bench) == [
+        ["server-card", *S, "services", "--json"],
+        ["server-copy", *S, "put", EndsWith("/" + ID), "/data/work/model-bench-tools/rounds"],
+        *model_calls("alpha-7b", ALPHA), *model_calls("beta.q4", BETA),
+        ["server-copy", *S, "--who", "model-bench-tools", "rm", R]]
+    work = bench / "work"
+    assert json.loads((work / "round.json").read_text(encoding="utf-8")) == {
+        "id": ID, "server_folder": R}
+    assert sorted(os.listdir(work / "alpha-7b" / "attempt")) == ["README.md", "greet", "notes.txt"]
+    assert '"event": "end"' in (work / "beta.q4" / "log.jsonl").read_text(encoding="utf-8")
+    out = bench / "out"
+    assert sorted(os.listdir(out)) == ["C", "D", "SUMS-C-D.txt"]
+    assert sorted(os.listdir(out / "C")) == ["README.md", "greet"]
+    assert (out / "C" / "greet").read_text(encoding="utf-8") == "#!/bin/sh\necho alpha\n"
+    key = json.loads((bench / "keys" / "key-C-D.json").read_text(encoding="utf-8"))
+    assert key == {"C": str(work / "alpha-7b" / "attempt"), "D": str(work / "beta.q4" / "attempt")}
+    assert not (bench / "stub" / "server" / R.lstrip("/")).exists()
+    printed = capsys.readouterr().out
+    assert f"sent task.md, 1 given file and attempt.conf to {R}\n" in printed
+    assert "alpha-7b: running on the card\n" in printed
+    assert f"alpha-7b: brought home into {work / 'alpha-7b'}\n" in printed
+    assert (f"lettered C and D into {out}; key written to {bench / 'keys' / 'key-C-D.json'} (not "
+            "shown)\n") in printed
+    assert str(work / "alpha-7b" / "attempt") not in printed
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_only_the_task_the_given_files_and_attempt_conf_are_sent(bench):
+    fail_run(bench, "invented/alpha", 6)
+    assert run(bench) == 27
+    sent = bench / "stub" / "server" / R.lstrip("/")
+    assert sorted(os.listdir(sent)) == ["attempt.conf", "attempts", "given", "logs", "task.md"]
+    assert os.listdir(sent / "given") == ["test_given.py"]
+    assert (sent / "task.md").read_text(encoding="utf-8") == "# Task\nWrite greet and README.md.\n"
+    assert (sent / "attempt.conf").read_text(encoding="utf-8") == (
+        "BWRAP=/usr/bin/bwrap\nCHECKERS=/usr/local/lib/code-checkers/bin\nPYTHON_SAID=3.14\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_that_did_not_end_stops_the_round_and_a_second_run_carries_it_on(bench, capsys):
+    stop = fail_run(bench, "invented/beta", 6)
+    assert run(bench) == 27
+    assert capsys.readouterr().err.endswith(
+        "round: beta.q4's job did not end its attempt (exit 6): see the messages above; run round "
+        "again to carry on from where it got.\n")
+    assert os.listdir(bench / "out") == []
+    assert sorted(os.listdir(bench / "work")) == ["alpha-7b", "round.json"]
+    stop.unlink()
+    (bench / "stub" / "calls.log").unlink()
+    assert run(bench) == 0
+    assert calls(bench) == [
+        ["server-card", *S, "services", "--json"],
+        ["server-card", *S, "status", "--json"],
+        ["server-copy", *S, "--json", "ls", f"{R}/logs"],
+        ["server-copy", *S, "get", f"{R}/logs/beta.q4.jsonl", SCRATCH],
+        *model_calls("beta.q4", BETA, resume=True)[2:],
+        ["server-copy", *S, "--who", "model-bench-tools", "rm", R]]
+    printed = capsys.readouterr().out
+    assert "alpha-7b ended already: skipped\n" in printed
+    assert "beta.q4: carrying on on the card from where it got (--resume)\n" in printed
+    assert sorted(os.listdir(bench / "out")) == ["C", "D", "SUMS-C-D.txt"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_that_ended_on_the_server_while_round_was_away_is_brought_home_unrun(bench, capsys):
+    stop = fail_run(bench, "invented/beta", 255)
+    assert run(bench) == 27
+    assert capsys.readouterr().err.endswith(
+        "round: the connection to the server was lost while beta.q4 ran (exit 255): its job goes "
+        "on there; run round again once it has ended (server-card status shows it).\n")
+    stop.unlink()
+    log = bench / "stub" / "server" / R.lstrip("/") / "logs" / "beta.q4.jsonl"
+    with open(log, "a", encoding="utf-8") as handle:
+        handle.write('{"t": 90.0, "event": "end", "turn": 3, "minutes": 1.5}\n')
+    (bench / "stub" / "calls.log").unlink()
+    assert run(bench) == 0
+    assert not [call for call in calls(bench) if "run" in call]
+    assert "beta.q4: its job ended while round was away: brought home\n" in capsys.readouterr().out
+    assert '"turn": 3' in (bench / "work" / "beta.q4" / "log.jsonl").read_text(encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("where", ["running", "waiting"])
+def test_refuses_while_a_job_of_the_round_is_still_on_the_card(bench, capsys, where):
+    job = {"id": 9, "who": "model-bench-tools", "name": "round a1b2c3 alpha-7b", "command": []}
+    status = {"reservation": None, "running": job if where == "running" else None,
+              "waiting": [job] if where == "waiting" else [], "ended": []}
+    (bench / "stub" / "status.json").write_text(json.dumps(status), encoding="utf-8")
+    assert run(bench) == 26
+    assert capsys.readouterr().err == (
+        "round: job 9 \"round a1b2c3 alpha-7b\" of this round is still on the card: wait for it "
+        "(server-card wait 9), then run round again.\n")
+    assert not [call for call in calls(bench) if "run" in call]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("code, wanted, message", [
+    (122, 27, ("alpha-7b's job was stopped at the card's limit (LIMIT 9h) before its attempt "
+              "ended: give LIMIT more room than MINUTES, then run round again to carry on.")),
+    (141, 22, ("server-tools refused the server or its settings (server-card exit 141): see its "
+              "message above, and check /invented/servers.conf.")),
+    (143, 23, ("the server cannot be reached (server-card exit 143): it may be stopped, or its "
+              "address in /invented/servers.conf out of date; round never starts a server.")),
+])
+def test_says_plainly_why_a_models_job_failed(bench, capsys, code, wanted, message):
+    fail_run(bench, "invented/alpha", code)
+    assert run(bench) == wanted
+    assert capsys.readouterr().err.endswith(f"round: {message}\n")
+    assert os.listdir(bench / "out") == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("verb, code, wanted, message", [
+    ("put", 157, 24, ("the copy to the server failed (server-copy exit 157): see its message "
+                     "above.")),
+    ("put", 153, 23, ("the server cannot be reached (server-copy exit 153): it may be stopped, or "
+                     "its address in /invented/servers.conf out of date; round never starts a "
+                     "server.")),
+    ("get", 157, 24, ("the copy from the server failed (server-copy exit 157): see its message "
+                     "above.")),
+    ("ls", 150, 22, ("server-tools refused the server or its settings (server-copy exit 150): see "
+                    "its message above, and check /invented/servers.conf.")),
+])
+def test_says_plainly_when_a_copy_fails(bench, capsys, verb, code, wanted, message):
+    (bench / "stub" / f"{verb}-exit").write_text(f"{code}\n", encoding="utf-8")
+    assert run(bench) == wanted
+    assert capsys.readouterr().err.endswith(f"round: {message}\n")
+    assert not (bench / "keys" / "key-C-D.json").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_attempt_missing_a_file_stops_the_round_before_lettering(bench, capsys):
+    (bench / "stub" / "attempts" / "invented" / "beta" / "README.md").unlink()
+    assert run(bench) == 28
+    assert capsys.readouterr().err.endswith(
+        "round: letter refused the attempts (exit 4): see its message above. Nothing was lettered; "
+        f"every attempt is kept in {bench / 'work'} (open question 24).\n")
+    assert os.listdir(bench / "out") == []
+    assert not (bench / "keys" / "key-C-D.json").exists()
+    assert sorted(os.listdir(bench / "work")) == ["alpha-7b", "beta.q4", "round.json"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_round_folder_left_on_the_server_is_a_note_not_a_failure(bench, capsys):
+    (bench / "stub" / "rm-exit").write_text("159\n", encoding="utf-8")
+    assert run(bench) == 0
+    assert capsys.readouterr().out.endswith(
+        f"note: the round's folder could not be removed from the server (server-copy exit 159): "
+        f"remove it with server-copy --who model-bench-tools rm {R}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_round_never_writes_in_the_round_folder(bench):
+    before = snapshot(bench / "bench")
+    assert run(bench) == 0
+    assert snapshot(bench / "bench") == before
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_round_opens_no_network_connection_itself(bench, monkeypatch):
+    import socket
+
+    def refuse(*_arguments, **_keywords):
+        raise AssertionError("round tried to open a socket")
+
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    assert run(bench) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_options_reach_attempt_as_one_word_each_whatever_they_hold(bench):
+    conf = bench / "bench" / "round één" / "round.conf"
+    effort = "it's \"high\" $HOME `x` ünï"
+    conf.write_text(ROUND.replace("OPTIONS_beta.q4=--top-k 20",
+                                  "OPTIONS_beta.q4=--reasoning-effort " + shlex.quote(effort)),
+                    encoding="utf-8")
+    assert run(bench) == 0
+    beta = next(call for call in calls(bench) if "beta.q4" in call and "run" in call)
+    assert beta[-2:] == ["--reasoning-effort", effort]
+
+
+def test_a_round_with_no_given_files_sends_none_and_says_so(bench, capsys):
+    given = bench / "bench" / "round één" / "given"
+    (given / "test_given.py").unlink()
+    given.rmdir()
+    assert run(bench, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"would send task.md and attempt.conf to {R}:\n")
+    assert "--given" not in out
+
+
+def test_refuses_a_services_answer_it_cannot_read(bench, capsys):
+    (bench / "stub" / "services.json").write_text("not json\n", encoding="utf-8")
+    assert run(bench) == refused(capsys, 25, "server-card services --json gave no list of services "
+                                             "that round can read; check server-tools' version.")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_round_runs_as_a_program(bench):
+    import subprocess
+    import sys
+
+    checkout = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    done = subprocess.run([sys.executable, os.path.join(checkout, "round"),
+                           *arguments(bench, "--dry-run")], capture_output=True, text=True,
+                          check=False)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert done.stdout.startswith("would send task.md, 1 given file and attempt.conf to "
+                                  "/data/work/model-bench-tools/rounds/")
