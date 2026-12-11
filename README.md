@@ -612,6 +612,7 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   the Python behind Apple's launcher and checks that a socket and a write outside the scratch folder are both
   refused. It is skipped where they are not there. `test_letter.py` runs `letter` on invented
   attempts in each test's own folders; it needs no stand-in, since `letter` starts no program.
+- `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
   `test_real_coverage_counts_only_the_program_whatever_python_files_the_tests_make` in
@@ -629,6 +630,24 @@ lettering, a second run refused with exit 3, and `exam receive --dry-run` readin
 F with `--fixed --mends C D`, a given file checked against C and D, a new given file against its
 listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list. The output is in
 "Usage".
+
+Tier 3 for `attempt`, on the server (11 December 2026): `tests/tier3/check_attempt_on_server.py`,
+run there from the installed release with the server's own Python 3.14 and the real bubblewrap
+0.11.1, and a stand-in model server on 127.0.0.1 that the script starts itself:
+
+```
+python3 -I /data/work/model-bench-tools/current/tests/tier3/check_attempt_on_server.py \
+    --scratch /data/work/model-bench-tools/scratch
+```
+
+It runs `attempt` six times on invented tasks and checks 41 things: the sandbox (user 65534, no
+network, not even the stand-in on the host's loopback, `/usr` read-only, `/data` out of sight, HOME
+and `/work`, the checkers on PATH, a command stopped at `--command-seconds`); every tool-call form;
+a mending round (`--start-from`, `--given`: a given file cannot be changed by a write or by the
+shell; the change counts); the cut-off rule; and the maker's settings, `--keep-reasoning` and
+`--window` trimmed by the stand-in's `/tokenize`. All 41 passed. It is not part of the suite
+(pytest does not collect it), and it fails six of its sandbox checks if pointed at the stand-in
+`tests/stubs/bwrap` on a Mac, which enforces nothing: that is how each was shown able to fail.
 
 ## Known limitations and non-goals
 
