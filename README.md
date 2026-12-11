@@ -721,6 +721,15 @@ shell; the change counts); the cut-off rule; and the maker's settings, `--keep-r
 (pytest does not collect it), and it fails six of its sandbox checks if pointed at the stand-in
 `tests/stubs/bwrap` on a Mac, which enforces nothing: that is how each was shown able to fail.
 
+Tier 3 for `round`, with a real model (11 December 2026): an invented round (a `greet` program and
+its README, with a given `test_greet.py`) on the card service `q27-fp8`, from the Mac. The dry run
+printed the expected server-tools lines; the real run sent the task, queued job 806, the card loaded
+the model in 3 minutes, `attempt` ended after 4 answers (35 s), and the attempt came home, was
+lettered X, and the round's folder on the server was removed. In the log: the model's write to the
+given test was refused, the given test passed in the sandbox, and `given-check` was unchanged. Two
+earlier tries stopped as they should: the service's START failing (card exit 130), and the job
+taken off the queue by `card stop` (exit 128); each time, the same command carried on.
+
 ## Known limitations and non-goals
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
