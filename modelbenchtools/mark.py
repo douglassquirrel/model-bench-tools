@@ -7,7 +7,10 @@ import json
 import os
 import random
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 
 class MarkError(Exception):
@@ -38,6 +41,16 @@ def _parser():
     sheets.add_argument("--answer", metavar="FIELD", default="answer",
                         help="the answer field in each set (answer)")
     sheets.add_argument("--dry-run", action="store_true")
+    run = verbs.add_parser("run", help="one fresh headless marker marks one sheet")
+    run.add_argument("--brief", metavar="FILE", required=True, help="what the marker is told")
+    run.add_argument("--sheet", metavar="FILE", required=True, help="the sheet it marks")
+    run.add_argument("--out", metavar="FILE", required=True,
+                     help="a new file for the marks; the raw reply goes beside it, .raw.json")
+    run.add_argument("--model", metavar="NAME", default="claude-opus-5-5")
+    run.add_argument("--budget", metavar="USD", default="2",
+                     help="the most the marker may spend (2)")
+    run.add_argument("--claude", metavar="PROGRAM", default="claude",
+                     help="Claude Code's program (claude, found on PATH)")
     tally = verbs.add_parser("tally", help="unblind the marks and count them for each set")
     tally.add_argument("--key", metavar="FILE", required=True, help="{item: {letter: set}}")
     tally.add_argument("--marks", metavar="FILE", nargs="+", required=True,
@@ -323,6 +336,9 @@ def _sheets(a, shuffle):
     sets = _sets(a.sets)
     if a.per_sheet < 1:
         raise MarkError(f"--per-sheet {a.per_sheet}: give at least 1.", 2)
+    if not os.path.isdir(a.out):
+        raise MarkError(f"--out {a.out} is not a folder; make it, or name the folder that goes to "
+                        "the marker.", 2)
     if os.path.lexists(a.key):
         raise MarkError(f"{a.key} is there already; give a new file.", 3)
     there = sorted(name for name in os.listdir(a.out) if re.fullmatch(r"sheet-.*\.jsonl", name))
@@ -368,6 +384,84 @@ def _sheets(a, shuffle):
     return 0
 
 
+def _expected(path):
+    """The item-and-letter pairs a sheet asks to be marked, in its order."""
+    pairs, items = [], 0
+    for number, line in _jsonl(path):
+        if not (isinstance(line, dict) and "item" in line and isinstance(line.get("answers"), dict)):
+            raise MarkError(f"{path}, line {number}, is not a sheet's line: give each line an item "
+                            "and its answers by letter.", 4)
+        items += 1
+        pairs += [(str(line["item"]), letter) for letter in line["answers"]]
+    return pairs, items
+
+
+def _marks_in(text):
+    """The reply's lines that are JSON objects with an item and a letter, and how many others."""
+    marks, others = [], 0
+    for line in text.splitlines():
+        line = line.strip().rstrip(",")
+        if not line:
+            continue
+        try:
+            found = json.loads(line) if line.startswith("{") else None
+        except ValueError:
+            found = None
+        if isinstance(found, dict) and "item" in found and "letter" in found:
+            marks.append(found)
+        else:
+            others += 1
+    return marks, others
+
+
+def _run(a):
+    raw = a.out + ".raw.json"
+    for path in (a.out, raw):
+        if os.path.lexists(path):
+            raise MarkError(f"{path} is there already; give a new file.", 3)
+    brief, sheet = _read(a.brief), _read(a.sheet)
+    expected, items = _expected(a.sheet)
+    program = shutil.which(a.claude)
+    if not program:
+        raise MarkError(f"{a.claude} is not a program that can be run; install Claude Code, or "
+                        "give --claude PROGRAM.", 5)
+    # Rule L1 (Settled 22): the marker gets the brief and the sheet, nothing else; it starts in a
+    # new empty folder of its own, so that it sees no project file, memory or key.
+    folder = tempfile.mkdtemp(prefix="mark-")
+    try:
+        done = subprocess.run([program, "-p", "--model", a.model, "--tools", "", "--output-format",
+                               "json", "--no-session-persistence", "--max-budget-usd", a.budget],
+                              input=brief + "\n" + sheet, capture_output=True, text=True,
+                              cwd=folder, check=False)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    with open(raw, "x", encoding="utf-8") as handle:
+        handle.write(done.stdout)
+    if done.returncode:
+        said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
+        raise MarkError(f"claude ended with exit {done.returncode} ({said}); its reply is kept in "
+                        f"{raw}; no marks written.", 6)
+    try:
+        reply = json.loads(done.stdout)
+        text = reply["result"]
+        if not isinstance(text, str):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        raise MarkError("claude's reply is not the JSON expected (an object with \"result\"); it "
+                        f"is kept in {raw}; no marks written.", 6) from None
+    marks, others = _marks_in(text)
+    with open(a.out, "x", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(mark, ensure_ascii=False) + "\n" for mark in marks)
+    have = {(str(mark["item"]), mark["letter"]) for mark in marks}
+    missing = [pair for pair in expected if pair not in have]
+    shown = ", ".join(f"{item} {letter}" for item, letter in missing[:6])
+    print(f"{a.out}: {len(marks)} marks of {len(expected)} expected ({items} items); missing "
+          f"{len(missing)}{': ' + shown if missing else ''}{', …' if len(missing) > 6 else ''}; "
+          f"{others} other lines in the reply (kept in the raw reply); cost USD "
+          f"{reply.get('total_cost_usd', '?')}, {reply.get('duration_ms', 0) / 1000:.0f} s")
+    return 0
+
+
 def main(argv=None, shuffle=None):
     try:
         arguments = _parser().parse_args(argv)
@@ -378,6 +472,8 @@ def main(argv=None, shuffle=None):
     try:
         if arguments.verb == "sheets":
             return _sheets(arguments, shuffle or random.SystemRandom().shuffle)
+        if arguments.verb == "run":
+            return _run(arguments)
         return _tally(arguments)
     except MarkError as error:
         print(f"mark: {error.message}", file=sys.stderr)

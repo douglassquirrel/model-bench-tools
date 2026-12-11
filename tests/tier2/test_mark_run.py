@@ -47,7 +47,6 @@ def run(tmp_path, *more):
                  "--out", str(tmp_path / "marks.jsonl"), *more])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marker_is_sent_only_the_brief_and_the_sheet_in_a_new_empty_folder(marker):
     assert run(marker) == 0
     stub = marker / "stub"
@@ -64,7 +63,6 @@ def test_a_marker_is_sent_only_the_brief_and_the_sheet_in_a_new_empty_folder(mar
     assert not os.path.exists(folder)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_keeps_the_marks_and_the_raw_reply_and_names_what_is_missing(marker, capsys):
     assert run(marker) == 0
     marks = (marker / "marks.jsonl").read_text(encoding="utf-8").splitlines()
@@ -79,7 +77,6 @@ def test_run_keeps_the_marks_and_the_raw_reply_and_names_what_is_missing(marker,
         "lines in the reply (kept in the raw reply); cost USD 0.42, 61 s\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_passes_the_model_and_budget_given(marker):
     assert run(marker, "--model", "claude-fable-5-2", "--budget", "0.5") == 0
     args = (marker / "stub" / "args.log").read_text(encoding="utf-8").splitlines()
@@ -87,7 +84,6 @@ def test_run_passes_the_model_and_budget_given(marker):
     assert args[args.index("--max-budget-usd") + 1] == "0.5"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_says_plainly_when_claude_is_not_there(marker, capsys):
     assert run(marker, "--claude", str(marker / "no-claude")) == 5
     assert capsys.readouterr().err == (
@@ -96,7 +92,6 @@ def test_run_says_plainly_when_claude_is_not_there(marker, capsys):
     assert not (marker / "marks.jsonl").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_says_plainly_when_claude_fails_and_keeps_its_reply(marker, capsys):
     (marker / "stub" / "exit").write_text("1\n", encoding="utf-8")
     assert run(marker) == 6
@@ -107,7 +102,6 @@ def test_run_says_plainly_when_claude_fails_and_keeps_its_reply(marker, capsys):
     assert not (marker / "marks.jsonl").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_says_plainly_when_the_reply_cannot_be_read(marker, capsys):
     (marker / "stub" / "reply.json").write_text("not json", encoding="utf-8")
     assert run(marker) == 6
@@ -116,7 +110,6 @@ def test_run_says_plainly_when_the_reply_cannot_be_read(marker, capsys):
         f"{marker / 'marks.jsonl.raw.json'}; no marks written.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_writes_over_nothing(marker, capsys):
     (marker / "marks.jsonl.raw.json").write_text("kept", encoding="utf-8")
     assert run(marker) == 3
@@ -125,7 +118,6 @@ def test_run_writes_over_nothing(marker, capsys):
     assert not (marker / "stub" / "args.log").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_refuses_a_sheet_not_in_the_form_expected(marker, capsys):
     (marker / "sheet.jsonl").write_text('{"item": "q1", "question": "no answers"}\n',
                                         encoding="utf-8")
@@ -135,7 +127,6 @@ def test_run_refuses_a_sheet_not_in_the_form_expected(marker, capsys):
         "its answers by letter.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_mark_itself_opens_no_network_connection(marker, monkeypatch):
     import socket
 
@@ -147,7 +138,6 @@ def test_mark_itself_opens_no_network_connection(marker, monkeypatch):
     assert run(marker) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_sheets_refuse_an_out_folder_that_is_not_there(tmp_path, capsys):
     for name in ("items", "a", "b"):
         (tmp_path / f"{name}.jsonl").write_text('{"item": "q1", "answer": "x"}\n', encoding="utf-8")
@@ -159,9 +149,29 @@ def test_sheets_refuse_an_out_folder_that_is_not_there(tmp_path, capsys):
                                        "or name the folder that goes to the marker.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_mark_runs_as_a_program():
     done = subprocess.run([sys.executable, os.path.join(CHECKOUT, "mark"), "--help"],
                           capture_output=True, text=True, check=False)
     assert done.returncode == 0
     assert "sheets" in done.stdout and "tally" in done.stdout and "run" in done.stdout
+
+
+def test_blank_lines_in_the_reply_are_not_counted_as_other_lines(marker, capsys):
+    (marker / "stub" / "reply.json").write_text(json.dumps(
+        {"result": "\n\n" + RESULT.replace("\n", "\n\n"), "total_cost_usd": 0.1}),
+        encoding="utf-8")
+    assert run(marker) == 0
+    assert "; 4 other lines in the reply" in capsys.readouterr().out
+
+
+def test_run_refuses_a_reply_whose_result_is_not_text(marker, capsys):
+    (marker / "stub" / "reply.json").write_text(json.dumps({"result": ["a"]}), encoding="utf-8")
+    assert run(marker) == 6
+    assert "claude's reply is not the JSON expected" in capsys.readouterr().err
+
+
+def test_help_says_what_mark_does(capsys):
+    with pytest.raises(SystemExit) as leaving:
+        main(["--help"])
+    assert leaving.value.code == 0
+    assert "Blind marking of answers" in capsys.readouterr().out
