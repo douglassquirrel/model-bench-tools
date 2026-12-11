@@ -5,6 +5,7 @@ import argparse
 import collections
 import json
 import os
+import random
 import re
 import sys
 
@@ -22,6 +23,21 @@ def _parser():
     parser = argparse.ArgumentParser(prog="mark", description="Blind marking of answers: make "
                                      "lettered sheets, run a headless marker, tally the marks.")
     verbs = parser.add_subparsers(dest="verb", required=True, metavar="VERB")
+    sheets = verbs.add_parser("sheets", help="letter each item's answers afresh into sheets")
+    sheets.add_argument("--items", metavar="FILE", required=True,
+                        help="JSON lines, one an item: its id and any context fields")
+    sheets.add_argument("--sets", metavar="NAME=FILE", nargs="+", required=True,
+                        help="each set's answers, JSON lines with the item's id")
+    sheets.add_argument("--out", metavar="FOLDER", required=True,
+                        help="where the sheets go: the folder sent to the marker")
+    sheets.add_argument("--key", metavar="FILE", required=True, help="a new file, outside OUT")
+    sheets.add_argument("--context", metavar="FIELD", nargs="*", default=[],
+                        help="the items' fields put on the sheet beside the answers")
+    sheets.add_argument("--per-sheet", metavar="N", type=int, default=30)
+    sheets.add_argument("--id", metavar="FIELD", default="item", help="the id field (item)")
+    sheets.add_argument("--answer", metavar="FIELD", default="answer",
+                        help="the answer field in each set (answer)")
+    sheets.add_argument("--dry-run", action="store_true")
     tally = verbs.add_parser("tally", help="unblind the marks and count them for each set")
     tally.add_argument("--key", metavar="FILE", required=True, help="{item: {letter: set}}")
     tally.add_argument("--marks", metavar="FILE", nargs="+", required=True,
@@ -263,6 +279,95 @@ def _tally(a):
     return 0
 
 
+def _inside(path, folder):
+    path, folder = os.path.abspath(path), os.path.abspath(folder)
+    return os.path.commonpath([path, folder]) == folder
+
+
+def _sets(words):
+    found = {}
+    for word in words:
+        name, equals, path = word.partition("=")
+        if not equals or not name or not path:
+            raise MarkError(f"--sets {word}: give each set as NAME=FILE.", 2)
+        if name in found:
+            raise MarkError(f"the set {name} is given twice.", 2)
+        found[name] = path
+    if len(found) < 2:
+        raise MarkError("give at least two sets: marking one set blind compares it with "
+                        "nothing.", 2)
+    return found
+
+
+def _items(a):
+    items, seen = [], set()
+    for number, item in _jsonl(a.items):
+        if not isinstance(item, dict) or a.id not in item:
+            raise MarkError(f"{a.items}, line {number}, has no {a.id}.", 4)
+        name = str(item[a.id])
+        if name in seen:
+            raise MarkError(f"{a.items} gives {name} twice.", 4)
+        seen.add(name)
+        for field in a.context:
+            if field not in item:
+                raise MarkError(f"{a.items}, line {number} ({name}), has no {field}, a --context "
+                                "field.", 4)
+        items.append((name, item))
+    return items
+
+
+def _sheets(a, shuffle):
+    if _inside(a.key, a.out):
+        raise MarkError(f"--key {a.key} is inside --out {a.out}: keep the key out of what goes to "
+                        "the marker.", 2)
+    sets = _sets(a.sets)
+    if a.per_sheet < 1:
+        raise MarkError(f"--per-sheet {a.per_sheet}: give at least 1.", 2)
+    if os.path.lexists(a.key):
+        raise MarkError(f"{a.key} is there already; give a new file.", 3)
+    there = sorted(name for name in os.listdir(a.out) if re.fullmatch(r"sheet-.*\.jsonl", name))
+    if there:
+        raise MarkError(f"{os.path.join(a.out, there[0])} is there already; give an OUT folder "
+                        "with no sheets in it.", 3)
+    answers = {name: {str(line[a.id]): line.get(a.answer) for _, line in _jsonl(path)
+                      if isinstance(line, dict) and a.id in line}
+               for name, path in sets.items()}
+    items = dict(_items(a))
+    names = list(items)
+    shuffle(names)
+    key, lines = {}, []
+    for name in names:
+        item = items[name]
+        order = list(sets)
+        shuffle(order)
+        letters = [chr(ord("A") + n) for n in range(len(order))]
+        key[name] = dict(zip(letters, order))
+        given = {}
+        for letter, maker in zip(letters, order):
+            text = answers[maker].get(name)
+            if text is None:
+                print(f"no answer from {maker} for {name}: \"(no answer)\" put in its place")
+                text = "(no answer)"
+            given[letter] = text
+        lines.append({"item": name, **{field: item[field] for field in a.context},
+                      "answers": given})
+    chunks = [lines[n:n + a.per_sheet] for n in range(0, len(lines), a.per_sheet)]
+    said = (f"{len(chunks)} sheet{'' if len(chunks) == 1 else 's'}, {len(lines)} items (at most "
+            f"{a.per_sheet} a sheet), {len(sets)} sets lettered A to {chr(ord('A') + len(sets) - 1)} "
+            f"afresh for each item, into {a.out}")
+    if a.dry_run:
+        print(f"would make {said}; key to {a.key}")
+        return 0
+    for number, chunk in enumerate(chunks, start=1):
+        with open(os.path.join(a.out, f"sheet-{number}.jsonl"), "x", encoding="utf-8") as handle:
+            handle.writelines(json.dumps(line, ensure_ascii=False) + "\n" for line in chunk)
+    with open(a.key, "x", encoding="utf-8") as handle:
+        json.dump(key, handle, indent=1, ensure_ascii=False)
+        handle.write("\n")
+    print(f"{said}; key written to {a.key} (not shown)")
+    return 0
+
+
 def main(argv=None, shuffle=None):
     try:
         arguments = _parser().parse_args(argv)
@@ -271,6 +376,8 @@ def main(argv=None, shuffle=None):
             raise
         return leaving.code if isinstance(leaving.code, int) else 2
     try:
+        if arguments.verb == "sheets":
+            return _sheets(arguments, shuffle or random.SystemRandom().shuffle)
         return _tally(arguments)
     except MarkError as error:
         print(f"mark: {error.message}", file=sys.stderr)

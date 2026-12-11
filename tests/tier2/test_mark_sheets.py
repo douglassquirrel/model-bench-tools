@@ -48,7 +48,6 @@ def lines(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_sheets_letter_each_items_answers_and_keep_the_key_apart(made, capsys):
     assert sheets(made) == 0
     out = made / "out"
@@ -70,7 +69,6 @@ def test_sheets_letter_each_items_answers_and_keep_the_key_apart(made, capsys):
         f"into {out}; key written to {made / 'keys' / 'key.json'} (not shown)\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_items_and_each_items_letters_are_drawn_afresh(made):
     drawn = []
 
@@ -86,7 +84,6 @@ def test_the_items_and_each_items_letters_are_drawn_afresh(made):
         "A": "gamma", "B": "beta", "C": "alpha"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_other_id_and_answer_fields_can_be_named(made):
     write_jsonl(made / "items.jsonl", [{"id": item["item"], "question": item["question"],
                                         "key_answer": item["key_answer"]} for item in ITEMS])
@@ -97,7 +94,6 @@ def test_other_id_and_answer_fields_can_be_named(made):
     assert lines(made / "out" / "sheet-1.jsonl")[0]["answers"] == {"A": "4", "B": "five", "C": "4!"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_what_it_would_make_and_writes_nothing(made, capsys):
     assert sheets(made, "--dry-run") == 0
     assert capsys.readouterr().out.endswith(
@@ -110,7 +106,6 @@ def refused(capsys, message):
     return capsys.readouterr().err == f"mark: {message}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_sheets_write_over_nothing(made, capsys):
     key = made / "keys" / "key.json"
     key.write_text("{}", encoding="utf-8")
@@ -124,7 +119,6 @@ def test_sheets_write_over_nothing(made, capsys):
     assert not key.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("change, code, message", [
     (lambda a, t: a[:a.index("--key") + 1] + [str(t / "out" / "key.json")] + a[a.index("--key") + 2:],
      2, ("--key {t}/out/key.json is inside --out {t}/out: keep the key out of what goes to the "
@@ -133,7 +127,7 @@ def test_sheets_write_over_nothing(made, capsys):
      2, "give at least two sets: marking one set blind compares it with nothing."),
     (lambda a, t: [w.replace("beta=", "alpha=") for w in a], 2, "the set alpha is given twice."),
     (lambda a, t: [w.replace("beta=", "beta") for w in a], 2,
-     "--sets {t}/beta{t}/beta.jsonl: give each set as NAME=FILE."),
+     "--sets beta{t}/beta.jsonl: give each set as NAME=FILE."),
     (lambda a, t: [w.replace("gamma.jsonl", "delta.jsonl") for w in a], 2,
      "cannot read {t}/delta.jsonl: it is not there."),
     (lambda a, t: [w.replace("2", "0") if w == "2" else w for w in a], 2,
@@ -151,7 +145,6 @@ def test_sheets_refuse_bad_arguments(made, capsys, change, code, message):
     assert os.listdir(made / "out") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("items, message", [
     ([{"question": "no id"}], "{t}/items.jsonl, line 1, has no item."),
     ([ITEMS[0], ITEMS[0]], "{t}/items.jsonl gives q1 twice."),
