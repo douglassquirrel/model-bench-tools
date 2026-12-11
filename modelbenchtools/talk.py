@@ -82,3 +82,36 @@ def shorten_talk(messages, max_context):
                                           "room ...]\n" + content[-150:])
         index += 1
     return messages
+
+
+def shorten_by_count(messages, limit, count):
+    """With --window: the talk shortened in place until count(messages), the server's own count of
+    the prompt, is within limit. First older answers' reasoning is dropped (the last 6 answers keep
+    theirs, then only the last 2), then older texts are shortened twenty messages at a time (the
+    last 4 kept whole), counting again after each step. Returns the trim event's fields, or None
+    when the talk already fits."""
+    tokens = count(messages)
+    if tokens <= limit:
+        return None
+    before, dropped, shortened = tokens, 0, 0
+    answers = [message for message in messages if message["role"] == "assistant"]
+    for keep in (6, 2):
+        for message in answers[:-keep]:
+            if message.get("reasoning"):
+                message.pop("reasoning")
+                dropped += 1
+        tokens = count(messages)
+        if tokens <= limit:
+            break
+    index = 2
+    while tokens > limit and index < len(messages) - 4:
+        for message in messages[index:min(index + 20, len(messages) - 4)]:
+            content = message["content"]
+            if len(content) > 400:
+                message["content"] = (content[:200] + "\n[... older text left out to save "
+                                      "room ...]\n" + content[-150:])
+                shortened += 1
+        index += 20
+        tokens = count(messages)
+    return {"tokens_before": before, "tokens_after": tokens, "limit": limit,
+            "reasoning_dropped": dropped, "texts_shortened": shortened}

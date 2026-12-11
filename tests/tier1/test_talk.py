@@ -1,8 +1,6 @@
 """Tier 1: the pure parts of a turn with the model (PLAN.md, "Step 2", attempt), as
 the harness attempt replaces does them."""
 
-import pytest
-
 from modelbenchtools import talk
 
 
@@ -126,14 +124,12 @@ class Counter:
         return sum(len(m["content"]) + len(m.get("reasoning", "")) for m in messages)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_prompt_within_the_limit_is_left_as_it_is():
     messages, counter = _with_reasoning(3), Counter()
     assert talk.shorten_by_count(messages, 100000, counter) is None
     assert messages == _with_reasoning(3) and counter.asked == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_older_reasoning_goes_first_keeping_the_last_six_answers():
     # 9 characters of rules and task, ten answers of 1,000 with 1,000 of reasoning, ten results of
     # 1,000: 30,009. Dropping the four oldest answers' reasoning gives 26,009, within 27,000.
@@ -144,7 +140,6 @@ def test_older_reasoning_goes_first_keeping_the_last_six_answers():
                      "reasoning_dropped": 4, "texts_shortened": 0}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_then_all_but_the_last_two_answers_reasoning_then_older_texts():
     # Eight answers' reasoning dropped (22,009), then messages 2 to 17 shortened to 394 characters
     # each, the last four kept whole: 9 + 16 * 394 + 6,000 = 12,313, still over, and no more to do.
@@ -156,3 +151,11 @@ def test_then_all_but_the_last_two_answers_reasoning_then_older_texts():
     assert messages[18:] == _with_reasoning(10)[18:]
     assert event == {"tokens_before": 30009, "tokens_after": 12313, "limit": 5000,
                      "reasoning_dropped": 8, "texts_shortened": 16}
+
+
+def test_counting_shortens_long_older_texts_and_leaves_short_ones():
+    messages = _with_reasoning(10)
+    messages[3]["content"] = "short"
+    talk.shorten_by_count(messages, 5000, Counter())
+    assert messages[3]["content"] == "short"
+    assert "[... older text left out" in messages[4]["content"]
