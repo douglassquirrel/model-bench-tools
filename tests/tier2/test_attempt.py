@@ -592,3 +592,37 @@ def test_the_makers_settings_are_sent_and_logged(setup):
         "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0,
         "max_tokens": 131072, "chat_template_kwargs": kwargs, "keep_reasoning": False,
         "window": None}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_keep_reasoning_sends_earlier_reasoning_back_and_logs_it_whole(setup):
+    model = Model(["<run>true</run>", "<done/>"], reasoning="r" * 25000)
+    assert main(arguments(setup, "--keep-reasoning"), ask=model, clock=Clock(0.0),
+                sleep=None) == 0
+    second = model.sent[1][1]
+    assert second["messages"][2] == {"role": "assistant", "content": "<run>true</run>",
+                                     "reasoning": "r" * 25000}
+    assert second["chat_template_kwargs"] == {"enable_thinking": True, "preserve_thinking": True}
+    log = events(setup)
+    assert log[1]["reasoning"] == "r" * 25000
+    assert log[0]["settings"]["keep_reasoning"] is True
+
+
+def test_without_keep_reasoning_none_is_sent_back(setup):
+    model = Model(["<run>true</run>", "<done/>"], reasoning="thought")
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert model.sent[1][1]["messages"][2] == {"role": "assistant", "content": "<run>true</run>"}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_resume_with_keep_reasoning_rebuilds_the_reasoning(setup):
+    interrupted(setup)
+    lines = (setup / "log.jsonl").read_text().splitlines()
+    answer = json.loads(lines[1])
+    answer["reasoning"] = "an earlier thought"
+    lines[1] = json.dumps(answer)
+    (setup / "log.jsonl").write_text("\n".join(lines) + "\n")
+    model = Model(["<done/>"])
+    assert main(arguments(setup, "--resume", "--keep-reasoning"), ask=model, clock=Clock(0.0),
+                sleep=None) == 0
+    assert model.sent[0][1]["messages"][2]["reasoning"] == "an earlier thought"
