@@ -447,10 +447,14 @@ def model_server():
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
             sent.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
-            reply = json.dumps({"choices": [{"message": {"content": script[min(len(sent), 2) - 1],
-                                                         "reasoning_content": "hm"},
-                                             "finish_reason": "stop"}],
-                                "usage": {"prompt_tokens": 1, "completion_tokens": 1}}).encode()
+            asked = sum(path != "/tokenize" for path, _ in sent)
+            if self.path == "/tokenize":
+                reply = json.dumps({"count": 10}).encode()
+            else:
+                reply = json.dumps({"choices": [{"message": {"content": script[min(asked, 2) - 1],
+                                                             "reasoning_content": "hm"},
+                                                 "finish_reason": "stop"}],
+                                    "usage": {"prompt_tokens": 1, "completion_tokens": 1}}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(reply)))
@@ -639,7 +643,6 @@ class Count:
         return sum(len(m["content"]) for m in body["messages"])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_window_trims_by_the_servers_count_and_logs_it(setup):
     count = Count()
     model = Model([f"<run>head -c 3000 /dev/zero | tr '\\0' {n}</run>" for n in "abcdefgh"]
@@ -656,7 +659,6 @@ def test_window_trims_by_the_servers_count_and_logs_it(setup):
     assert events(setup)[0]["settings"]["window"] == 16000
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_count_that_fails_is_logged_and_the_estimate_used(setup):
     model = Model(["<run>true</run>", "<done/>"])
     assert main(arguments(setup, "--window", "200000"), ask=model,
@@ -666,7 +668,6 @@ def test_a_count_that_fails_is_logged_and_the_estimate_used(setup):
     assert len(model.sent) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_window_nothing_is_counted(setup):
     count = Count()
     assert main(arguments(setup), ask=Model(["<done/>"]), count=count, clock=Clock(0.0),
@@ -674,9 +675,30 @@ def test_without_window_nothing_is_counted(setup):
     assert count.asked == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_window_too_small_for_an_answer(setup, capsys):
     assert main(arguments(setup, "--window", "34000"), ask=Model([]), count=Count(),
                 clock=Clock(0.0), sleep=None) == 2
     assert ("--window 34000: give the served window, more than --max-tokens (30000) and 4000 "
             "tokens") in capsys.readouterr().err
+
+
+def test_window_counts_at_the_endpoints_own_host_and_reaches_nothing_else(setup, model_server,
+                                                                          monkeypatch):
+    import socket
+
+    endpoint, sent = model_server
+    reached = []
+    real = socket.create_connection
+
+    def recording(address, *more, **keywords):
+        reached.append(address)
+        return real(address, *more, **keywords)
+
+    monkeypatch.setattr(socket, "create_connection", recording)
+    argv = arguments(setup, "--window", "100000")
+    argv[argv.index("--endpoint") + 1] = endpoint
+    assert main(argv, clock=Clock(0.0), sleep=None) == 0
+    port = int(endpoint.split(":")[2].split("/")[0])
+    assert set(reached) == {("127.0.0.1", port)}
+    assert [path for path, _ in sent] == ["/tokenize", "/v1/chat/completions"] * 2
+    assert sent[0][1]["add_generation_prompt"] is True

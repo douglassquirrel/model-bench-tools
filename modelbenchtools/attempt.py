@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 from modelbenchtools import talk
@@ -52,6 +53,8 @@ def _parser():
     parser.add_argument("--presence-penalty", type=float)
     parser.add_argument("--reasoning-effort", metavar="LEVEL",
                         help="added to the chat template's options as reasoning_effort")
+    parser.add_argument("--window", type=int, metavar="N",
+                        help="the served window: the talk is trimmed by the server's own count")
     parser.add_argument("--keep-reasoning", action="store_true",
                         help="send each earlier answer's reasoning back, and log it whole")
     parser.add_argument("--max-tokens", type=int, metavar="N",
@@ -94,6 +97,11 @@ def _check(a, settings):
                                  ("--max-context", a.max_context, 1)):
         if value < least:
             raise AttemptError(f"{option} {value}: give a number of at least {least}.", 2)
+    if a.window is not None:
+        answer = a.max_tokens or (30000 if a.think == "on" else 16000)
+        if a.window <= answer + 4000:
+            raise AttemptError(f"--window {a.window}: give the served window, more than "
+                               f"--max-tokens ({answer}) and 4000 tokens.", 2)
     if not a.endpoint.startswith(("http://", "https://")):
         raise AttemptError(f"--endpoint {a.endpoint}: give the model's http:// or https:// "
                            "address.", 2)
@@ -133,8 +141,9 @@ def _check(a, settings):
 class _Run:
     """One attempt: the folder, the talk with the model, and the log."""
 
-    def __init__(self, arguments, settings, ask, clock):
+    def __init__(self, arguments, settings, ask, clock, count=None):
         self.a, self.settings, self.ask, self.clock = arguments, settings, ask, clock
+        self.count = count
         self.folder = os.path.abspath(arguments.dir)
         self.think = arguments.think == "on"
         self.log_file = None
@@ -271,6 +280,31 @@ class _Run:
                 out.append(f"[error: {error}]")
         return out
 
+    def tokenize_url(self):
+        parts = urllib.parse.urlsplit(self.a.endpoint)
+        return f"{parts.scheme}://{parts.netloc}/tokenize"
+
+    def shorten(self, messages):
+        """The talk made to fit: by the server's own count with --window, else by the estimate."""
+        if not self.a.window:
+            return talk.shorten_talk(messages, self.a.max_context)
+        options = self.template_options()
+
+        def count(talk_now):
+            return self.count(self.tokenize_url(), {
+                "model": self.a.model, "messages": talk_now, "add_generation_prompt": True,
+                "chat_template_kwargs": options})
+
+        try:
+            trimmed = talk.shorten_by_count(messages, self.a.window - self.max_tokens() - 4000,
+                                            count)
+        except Exception as error:  # noqa: BLE001 - any failure to count falls back alike
+            self.log(event="trim-error", error=str(error)[:300])
+            return talk.shorten_talk(messages, self.a.max_context)
+        if trimmed:
+            self.log(event="trim", **trimmed)
+        return messages
+
     def assistant(self, text, reasoning):
         """An answer as it goes back into the talk: with its reasoning, with --keep-reasoning."""
         message = {"role": "assistant", "content": text}
@@ -293,7 +327,7 @@ class _Run:
         return {"temperature": self.a.temperature, **{field: getattr(self.a, field)
                                                       for field in _SAMPLING},
                 "max_tokens": self.max_tokens(), "chat_template_kwargs": self.template_options(),
-                "keep_reasoning": self.a.keep_reasoning, "window": None}
+                "keep_reasoning": self.a.keep_reasoning, "window": self.a.window}
 
     def body(self, messages):
         body = {"model": self.a.model, "messages": messages, "max_tokens": self.max_tokens(),
@@ -350,7 +384,7 @@ class _Run:
         while ((not a.turns or turn < a.turns)
                and (not a.minutes or self.clock() - self.start < a.minutes * 60)):
             turn += 1
-            messages = talk.shorten_talk(messages, a.max_context)
+            messages = self.shorten(messages)
             try:
                 text, reasoning, usage, finish = self.ask(a.endpoint, self.body(messages))
             except Exception as error:  # noqa: BLE001 - any failure to answer is logged alike
@@ -413,6 +447,14 @@ def _ask_over_http(endpoint, body):
             or message.get("reasoning") or "", reply["usage"], reply["choices"][0]["finish_reason"])
 
 
+def _count_over_http(url, body):
+    """The prompt's size in tokens, counted by the model server itself (vLLM's /tokenize)."""
+    request = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=600) as answer:
+        return json.load(answer)["count"]
+
+
 def _say_dry_run(a):
     limits = (f"{a.turns} answers" if a.turns else "no answer limit") + ", " + (
         f"{a.minutes:g} minutes" if a.minutes else "no time limit")
@@ -421,7 +463,8 @@ def _say_dry_run(a):
     return 0
 
 
-def main(argv=None, ask=_ask_over_http, clock=time.monotonic, sleep=time.sleep):
+def main(argv=None, ask=_ask_over_http, clock=time.monotonic, sleep=time.sleep,
+         count=_count_over_http):
     try:
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
@@ -431,7 +474,7 @@ def main(argv=None, ask=_ask_over_http, clock=time.monotonic, sleep=time.sleep):
         _check(arguments, settings)
         if arguments.dry_run:
             return _say_dry_run(arguments)
-        return _Run(arguments, settings, ask, clock).run(sleep)
+        return _Run(arguments, settings, ask, clock, count).run(sleep)
     except AttemptError as error:
         print(f"attempt: {error.message}", file=sys.stderr)
         return error.code
