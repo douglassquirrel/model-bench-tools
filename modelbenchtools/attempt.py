@@ -21,6 +21,7 @@ from modelbenchtools.sums import sum_of
 KEYS = ("BWRAP", "CHECKERS", "PYTHON_SAID")
 _ERRORS_BEFORE_GIVING_UP = 5
 _EMPTY_BEFORE_STUCK = 8
+_SAMPLING = ("top_p", "top_k", "min_p", "presence_penalty")
 
 
 def _parser():
@@ -43,6 +44,16 @@ def _parser():
     parser.add_argument("--turns", type=int, default=200, help="answers; 0: no limit (200)")
     parser.add_argument("--command-seconds", type=int, default=120)
     parser.add_argument("--max-context", type=int, default=90000)
+    parser.add_argument("--temperature", type=float, default=0.6, help="(0.6)")
+    parser.add_argument("--top-p", type=float, help="sent only when given; also --top-k, --min-p, "
+                        "--presence-penalty")
+    parser.add_argument("--top-k", type=int)
+    parser.add_argument("--min-p", type=float)
+    parser.add_argument("--presence-penalty", type=float)
+    parser.add_argument("--reasoning-effort", metavar="LEVEL",
+                        help="added to the chat template's options as reasoning_effort")
+    parser.add_argument("--max-tokens", type=int, metavar="N",
+                        help="a turn's allowance (30000 with thinking, 16000 without)")
     parser.add_argument("--given", metavar="FOLDER",
                         help="files put in the folder at the start, read-only to the model")
     parser.add_argument("--start-from", metavar="FOLDER",
@@ -258,10 +269,28 @@ class _Run:
                 out.append(f"[error: {error}]")
         return out
 
+    def max_tokens(self):
+        return self.a.max_tokens or (30000 if self.think else 16000)
+
+    def template_options(self):
+        options = {"enable_thinking": self.think}
+        if self.a.reasoning_effort:
+            options["reasoning_effort"] = self.a.reasoning_effort
+        return options
+
+    def settings_logged(self):
+        return {"temperature": self.a.temperature, **{field: getattr(self.a, field)
+                                                      for field in _SAMPLING},
+                "max_tokens": self.max_tokens(), "chat_template_kwargs": self.template_options(),
+                "keep_reasoning": False, "window": None}
+
     def body(self, messages):
-        return {"model": self.a.model, "messages": messages,
-                "max_tokens": 30000 if self.think else 16000, "temperature": 0.6, "seed": 11,
-                "chat_template_kwargs": {"enable_thinking": self.think}}
+        body = {"model": self.a.model, "messages": messages, "max_tokens": self.max_tokens(),
+                "temperature": self.a.temperature, "seed": 11,
+                "chat_template_kwargs": self.template_options()}
+        body.update({field: getattr(self.a, field) for field in _SAMPLING
+                     if getattr(self.a, field) is not None})
+        return body
 
     def resume(self, messages):
         """The talk rebuilt from the log, the time already used counted (not the pause); an
@@ -305,7 +334,7 @@ class _Run:
                      used_minutes=round((self.clock() - self.start) / 60, 1))
         else:
             self.log(event="start", model=a.model, think=self.think,
-                     command_seconds=a.command_seconds)
+                     command_seconds=a.command_seconds, settings=self.settings_logged())
         gave_up = False
         while ((not a.turns or turn < a.turns)
                and (not a.minutes or self.clock() - self.start < a.minutes * 60)):

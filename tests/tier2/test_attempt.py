@@ -65,7 +65,6 @@ def events(tmp_path):
     return [json.loads(line) for line in (tmp_path / "log.jsonl").read_text().splitlines()]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_short_attempt_writes_runs_and_ends_when_the_model_says_done(setup, capsys):
     model = Model(['<write path="hello.txt">\nhello\n</write>\n<run>cat hello.txt</run>',
                    "<done/>"])
@@ -577,7 +576,6 @@ def test_with_no_settings_given_the_request_is_as_before(setup):
     assert not any(field in body for field in SAMPLING)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_makers_settings_are_sent_and_logged(setup):
     model = Model(["<done/>"])
     assert main(arguments(setup, "--temperature", "1.0", "--top-p", "0.95", "--top-k", "20",
