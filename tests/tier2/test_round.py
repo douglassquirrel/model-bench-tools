@@ -568,8 +568,7 @@ def test_a_log_brought_home_without_its_end_is_never_lettered(bench, capsys):
 
 
 @pytest.mark.parametrize("options, think, refused_too", [
-    pytest.param("", "on", True,           # 30000 a turn and 4000 more: over 32768
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    ("", "on", True),                      # 30000 a turn and 4000 more: over 32768
     ("--max-tokens 20000", "on", False),   # 24000: inside
     ("", "off", False),                    # 16000 a turn without reasoning: inside
 ])

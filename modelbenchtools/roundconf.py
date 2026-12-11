@@ -199,3 +199,12 @@ def read_machine(path, home):
 def job_name(round_id, service):
     """The card's name for one model's job in this round: at most 40 characters, as card takes."""
     return f"round {round_id[-6:]} {service}"[:40]
+
+
+def allowance(words, think):
+    """A turn's allowance in tokens, as attempt will ask it: --max-tokens if the options give it,
+    else 30000 with reasoning and 16000 without."""
+    given = attempt._parser().parse_args(
+        ["--settings", "s", "--task", "t", "--dir", "d", "--log", "l", "--model", "m",
+         "--endpoint", "e", "--think", think, *words]).max_tokens
+    return given or (30000 if think == "on" else 16000)

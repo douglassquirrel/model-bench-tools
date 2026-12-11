@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 from modelbenchtools import letter
-from modelbenchtools.roundconf import RoundError, job_name, read_machine, read_round
+from modelbenchtools.roundconf import RoundError, allowance, job_name, read_machine, read_round
 
 _REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152)}
 _UNREACHABLE = {"server-card": 143, "server-copy": 153}
@@ -163,10 +163,20 @@ class _Round:
                 problem = f"{model}'s service file gives no MODEL"
             else:
                 chosen[model] = usable[model]
+                self._check_window(model, usable[model].get("context"))
                 continue
             raise RoundError(f"{problem}; ask model-manager-tools for its service, or leave it out "
                              "of MODELS. Nothing was sent.", 25)
         return chosen
+
+    def _check_window(self, model, context):
+        """attempt refuses a --window not above a turn's allowance and 4000 tokens: say so here,
+        before the model is loaded on the card for nothing."""
+        answer = allowance(self.settings.options[model], self.settings.think)
+        if context and context <= answer + 4000:
+            raise RoundError(f"{model} serves a window of {context} tokens, too small for a turn's "
+                             f"allowance of {answer} and 4000 more: set --max-tokens in "
+                             f"OPTIONS_{model} below {context - 4000}. Nothing was sent.", 2)
 
     def put_line(self):
         return self.tool("server-copy", "put", f"TEMP/{self.id}",

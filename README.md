@@ -546,6 +546,59 @@ Made by attempt-report from each attempt's log. No model is named here.
 ...
 ```
 
+### `round`: test models on a task, then letter the attempts
+
+```
+round ROUND-FOLDER --work FOLDER --out FOLDER --key FILE [--settings FILE] [--dry-run]
+round --help
+```
+
+Run on the Mac by whoever runs the round (model-bench). For each model in turn, `attempt` works on
+the task on the server's card, through the model's card service; its attempt is brought home; and
+when every model has finished, the attempts are lettered with `letter` for blind marking. It reaches
+the server only through server-tools' `server-card` and `server-copy`, and runs the `attempt`
+installed there by `server-card install` (`SERVER_FOLDER/current/attempt`). **Run it again with the
+same arguments to carry on:** a model that has ended is skipped, a job cut short is carried on with
+`attempt --resume`, and one that ended while round was away is brought home without running again.
+
+- **ROUND-FOLDER** (read only): `round.conf`, `task.md`, and `given/` if files are given (plain files
+  only, read-only to the model). Only `task.md` and `given/` are sent to the server; nothing else in
+  the folder is read.
+- **`round.conf`**, KEY=value lines, `#` comments, optional quotes; every key but the options is needed:
+
+  ```
+  MODELS=q27-fp8 qwen4-fp8          # card services, in order (server-card services)
+  LETTERS=K L                       # one for each model, as letter's
+  FILES=server-run README.md        # the files lettered from each attempt
+  THINK=on                          # on or off
+  MINUTES=480                       # attempt's limits; 0 for none
+  TURNS=0
+  COMMAND_SECONDS=300
+  LIMIT=9h                          # the card's ceiling for each model's job, never told to the model
+  CHECKERS=yes                      # the code checkers on the sandbox's PATH
+  OPTIONS=--temperature 0.6         # optional: the maker's settings for every model
+  OPTIONS_qwen4-fp8=--top-k 20      # optional: for one model, after OPTIONS
+  ```
+
+  The options may be `--temperature`, `--top-p`, `--top-k`, `--min-p`, `--presence-penalty`,
+  `--reasoning-effort`, `--max-tokens`, `--max-context` and `--keep-reasoning`, checked by
+  `attempt`'s own parser before anything is sent. A service's `context` becomes `attempt --window`.
+- **`--settings FILE`** (default `~/.model-bench-tools.conf`, which may be missing): `SERVER_TOOLS`
+  (`~/projects/code/server-tools-code/server-tools`), `SERVER_SETTINGS`
+  (`~/projects/servers/servers.conf`), `SERVER` (the only one there), `SERVER_FOLDER`
+  (`/data/work/model-bench-tools`), and the server's `BWRAP` (`/usr/bin/bwrap`), `CHECKERS_FOLDER`
+  (`/usr/local/lib/code-checkers/bin`) and `PYTHON_SAID` (`3.14`), for the round's `attempt.conf`.
+- **`--work FOLDER`**: new, or the one an earlier run of this round used. It holds `round.json` (the
+  round's id and folder on the server) and, for each model, `SERVICE/attempt/` and `SERVICE/log.jsonl`.
+  It names the models: keep it, like the key, from whoever marks.
+- **`--out FOLDER`, `--key FILE`**: as `letter`'s. The sums go to `OUT/SUMS-K-L.txt`.
+- **`--dry-run`**: every check, the services read, and the exact server-tools command lines it would
+  run; nothing is sent, run or written.
+
+The round's folder on the server is `SERVER_FOLDER/rounds/ID` (ID: the time and six random figures),
+removed once the attempts are lettered. Each model's job is named `round <6 figures> <service>` on the
+card. round never prints which model got which letter.
+
 ## Errors and exit codes
 
 Every failure is one line on stderr starting `exam:`, saying what happened and what to do.
@@ -587,12 +640,29 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 3 | the report file is there already | give a new file |
 | 4 | a log that is not an `attempt` log: a line that is not JSON, or no start or end event | give the log `attempt` wrote, of a finished attempt |
 
+`round`'s failures are one line on stderr starting `round:`. A round that stops can always be run
+again with the same arguments: it carries on from where it got.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | lettered (or, with `--dry-run`, every check passed) | send OUT to the marking; keep WORK and the key from it |
+| 2 | bad arguments; `round.conf` or the settings file missing a key, holding an unknown one or a bad value; no `task.md`; `given/` holding a folder; OUT not a folder; the key or WORK inside OUT; WORK holding other things; a model's window too small for a turn's allowance | fix what the message names |
+| 3 | the key, a letter's folder in OUT or the sums file is there already | give new names, or a new OUT |
+| 20 | server-tools' `server-card` or `server-copy` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
+| 22 | server-tools refused the server or its settings; the card's status could not be read | read server-tools' message; check `SERVER_SETTINGS` |
+| 23 | the server cannot be reached | it may be stopped: round never starts it |
+| 24 | a copy to or from the server failed | read server-copy's message; run again |
+| 25 | a model is not a usable card service, or its service file gives no `ENDPOINT` or `MODEL`; the services could not be read | ask model-manager-tools, or leave the model out |
+| 26 | a job of this round is still queued or running on the card | `server-card wait N`, then run again |
+| 27 | a model's job did not end its attempt: attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end | read the messages above; run again to carry on |
+| 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
+
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 412 tests, about 70 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 406 that start no real program: about 75 seconds
+.venv/bin/pytest            # 498 tests, about 85 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 492 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -612,6 +682,8 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   the Python behind Apple's launcher and checks that a socket and a write outside the scratch folder are both
   refused. It is skipped where they are not there. `test_letter.py` runs `letter` on invented
   attempts in each test's own folders; it needs no stand-in, since `letter` starts no program.
+  `test_round.py` runs `round` against `tests/stubs/server-tools/`: stand-ins for `server-card` and
+  `server-copy` that log their arguments and act on a test folder standing for the server.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
@@ -708,6 +780,9 @@ shell; the change counts); the cut-off rule; and the maker's settings, `--keep-r
   changing nothing unless given: the maker's settings (`--temperature`, `--top-p`, `--top-k`, `--min-p`,
   `--presence-penalty`, `--reasoning-effort`, `--max-tokens`), `--keep-reasoning` and `--window`. The
   log gains `reasoning` in each answer, `settings` in the start, and `trim` and `trim-error` events.
+- 11 December 2026: new command `round`: tests models on a task on the server's card, each through
+  its card service, brings the attempts home and letters them (README, "round"). It runs the
+  `attempt` installed on the server by `server-card install`. Run it again to carry on.
 
 ## Contributing
 
