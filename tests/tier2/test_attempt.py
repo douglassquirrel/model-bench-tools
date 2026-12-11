@@ -624,3 +624,59 @@ def test_resume_with_keep_reasoning_rebuilds_the_reasoning(setup):
     assert main(arguments(setup, "--resume", "--keep-reasoning"), ask=model, clock=Clock(0.0),
                 sleep=None) == 0
     assert model.sent[0][1]["messages"][2]["reasoning"] == "an earlier thought"
+
+
+class Count:
+    """A stand-in for the server's /tokenize: a prompt's size as its characters."""
+
+    def __init__(self, fail=None):
+        self.asked, self.fail = [], fail
+
+    def __call__(self, url, body):
+        self.asked.append((url, body))
+        if self.fail:
+            raise self.fail
+        return sum(len(m["content"]) for m in body["messages"])
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_window_trims_by_the_servers_count_and_logs_it(setup):
+    count = Count()
+    model = Model([f"<run>head -c 3000 /dev/zero | tr '\\0' {n}</run>" for n in "abcdefgh"]
+                  + ["<done/>"])
+    assert main(arguments(setup, "--window", "16000", "--max-tokens", "2000"), ask=model,
+                count=count, clock=Clock(0.0), sleep=None) == 0
+    url, body = count.asked[0]
+    assert url == "http://127.0.0.1:8000/tokenize"
+    assert body["model"] == "invented-model" and body["add_generation_prompt"] is True
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+    trims = [e for e in events(setup) if e["event"] == "trim"]
+    assert trims and all(e["limit"] == 10000 and e["tokens_after"] < e["tokens_before"]
+                         for e in trims)
+    assert events(setup)[0]["settings"]["window"] == 16000
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_count_that_fails_is_logged_and_the_estimate_used(setup):
+    model = Model(["<run>true</run>", "<done/>"])
+    assert main(arguments(setup, "--window", "200000"), ask=model,
+                count=Count(OSError("no tokenize here")), clock=Clock(0.0), sleep=None) == 0
+    errors = [e for e in events(setup) if e["event"] == "trim-error"]
+    assert errors[0] == {"t": 0.0, "event": "trim-error", "error": "no tokenize here"}
+    assert len(model.sent) == 2
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_without_window_nothing_is_counted(setup):
+    count = Count()
+    assert main(arguments(setup), ask=Model(["<done/>"]), count=count, clock=Clock(0.0),
+                sleep=None) == 0
+    assert count.asked == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_refuses_a_window_too_small_for_an_answer(setup, capsys):
+    assert main(arguments(setup, "--window", "34000"), ask=Model([]), count=Count(),
+                clock=Clock(0.0), sleep=None) == 2
+    assert ("--window 34000: give the served window, more than --max-tokens (30000) and 4000 "
+            "tokens") in capsys.readouterr().err
