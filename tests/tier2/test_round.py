@@ -565,3 +565,28 @@ def test_a_log_brought_home_without_its_end_is_never_lettered(bench, capsys):
         f"its log is still on the server, in {R}/logs. Nothing was brought home.\n")
     assert not (bench / "work" / "alpha-7b").exists()
     assert os.listdir(bench / "out") == []
+
+
+@pytest.mark.parametrize("options, think, refused_too", [
+    pytest.param("", "on", True,           # 30000 a turn and 4000 more: over 32768
+                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    ("--max-tokens 20000", "on", False),   # 24000: inside
+    ("", "off", False),                    # 16000 a turn without reasoning: inside
+])
+def test_refuses_at_home_a_window_too_small_for_a_turns_allowance(bench, capsys, options, think,
+                                                                  refused_too):
+    services = json.loads(json.dumps(SERVICES))
+    services["services"][1]["context"] = 32768
+    (bench / "stub" / "services.json").write_text(json.dumps(services), encoding="utf-8")
+    conf = bench / "bench" / "round één" / "round.conf"
+    conf.write_text(ROUND.replace("THINK=on", f"THINK={think}")
+                    .replace("OPTIONS_beta.q4=--top-k 20", f"OPTIONS_beta.q4={options}"),
+                    encoding="utf-8")
+    code = run(bench, "--dry-run")
+    if refused_too:
+        assert code == refused(capsys, 2, "beta.q4 serves a window of 32768 tokens, too small for "
+                                          "a turn's allowance of 30000 and 4000 more: set "
+                                          "--max-tokens in OPTIONS_beta.q4 below 28768. Nothing "
+                                          "was sent.")
+    else:
+        assert code == 0
