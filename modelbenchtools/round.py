@@ -9,13 +9,16 @@ import os
 import posixpath
 import secrets
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 
+from modelbenchtools import letter
 from modelbenchtools.roundconf import RoundError, job_name, read_machine, read_round
 
-_REFUSED = (140, 141, 142)
-_UNREACHABLE = 143
+_REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152)}
+_UNREACHABLE = {"server-card": 143, "server-copy": 153}
 
 
 def _parser():
@@ -85,9 +88,9 @@ class _Round:
         if os.path.lexists(a.key):
             raise RoundError(f"{a.key} is there already; already lettered? Name a new key file.",
                              3)
-        for letter in self.settings.letters:
-            if os.path.lexists(os.path.join(a.out, letter)):
-                raise RoundError(f"{os.path.join(a.out, letter)} is there already; already "
+        for name in self.settings.letters:
+            if os.path.lexists(os.path.join(a.out, name)):
+                raise RoundError(f"{os.path.join(a.out, name)} is there already; already "
                                  "lettered? Give letters not yet used in OUT.", 3)
         if os.path.lexists(self.sums):
             raise RoundError(f"{self.sums} is there already; already lettered?", 3)
@@ -123,11 +126,11 @@ class _Round:
                     "SERVER_TOOLS in the settings file to the folder it is in.", 20)
 
     def refused(self, program, code):
-        if code in _REFUSED:
+        if code in _REFUSED[program]:
             raise RoundError(f"server-tools refused the server or its settings ({program} exit "
                              f"{code}): see its message above, and check "
                              f"{self.machine.server_settings}.", 22)
-        if code == _UNREACHABLE:
+        if code == _UNREACHABLE[program]:
             raise RoundError(f"the server cannot be reached ({program} exit {code}): it may be "
                              f"stopped, or its address in {self.machine.server_settings} out of "
                              "date; round never starts a server.", 23)
@@ -210,6 +213,138 @@ class _Round:
               f"{self.a.key}), and remove {self.remote} from the server")
         return 0
 
+    def run(self, services, shuffle):
+        """Each model not yet home run on the card (or carried on, or fetched), then the
+        lettering, then the round's folder on the server removed."""
+        self._send_once()
+        for model in self.settings.models:
+            home = os.path.join(self.a.work, model)
+            if self.ended_at_home(model):
+                print(f"{model} ended already: skipped", flush=True)
+                continue
+            self._not_on_card(model)
+            resume = False
+            if f"{model}.jsonl" in self._server_logs():
+                if self._ended_on_server(model):
+                    self._fetch(model)
+                    print(f"{model}: its job ended while round was away: brought home",
+                          flush=True)
+                    continue
+                resume = True
+            print(f"{model}: carrying on on the card from where it got (--resume)" if resume
+                  else f"{model}: running on the card", flush=True)
+            code = subprocess.run(self.card_line(model, services[model], resume),
+                                  stdin=subprocess.DEVNULL, check=False).returncode
+            if code:
+                self._job_failed(model, code)
+            self._fetch(model)
+            print(f"{model}: brought home into {home}", flush=True)
+        return self._letter(shuffle)
+
+    def _call(self, program, *arguments, capture=False):
+        done = subprocess.run(self.tool(program, *arguments), stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE if capture else None, check=False)
+        return done.returncode, done.stdout
+
+    def _copy(self, direction, *arguments, capture=False):
+        code, out = self._call("server-copy", *arguments, capture=capture)
+        if code:
+            self.refused("server-copy", code)
+            raise RoundError(f"the copy {direction} the server failed (server-copy exit {code}): "
+                             "see its message above.", 24)
+        return out
+
+    def _send_once(self):
+        """The task, the given files and attempt.conf put in the round's folder on the server,
+        the first time only; round.json at home records it."""
+        record = os.path.join(self.a.work, "round.json")
+        if os.path.isfile(record):
+            return
+        with tempfile.TemporaryDirectory() as scratch:
+            local = os.path.join(scratch, self.id)
+            os.makedirs(os.path.join(local, "attempts"))
+            os.makedirs(os.path.join(local, "logs"))
+            shutil.copyfile(os.path.join(self.folder, "task.md"), os.path.join(local, "task.md"))
+            given = sorted(os.listdir(self.given)) if self.has_given else []
+            if self.has_given:
+                os.makedirs(os.path.join(local, "given"))
+                for name in given:
+                    shutil.copy2(os.path.join(self.given, name), os.path.join(local, "given", name))
+            m = self.machine
+            with open(os.path.join(local, "attempt.conf"), "w", encoding="utf-8") as handle:
+                handle.write(f"BWRAP={m.bwrap}\nCHECKERS={m.checkers_folder}\n"
+                             f"PYTHON_SAID={m.python_said}\n")
+            self._copy("to", "put", local, f"{m.server_folder}/rounds")
+        os.makedirs(self.a.work, exist_ok=True)
+        with open(record, "w", encoding="utf-8") as handle:
+            json.dump({"id": self.id, "server_folder": self.remote}, handle)
+            handle.write("\n")
+        parts = (f"task.md, {len(given)} given file{'' if len(given) == 1 else 's'} and "
+                 "attempt.conf" if given else "task.md and attempt.conf")
+        print(f"sent {parts} to {self.remote}", flush=True)
+
+    def _not_on_card(self, model):
+        code, out = self._call("server-card", "status", "--json", capture=True)
+        if code:
+            self.refused("server-card", code)
+            raise RoundError(f"server-card status --json failed (exit {code}): see its message "
+                             "above.", 22)
+        status = json.loads(out)
+        name = job_name(self.id, model)
+        for job in [status.get("running")] + list(status.get("waiting") or []):
+            if job and job.get("name") == name:
+                raise RoundError(f"job {job['id']} \"{name}\" of this round is still on the card: "
+                                 f"wait for it (server-card wait {job['id']}), then run round "
+                                 "again.", 26)
+
+    def _server_logs(self):
+        out = self._copy("from", "--json", "ls", f"{self.remote}/logs", capture=True)
+        return [entry["name"] for entry in json.loads(out)]
+
+    def _ended_on_server(self, model):
+        with tempfile.TemporaryDirectory() as scratch:
+            self._copy("from", "get", f"{self.remote}/logs/{model}.jsonl", scratch)
+            return _ended(os.path.join(scratch, f"{model}.jsonl"))
+
+    def _fetch(self, model):
+        home = os.path.join(self.a.work, model)
+        with tempfile.TemporaryDirectory() as scratch:
+            self._copy("from", "get", f"{self.remote}/attempts/{model}",
+                       f"{self.remote}/logs/{model}.jsonl", scratch)
+            os.makedirs(home)
+            shutil.move(os.path.join(scratch, model), os.path.join(home, "attempt"))
+            shutil.move(os.path.join(scratch, f"{model}.jsonl"), os.path.join(home, "log.jsonl"))
+
+    def _job_failed(self, model, code):
+        if code == 122:
+            raise RoundError(f"{model}'s job was stopped at the card's limit (LIMIT "
+                             f"{self.settings.limit}) before its attempt ended: give LIMIT more "
+                             "room than MINUTES, then run round again to carry on.", 27)
+        if code == 255:
+            raise RoundError(f"the connection to the server was lost while {model} ran (exit "
+                             "255): its job goes on there; run round again once it has ended "
+                             "(server-card status shows it).", 27)
+        self.refused("server-card", code)
+        raise RoundError(f"{model}'s job did not end its attempt (exit {code}): see the messages "
+                         "above; run round again to carry on from where it got.", 27)
+
+    def _letter(self, shuffle):
+        s = self.settings
+        line = [os.path.join(self.a.work, model, "attempt") for model in s.models]
+        line += ["--letters", *s.letters, "--files", *s.files, "--out", self.a.out,
+                 "--sums", self.sums, "--key", self.a.key]
+        code = letter.main(line, shuffle=shuffle) if shuffle else letter.main(line)
+        if code:
+            raise RoundError(f"letter refused the attempts (exit {code}): see its message above. "
+                             f"Nothing was lettered; every attempt is kept in {self.a.work} (open "
+                             "question 24).", 28)
+        code, _ = self._call("server-copy", "--who", self.project, "rm", self.remote)
+        if code:
+            print(f"note: the round's folder could not be removed from the server (server-copy "
+                  f"exit {code}): remove it with server-copy --who {self.project} rm "
+                  f"{self.remote}", flush=True)
+        return 0
+
 
 def _quoted(line):
     return " ".join(shlex.quote(word) for word in line)
@@ -237,7 +372,7 @@ def main(argv=None, now=None, rand=None, shuffle=None, home=None):
         services = this.services()
         if arguments.dry_run:
             return this.dry_run(services)
-        return 1
+        return this.run(services, shuffle)
     except RoundError as error:
         print(f"round: {error.message}", file=sys.stderr)
         return error.code
