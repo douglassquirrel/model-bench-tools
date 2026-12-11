@@ -591,7 +591,6 @@ def test_refuses_at_home_a_window_too_small_for_a_turns_allowance(bench, capsys,
         assert code == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_plainly_when_the_card_cannot_start_the_models_service(bench, capsys):
     fail_run(bench, "invented/alpha", 130)
     assert run(bench) == 27

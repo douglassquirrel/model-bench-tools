@@ -334,6 +334,10 @@ class _Round:
             raise RoundError(f"{model}'s job was stopped at the card's limit (LIMIT "
                              f"{self.settings.limit}) before its attempt ended: give LIMIT more "
                              "room than MINUTES, then run round again to carry on.", 27)
+        if code == 130:
+            raise RoundError(f"the card could not start {model}'s service, or it did not answer "
+                             "(card exit 130): the attempt was not run; ask model-manager-tools "
+                             "about the service, then run round again to carry on.", 27)
         if code == 255:
             raise RoundError(f"the connection to the server was lost while {model} ran (exit "
                              "255): its job goes on there; run round again once it has ended "
