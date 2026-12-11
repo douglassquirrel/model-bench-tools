@@ -438,7 +438,9 @@ e593165c80f46b4d0ca883c52b95c82dbca5026925808540f859ed06379876a1  D/test_own.py
 ```
 attempt --settings FILE --task FILE --dir FOLDER --log FILE --model NAME --endpoint URL
         --think on|off [--given FOLDER] [--start-from FOLDER] [--checkers]
-        [--minutes N] [--turns N] [--command-seconds N] [--max-context N] [--resume] [--dry-run]
+        [--minutes N] [--turns N] [--command-seconds N] [--max-context N] [--window N]
+        [--temperature T] [--top-p P] [--top-k K] [--min-p P] [--presence-penalty P]
+        [--reasoning-effort LEVEL] [--max-tokens N] [--keep-reasoning] [--resume] [--dry-run]
 attempt --help
 ```
 
@@ -468,18 +470,30 @@ are set), or after nine answers in a row with no block in them ("stuck").
 - `--dir FOLDER`: the attempt's folder, new or empty. `--log FILE`: a new log.
 - `--model NAME`, `--endpoint URL`: the model's name as served, and its chat completions address,
   the only address `attempt` ever reaches. `--think on|off`: whether the model reasons; with it on,
-  an answer cut off while still reasoning is not carried out.
+  an answer that stopped at the length limit with no reasoning and no `</think>` is taken as cut off
+  while still reasoning, and not carried out.
 - `--given FOLDER`: files put in the folder at the start, read-only to the model; at the end the log
   says whether they are unchanged (`given-check`).
 - `--start-from FOLDER`: an earlier attempt's files to begin from (a mending round); the given files
   replace any of the same name. At the end the log says what changed (`changed-from-start`).
-- `--max-context N`: older messages are shortened when the talk grows past about N tokens (90,000).
+- `--max-context N`: older messages are shortened when the talk grows past about N tokens (90,000), by
+  an estimate (characters / 3).
+- `--window N`: the served window. Each turn the prompt is counted by the model server itself (its
+  `/tokenize`, on the endpoint's own host and port) and the talk is shortened to `N - max_tokens - 4000`:
+  older answers' reasoning first (the last six keep theirs, then the last two), then older texts.
+- The maker's settings, each sent only when given: `--temperature` (0.6 if not), `--top-p`, `--top-k`,
+  `--min-p`, `--presence-penalty`, `--reasoning-effort LEVEL` (into the chat template's options), and
+  `--max-tokens N` (a turn's allowance; 30,000 with thinking, 16,000 without).
+- `--keep-reasoning`: each earlier answer goes back to the model with its reasoning.
 - `--resume`: carry on from the log, in the folder as it was left; the time already used counts.
 - `--dry-run`: make every check and say what would run; ask and run nothing.
 
 The log is one JSON object a line, each with `t` (seconds since the start) and `event`: `start`,
 `answer` (`turn`, `usage`, `finish`, `reasoning_chars`, `text`), `results` (`turn`, `text`), `error`,
-`done`, `stuck`, `resume`, `given-check`, `changed-from-start`, and `end` (`turn`, `minutes`). These
+`done`, `stuck`, `resume`, `trim` (`tokens_before`, `tokens_after`, `limit`, `reasoning_dropped`,
+`texts_shortened`), `trim-error`, `given-check`, `changed-from-start`, and `end` (`turn`, `minutes`); `start`
+also holds `settings`, and `answer` holds `reasoning` (its last 20,000 characters, or all of it with
+`--keep-reasoning`). These
 are the events and fields of the harness `attempt` replaces, so logs of either can be read alike.
 
 ```
@@ -559,7 +573,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | the attempt ran and ended: said done, a limit reached, or stuck (the log's last events say which) | read the log |
-| 2 | bad arguments or settings: a setting missing or unknown, a limit below its least, an endpoint that is not `http://` or `https://`, a task that is missing or not UTF-8, a `--given` or `--start-from` that is not a folder, or a given folder holding anything but plain files | fix what the message names |
+| 2 | bad arguments or settings: a setting missing or unknown, a limit below its least, an endpoint that is not `http://` or `https://`, a task that is missing or not UTF-8, a `--window` too small for an answer and 4,000 tokens, a `--given` or `--start-from` that is not a folder, or a given folder holding anything but plain files | fix what the message names |
 | 3 | the folder is not empty or the log is there already (without `--resume`); with `--resume`, no log to carry on from | give a new folder and log, or `--resume` |
 | 5 | `BWRAP` is not a program that can be run | run on the server, where it is `/usr/bin/bwrap` |
 | 6 | the model did not answer six times in a row; the end events are logged | check that the model is served, then `--resume` |
@@ -577,8 +591,8 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 395 tests, about 80 to 100 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 389 that start no real program: about 75 seconds when the Mac is quiet
+.venv/bin/pytest            # 412 tests, about 70 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 406 that start no real program: about 75 seconds
 .venv/bin/ruff check .      # lint
 ```
 
@@ -670,6 +684,11 @@ listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list
   "Usage"). Its log has the same events and fields as the harness it replaces.
 - 10 December 2026: a new command, `attempt-report`, says how each lettered attempt ended, from its
   log, naming no model (see "Usage").
+- 11 December 2026: `attempt` carries out an answer that comes without reasoning unless it was cut off at
+  the length limit (before, a model served with a reasoning parser lost such answers). New options, all
+  changing nothing unless given: the maker's settings (`--temperature`, `--top-p`, `--top-k`, `--min-p`,
+  `--presence-penalty`, `--reasoning-effort`, `--max-tokens`), `--keep-reasoning` and `--window`. The
+  log gains `reasoning` in each answer, `settings` in the start, and `trim` and `trim-error` events.
 
 ## Contributing
 
