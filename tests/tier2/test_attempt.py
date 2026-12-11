@@ -594,7 +594,6 @@ def test_the_makers_settings_are_sent_and_logged(setup):
         "window": None}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_keep_reasoning_sends_earlier_reasoning_back_and_logs_it_whole(setup):
     model = Model(["<run>true</run>", "<done/>"], reasoning="r" * 25000)
     assert main(arguments(setup, "--keep-reasoning"), ask=model, clock=Clock(0.0),
@@ -614,7 +613,6 @@ def test_without_keep_reasoning_none_is_sent_back(setup):
     assert model.sent[1][1]["messages"][2] == {"role": "assistant", "content": "<run>true</run>"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_resume_with_keep_reasoning_rebuilds_the_reasoning(setup):
     interrupted(setup)
     lines = (setup / "log.jsonl").read_text().splitlines()

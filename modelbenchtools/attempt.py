@@ -52,6 +52,8 @@ def _parser():
     parser.add_argument("--presence-penalty", type=float)
     parser.add_argument("--reasoning-effort", metavar="LEVEL",
                         help="added to the chat template's options as reasoning_effort")
+    parser.add_argument("--keep-reasoning", action="store_true",
+                        help="send each earlier answer's reasoning back, and log it whole")
     parser.add_argument("--max-tokens", type=int, metavar="N",
                         help="a turn's allowance (30000 with thinking, 16000 without)")
     parser.add_argument("--given", metavar="FOLDER",
@@ -269,11 +271,20 @@ class _Run:
                 out.append(f"[error: {error}]")
         return out
 
+    def assistant(self, text, reasoning):
+        """An answer as it goes back into the talk: with its reasoning, with --keep-reasoning."""
+        message = {"role": "assistant", "content": text}
+        if self.a.keep_reasoning and reasoning:
+            message["reasoning"] = reasoning
+        return message
+
     def max_tokens(self):
         return self.a.max_tokens or (30000 if self.think else 16000)
 
     def template_options(self):
         options = {"enable_thinking": self.think}
+        if self.a.keep_reasoning:
+            options["preserve_thinking"] = True
         if self.a.reasoning_effort:
             options["reasoning_effort"] = self.a.reasoning_effort
         return options
@@ -282,7 +293,7 @@ class _Run:
         return {"temperature": self.a.temperature, **{field: getattr(self.a, field)
                                                       for field in _SAMPLING},
                 "max_tokens": self.max_tokens(), "chat_template_kwargs": self.template_options(),
-                "keep_reasoning": False, "window": None}
+                "keep_reasoning": self.a.keep_reasoning, "window": None}
 
     def body(self, messages):
         body = {"model": self.a.model, "messages": messages, "max_tokens": self.max_tokens(),
@@ -300,7 +311,7 @@ class _Run:
             for line in handle:
                 event = json.loads(line)
                 if event["event"] == "answer":
-                    messages.append({"role": "assistant", "content": event["text"]})
+                    messages.append(self.assistant(event["text"], event.get("reasoning", "")))
                     turn, used = event["turn"], max(used, event["t"])
                 elif event["event"] == "results":
                     messages.append({"role": "user", "content": event["text"]})
@@ -353,8 +364,9 @@ class _Run:
             clean, _cut = talk.clean_answer(text, reasoning, self.think, finish)
             self.log(event="answer", turn=turn, usage=usage, finish=finish,
                      reasoning_chars=len(reasoning) or max(0, len(text) - len(clean)),
-                     text=clean[-60000:], reasoning=reasoning[-20000:])
-            messages.append({"role": "assistant", "content": clean})
+                     text=clean[-60000:],
+                     reasoning=reasoning if a.keep_reasoning else reasoning[-20000:])
+            messages.append(self.assistant(clean, reasoning))
             out = self.act(read_blocks(clean))
             if talk.said_done(clean) and not out:
                 self.log(event="done", turn=turn)
