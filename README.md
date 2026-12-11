@@ -599,6 +599,50 @@ The round's folder on the server is `SERVER_FOLDER/rounds/ID` (ID: the time and 
 removed once the attempts are lettered. Each model's job is named `round <6 figures> <service>` on the
 card. round never prints which model got which letter.
 
+### `mark`: blind marking of answers
+
+```
+mark sheets --items FILE --sets NAME=FILE... --out FOLDER --key FILE [--context FIELD...]
+            [--per-sheet N] [--id FIELD] [--answer FIELD] [--dry-run]
+mark run    --brief FILE --sheet FILE --out FILE [--model NAME] [--budget USD] [--claude PROGRAM]
+mark tally  --key FILE --marks FILE... --scheme FILE --out FILE [--sheets FILE... --again FILE]
+            [--items FILE --by FIELD] [--group-pattern=REGEX] [--item-prefix TEXT]
+            [--earlier-key FILE --earlier-marks FILE...]
+```
+
+For answers that are not code (answers to questions, notes, readings), marked side by side and blind.
+
+- **`mark sheets`** puts each item's answers from two or more sets side by side, lettered A, B, …
+  in an order drawn afresh for every item (the system's random source), so no letter stands for one
+  maker across a sheet. ITEMS is JSON lines, one an item, with its id (`--id`, default `item`) and
+  any fields to show the marker (`--context`: a question, a reference answer). Each set is JSON lines
+  of answers with the same id and the answer in `--answer` (default `answer`). The sheets go to
+  `OUT/sheet-1.jsonl` … (at most `--per-sheet` items each, default 30), each line
+  `{"item": …, <context>, "answers": {"A": …, "B": …}}`; an answer a set lacks is put as
+  "(no answer)" and named. The key, `{item: {letter: set}}`, goes to `--key`, outside OUT.
+- **`mark run`** gives one sheet to one fresh headless marker: Claude Code's `claude -p --model
+  MODEL --tools "" --output-format json --no-session-persistence --max-budget-usd BUDGET`, started in
+  a new empty folder of its own, with the brief, a line break and the sheet on standard input, and
+  nothing else (never the key). The brief is a file, so every marker of a round is told the same.
+  The reply's lines that are JSON objects with `item` and `letter` go to OUT; the whole reply to
+  `OUT.raw.json`. It prints the marks kept, the item-and-letter pairs missing, the other lines, the
+  cost and the time. Default model `claude-opus-5-5`, budget USD 2 a marker. It costs money.
+- **`mark tally`** unblinds. SCHEME is JSON, such as
+  `{"mark": "mark", "values": ["right", "partly", "wrong"], "lists": ["errors"], "means":
+  ["helpfulness"]}`. Every mark is checked against the key: one of an item or letter the key lacks,
+  or with a value not in `values`, is **malformed**; a second mark of the same answer is **marked
+  twice** (neither counted); an answer with no mark is **missing**. Each is listed, and nothing is
+  filled in. For each set: the answers marked, the count of each mark, for each `lists` field the
+  answers with any entry and the entries in all, and for each `means` field its mean. By group too:
+  `--items` and `--by FIELD`, or `--group-pattern=REGEX` (the first group of a pattern on the item's
+  id; write it with `=` when it starts with `-`). `--item-prefix` reads a key whose items carry a
+  prefix (`test/12-en-plain`), and expects only the key's items with it. `--earlier-key` and
+  `--earlier-marks` say how often an earlier marking of the same answers gave the same mark.
+  `--sheets` with `--again FILE` writes a small sheet of the items to mark again.
+
+Keep the key, and anything that names the makers, from the marker. Only a headless marker started in
+an empty folder is blind to the project: a helper started by a session's own Agent tool is not.
+
 ## Errors and exit codes
 
 Every failure is one line on stderr starting `exam:`, saying what happened and what to do.
@@ -657,12 +701,23 @@ again with the same arguments: it carries on from where it got.
 | 27 | a model's job did not end its attempt: the card could not start its service, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end | read the messages above; run again to carry on |
 | 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
 
+`mark`'s failures are one line on stderr starting `mark:`.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | done (for `run`, even with marks missing: the tally names them) | |
+| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--again` without `--sheets`, a file not there | fix what the message names |
+| 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again) | give a new name |
+| 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values`, a sheet line without `item` and `answers` | look at the file the message names |
+| 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
+| 6 | `run`: `claude` failed, or its reply is not the JSON expected; the raw reply is kept, no marks written | read the raw reply |
+
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 498 tests, about 85 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 492 that start no real program
+.venv/bin/pytest            # 548 tests, about 75 to 100 seconds; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 542 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -684,6 +739,8 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   attempts in each test's own folders; it needs no stand-in, since `letter` starts no program.
   `test_round.py` runs `round` against `tests/stubs/server-tools/`: stand-ins for `server-card` and
   `server-copy` that log their arguments and act on a test folder standing for the server.
+  `test_mark_run.py` runs `mark run` against `tests/stubs/claude`, which records its arguments, the folder
+  it was started in, what that folder held and its standard input, and answers from a canned reply.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
@@ -729,6 +786,16 @@ lettered X, and the round's folder on the server was removed. In the log: the mo
 given test was refused, the given test passed in the sandbox, and `given-check` was unchanged. Two
 earlier tries stopped as they should: the service's START failing (card exit 130), and the job
 taken off the queue by `card stop` (exit 128); each time, the same command carried on.
+
+Tier 3 for `mark` (11 December 2026), on copies in a scratch folder of markings local-llm-trial kept:
+`mark tally` reproduced every figure of its refusal tally (762 answers of 762, malformed 0, marked
+twice 0; all ten tables, by language and reasoning, means included) and its agreement with an earlier
+marking (226 and 230 of 254); one real `mark run` on its 7-question sheet marked all 21 answers (USD
+0.36, 30 s), every mark the same as its own; a marker asked what it had been given named no project
+file, no project and no memory, only Claude Code's general instructions and the account's email,
+which Claude Code attaches itself; and an invented marking with a skipped item and malformed lines had
+each named, nothing filled in. Pairs marked as one object (a preference between A and B) are not yet
+read by `mark tally`.
 
 ## Known limitations and non-goals
 
@@ -792,6 +859,8 @@ taken off the queue by `card stop` (exit 128); each time, the same command carri
 - 11 December 2026: new command `round`: tests models on a task on the server's card, each through
   its card service, brings the attempts home and letters them (README, "round"). It runs the
   `attempt` installed on the server by `server-card install`. Run it again to carry on.
+- 11 December 2026: new command `mark` (`sheets`, `run`, `tally`): blind marking of answers that are not code,
+  taken over from local-llm-trial (README, "mark"). `mark run` calls Claude and costs money.
 
 ## Contributing
 
