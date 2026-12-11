@@ -46,7 +46,6 @@ def report(tmp_path):
     return (tmp_path / "tally.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_unblinds_counts_and_names_what_is_malformed_or_missing(marked, capsys):
     assert tally(marked) == 0
     assert report(marked) == (
@@ -65,7 +64,6 @@ def test_tally_unblinds_counts_and_names_what_is_malformed_or_missing(marked, ca
         f"{marked / 'tally.md'}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_given_twice_is_counted_neither_time_and_named(marked):
     write_jsonl(marked / "marks-2.jsonl", [{"item": "q1", "letter": "A", "mark": "wrong"}])
     assert tally(marked, marks=("marks-1.jsonl", "marks-2.jsonl")) == 0
@@ -76,7 +74,6 @@ def test_a_mark_given_twice_is_counted_neither_time_and_named(marked):
     assert "| alpha | 2 | 2 | 0 | 0 | 0 | 0 | 5.00 |\n" in text
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("bad, why", [
     ({"item": "q9", "letter": "A", "mark": "right"}, "the key has no item q9"),
     ({"item": "q3", "letter": "B", "mark": "wrong-ish"}, ("the mark 'wrong-ish' is not one of right, "
@@ -92,7 +89,6 @@ def test_each_kind_of_malformed_mark_is_named_with_its_reason(marked, bad, why):
     assert f"- {item}, letter {letter}: {why} ({marked / 'marks-1.jsonl'}, line 6)\n" in report(marked)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_groups_by_an_item_field(marked):
     write_jsonl(marked / "items.jsonl", [{"item": "q1", "lang": "en"}, {"item": "q2", "lang": "zh"},
                                          {"item": "q3", "lang": "en"}])
@@ -104,19 +100,17 @@ def test_tally_groups_by_an_item_field(marked):
             "| beta | 1 | 0 | 1 | 0 | 1 | 2 | 3.00 |\n\n") in text
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_groups_by_a_pattern_on_the_item(marked):
     key = {"r1-en": KEY["q1"], "r2-zh": KEY["q2"]}
     (marked / "key.json").write_text(json.dumps(key), encoding="utf-8")
     write_jsonl(marked / "marks-1.jsonl", [dict(m, item="r1-en") for m in MARKS[:2]]
                 + [dict(m, item="r2-zh") for m in MARKS[2:4]])
-    assert tally(marked, "--group-pattern", "-([a-z]+)$") == 0
+    assert tally(marked, "--group-pattern=-([a-z]+)$") == 0
     text = report(marked)
     assert "## en\n\n" + HEAD + "| alpha | 1 | 1 | 0 | 0 | 0 | 0 | 4.00 |\n" in text
     assert "## zh\n\n" + HEAD + "| alpha | 1 | 1 | 0 | 0 | 0 | 0 | 5.00 |\n" in text
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_reads_a_key_made_with_a_prefix(marked):
     key = {"test/" + item: letters for item, letters in KEY.items()}
     (marked / "key.json").write_text(json.dumps(key), encoding="utf-8")
@@ -124,7 +118,6 @@ def test_tally_reads_a_key_made_with_a_prefix(marked):
     assert "| beta | 2 | 0 | 1 | 1 | 2 | 3 | 2.50 |\n" in report(marked)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_says_how_far_an_earlier_marking_agrees(marked):
     (marked / "earlier-key.json").write_text(json.dumps(
         {"q1": {"A": "beta", "B": "alpha"}, "q2": {"A": "alpha", "B": "beta"}}), encoding="utf-8")
@@ -140,7 +133,6 @@ def test_tally_says_how_far_an_earlier_marking_agrees(marked):
             "right -> wrong x1\n\n") in report(marked)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_writes_a_sheet_of_the_items_to_mark_again(marked):
     sheet = [{"item": item, "question": f"invented {item}?", "answers": {"A": "x", "B": "y"}}
              for item in ("q1", "q2", "q3")]
@@ -152,7 +144,6 @@ def test_tally_writes_a_sheet_of_the_items_to_mark_again(marked):
     assert f"To mark again: 1 item, in {marked / 'again.jsonl'}.\n" in report(marked)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_writes_over_nothing(marked, capsys):
     (marked / "tally.md").write_text("kept\n", encoding="utf-8")
     assert tally(marked) == 3
@@ -161,7 +152,6 @@ def test_tally_writes_over_nothing(marked, capsys):
     assert report(marked) == "kept\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_refuses_files_not_in_the_form_expected(marked, capsys):
     (marked / "marks-1.jsonl").write_text('{"item": "q1"}\nnot json\n', encoding="utf-8")
     assert tally(marked) == 4
@@ -180,7 +170,6 @@ def test_tally_refuses_files_not_in_the_form_expected(marked, capsys):
         "field) and \"values\" (the marks allowed), and optionally \"lists\" and \"means\".\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_refuses_bad_arguments(marked, capsys):
     assert tally(marked, "--by", "lang") == 2
     assert capsys.readouterr().err == "mark: --by needs --items, the file of items it reads.\n"
