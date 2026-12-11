@@ -1,0 +1,59 @@
+#!/bin/sh
+# A stand-in for server-tools' server-copy, for round's tests (PLAN.md, "round in detail"). The test's
+# folder is ROUND_STUB: a server path P is "$ROUND_STUB/server$P". Each call's arguments go to
+# "$ROUND_STUB/calls.log", one a line, after a line "--- server-copy". A file "$ROUND_STUB/VERB-exit"
+# makes that verb fail with the code it holds, doing nothing. Names are taken to be plain (no newline).
+stub=${ROUND_STUB:?ROUND_STUB is not set}
+echo "--- server-copy" >> "$stub/calls.log"
+for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
+replace= json=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --settings|--server|--who) shift 2 ;;
+    --replace) replace=1; shift ;;
+    --json) json=1; shift ;;
+    --remove|--dry-run) shift ;;
+    *) break ;;
+  esac
+done
+verb=$1; shift
+if [ -f "$stub/$verb-exit" ]; then
+  echo "server-copy: the stand-in was told to fail $verb" >&2
+  exit "$(cat "$stub/$verb-exit")"
+fi
+last() { for word in "$@"; do :; done; printf '%s' "$word"; }
+case $verb in
+  put)
+    to="$stub/server$(last "$@")"; mkdir -p "$to"
+    while [ $# -gt 1 ]; do
+      name=$(basename "$1")
+      [ -e "$to/$name" ] && [ -z "$replace" ] && { echo "server-copy: $name is there already" >&2; exit 154; }
+      cp -R "$1" "$to/"; shift
+    done
+    echo "server-copy: copied" ;;
+  get)
+    to=$(last "$@"); mkdir -p "$to"
+    while [ $# -gt 1 ]; do
+      [ -e "$stub/server$1" ] || { echo "server-copy: $1 is not there" >&2; exit 155; }
+      cp -R "$stub/server$1" "$to/"; shift
+    done
+    echo "server-copy: copied" ;;
+  ls)
+    folder="$stub/server$1"
+    [ -d "$folder" ] || { echo "server-copy: $1 is not a folder" >&2; exit 155; }
+    [ -n "$json" ] || { ls "$folder"; exit 0; }
+    printf '['; sep=
+    for path in "$folder"/*; do
+      [ -e "$path" ] || continue
+      kind=file; [ -d "$path" ] && kind=folder
+      printf '%s{"name": "%s", "kind": "%s", "size": 1, "modified": "2026-12-11T14:00:00Z"}' "$sep" "$(basename "$path")" "$kind"
+      sep=", "
+    done
+    printf ']\n' ;;
+  rm)
+    for path in "$@"; do
+      [ -e "$stub/server$path" ] || { echo "server-copy: $path is not there" >&2; exit 155; }
+    done
+    for path in "$@"; do rm -rf "$stub/server$path"; echo "server-copy: removed $path"; done ;;
+  *) echo "server-copy: the stand-in has no verb $verb" >&2; exit 2 ;;
+esac
