@@ -1,0 +1,167 @@
+"""Tier 2: mark run against a stand-in claude (tests/stubs/claude), and mark as a program (PLAN.md,
+"mark"; CLAUDE.md rule L1, Settled 22: a marker is sent only the brief and the sheet). Sheets,
+briefs and replies are invented."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from modelbenchtools.mark import main
+
+STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
+CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SHEET = [{"item": "q1", "question": "Two and two?", "answers": {"A": "4", "B": "five"}},
+         {"item": "q2", "question": "Ünïcode $x \"y\"?", "answers": {"A": "yes", "B": "no"}}]
+BRIEF = "Mark each answer: right or wrong. One JSON object a line.\n"
+RESULT = ("Here are the marks.\n```json\n"
+          '{"item": "q1", "letter": "A", "mark": "right"},\n'
+          '{"item": "q1", "letter": "B", "mark": "wrong", "why": "it is 4"}\n'
+          '{"item": "q2", "letter": "A", "mark": "right"}\n'
+          '{"item": "q2", "letter": oops}\n'
+          "```\n")
+
+
+@pytest.fixture
+def marker(tmp_path, monkeypatch):
+    stub = tmp_path / "stub"
+    stub.mkdir()
+    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    (stub / "reply.json").write_text(json.dumps(
+        {"type": "result", "result": RESULT, "total_cost_usd": 0.42, "duration_ms": 61000}),
+        encoding="utf-8")
+    bin_folder = tmp_path / "bin"
+    bin_folder.mkdir()
+    os.symlink(os.path.join(STUBS, "claude"), bin_folder / "claude")
+    monkeypatch.setenv("PATH", f"{bin_folder}:/usr/bin:/bin")
+    (tmp_path / "brief.md").write_text(BRIEF, encoding="utf-8")
+    (tmp_path / "sheet.jsonl").write_text(
+        "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in SHEET), encoding="utf-8")
+    return tmp_path
+
+
+def run(tmp_path, *more):
+    return main(["run", "--brief", str(tmp_path / "brief.md"), "--sheet", str(tmp_path / "sheet.jsonl"),
+                 "--out", str(tmp_path / "marks.jsonl"), *more])
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_marker_is_sent_only_the_brief_and_the_sheet_in_a_new_empty_folder(marker):
+    assert run(marker) == 0
+    stub = marker / "stub"
+    assert (stub / "args.log").read_text(encoding="utf-8").splitlines() == [
+        "-p", "--model", "claude-opus-5-5", "--tools", "", "--output-format", "json",
+        "--no-session-persistence", "--max-budget-usd", "2"]
+    sheet = (marker / "sheet.jsonl").read_text(encoding="utf-8")
+    assert (stub / "stdin.txt").read_text(encoding="utf-8") == BRIEF + "\n" + sheet
+    folder = (stub / "cwd.log").read_text(encoding="utf-8").strip()
+    assert (stub / "listing.log").read_text(encoding="utf-8") == ""
+    assert os.path.basename(folder).startswith("mark-")
+    assert not folder.startswith(os.path.realpath(str(marker)))
+    assert folder != os.path.realpath(os.getcwd())
+    assert not os.path.exists(folder)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_keeps_the_marks_and_the_raw_reply_and_names_what_is_missing(marker, capsys):
+    assert run(marker) == 0
+    marks = (marker / "marks.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line) for line in marks] == [
+        {"item": "q1", "letter": "A", "mark": "right"},
+        {"item": "q1", "letter": "B", "mark": "wrong", "why": "it is 4"},
+        {"item": "q2", "letter": "A", "mark": "right"}]
+    raw = json.loads((marker / "marks.jsonl.raw.json").read_text(encoding="utf-8"))
+    assert raw["result"] == RESULT
+    assert capsys.readouterr().out == (
+        f"{marker / 'marks.jsonl'}: 3 marks of 4 expected (2 items); missing 1: q2 B; 4 other "
+        "lines in the reply (kept in the raw reply); cost USD 0.42, 61 s\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_passes_the_model_and_budget_given(marker):
+    assert run(marker, "--model", "claude-fable-5-2", "--budget", "0.5") == 0
+    args = (marker / "stub" / "args.log").read_text(encoding="utf-8").splitlines()
+    assert args[args.index("--model") + 1] == "claude-fable-5-2"
+    assert args[args.index("--max-budget-usd") + 1] == "0.5"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_says_plainly_when_claude_is_not_there(marker, capsys):
+    assert run(marker, "--claude", str(marker / "no-claude")) == 5
+    assert capsys.readouterr().err == (
+        f"mark: {marker / 'no-claude'} is not a program that can be run; install Claude Code, or "
+        "give --claude PROGRAM.\n")
+    assert not (marker / "marks.jsonl").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_says_plainly_when_claude_fails_and_keeps_its_reply(marker, capsys):
+    (marker / "stub" / "exit").write_text("1\n", encoding="utf-8")
+    assert run(marker) == 6
+    assert capsys.readouterr().err == (
+        "mark: claude ended with exit 1 (claude: the stand-in was told to fail); its reply is kept "
+        f"in {marker / 'marks.jsonl.raw.json'}; no marks written.\n")
+    assert (marker / "marks.jsonl.raw.json").exists()
+    assert not (marker / "marks.jsonl").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_says_plainly_when_the_reply_cannot_be_read(marker, capsys):
+    (marker / "stub" / "reply.json").write_text("not json", encoding="utf-8")
+    assert run(marker) == 6
+    assert capsys.readouterr().err == (
+        "mark: claude's reply is not the JSON expected (an object with \"result\"); it is kept in "
+        f"{marker / 'marks.jsonl.raw.json'}; no marks written.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_writes_over_nothing(marker, capsys):
+    (marker / "marks.jsonl.raw.json").write_text("kept", encoding="utf-8")
+    assert run(marker) == 3
+    assert capsys.readouterr().err == (f"mark: {marker / 'marks.jsonl.raw.json'} is there already; "
+                                       "give a new file.\n")
+    assert not (marker / "stub" / "args.log").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_refuses_a_sheet_not_in_the_form_expected(marker, capsys):
+    (marker / "sheet.jsonl").write_text('{"item": "q1", "question": "no answers"}\n',
+                                        encoding="utf-8")
+    assert run(marker) == 4
+    assert capsys.readouterr().err == (
+        f"mark: {marker / 'sheet.jsonl'}, line 1, is not a sheet's line: give each line an item and "
+        "its answers by letter.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_mark_itself_opens_no_network_connection(marker, monkeypatch):
+    import socket
+
+    def refuse(*_arguments, **_keywords):
+        raise AssertionError("mark tried to open a socket")
+
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    assert run(marker) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_sheets_refuse_an_out_folder_that_is_not_there(tmp_path, capsys):
+    for name in ("items", "a", "b"):
+        (tmp_path / f"{name}.jsonl").write_text('{"item": "q1", "answer": "x"}\n', encoding="utf-8")
+    code = main(["sheets", "--items", str(tmp_path / "items.jsonl"), "--sets",
+                 f"a={tmp_path / 'a.jsonl'}", f"b={tmp_path / 'b.jsonl'}",
+                 "--out", str(tmp_path / "out"), "--key", str(tmp_path / "key.json")])
+    assert code == 2
+    assert capsys.readouterr().err == (f"mark: --out {tmp_path / 'out'} is not a folder; make it, "
+                                       "or name the folder that goes to the marker.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_mark_runs_as_a_program():
+    done = subprocess.run([sys.executable, os.path.join(CHECKOUT, "mark"), "--help"],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0
+    assert "sheets" in done.stdout and "tally" in done.stdout and "run" in done.stdout

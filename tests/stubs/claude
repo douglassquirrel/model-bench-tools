@@ -1,0 +1,17 @@
+#!/bin/sh
+# A stand-in for Claude Code's `claude -p`, for mark run's tests (PLAN.md, "mark"). The test's folder is
+# CLAUDE_STUB. It writes its arguments, one a line, to "$CLAUDE_STUB/args.log", the folder it was started in
+# to "cwd.log", what that folder held (ls -A) to "listing.log", and its standard input to "stdin.txt"; then
+# prints "$CLAUDE_STUB/reply.json" and exits with the code in "$CLAUDE_STUB/exit" (0 if there is none).
+stub=${CLAUDE_STUB:?CLAUDE_STUB is not set}
+: > "$stub/args.log"
+for word in "$@"; do printf '%s\n' "$word" >> "$stub/args.log"; done
+pwd -P > "$stub/cwd.log"
+ls -A > "$stub/listing.log"
+cat > "$stub/stdin.txt"
+cat "$stub/reply.json"
+if [ -f "$stub/exit" ]; then
+  echo "claude: the stand-in was told to fail" >&2
+  exit "$(cat "$stub/exit")"
+fi
+exit 0
