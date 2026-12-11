@@ -263,7 +263,7 @@ def _tally(a):
     return 0
 
 
-def main(argv=None):
+def main(argv=None, shuffle=None):
     try:
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
