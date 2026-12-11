@@ -507,3 +507,62 @@ def test_round_runs_as_a_program(bench):
     assert (done.returncode, done.stderr) == (0, "")
     assert done.stdout.startswith("would send task.md, 1 given file and attempt.conf to "
                                   "/data/work/model-bench-tools/rounds/")
+
+
+def test_says_plainly_when_the_cards_status_cannot_be_read(bench, capsys):
+    (bench / "stub" / "status-exit").write_text("129\n", encoding="utf-8")
+    assert run(bench) == 22
+    assert capsys.readouterr().err.endswith(
+        "round: server-card status --json failed (exit 129): see its message above.\n")
+
+
+def test_a_dry_run_after_a_model_ended_says_it_is_skipped(bench, capsys):
+    fail_run(bench, "invented/beta", 6)
+    assert run(bench) == 27
+    capsys.readouterr()
+    assert run(bench, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "alpha-7b ended already: skipped\nwould run beta.q4 on the card:\n" in out
+
+
+def test_refuses_bad_arguments(bench, capsys):
+    assert main([str(bench / "bench" / "round één"), "--out", str(bench / "out")]) == 2
+    assert "the following arguments are required: --work, --key" in capsys.readouterr().err
+
+
+def test_without_checkers_the_attempt_line_has_none(bench, capsys):
+    conf = bench / "bench" / "round één" / "round.conf"
+    conf.write_text(ROUND.replace("CHECKERS=yes", "CHECKERS=no"), encoding="utf-8")
+    assert run(bench, "--dry-run") == 0
+    assert "--checkers" not in capsys.readouterr().out
+
+
+def test_a_round_with_no_given_files_sends_no_given_folder(bench):
+    given = bench / "bench" / "round één" / "given"
+    (given / "test_given.py").unlink()
+    given.rmdir()
+    fail_run(bench, "invented/alpha", 6)
+    assert run(bench) == 27
+    sent = bench / "stub" / "server" / R.lstrip("/")
+    assert sorted(os.listdir(sent)) == ["attempt.conf", "attempts", "logs", "task.md"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_log_brought_home_without_its_end_is_never_lettered(bench, capsys):
+    tools = bench / "server tools"
+    (tools / "server-card").unlink()
+    (tools / "server-card").write_text(
+        "#!/bin/sh\n"
+        "# the stand-in, but a run's log loses its end event, as a job that exits 0 too soon\n"
+        f"{shlex.quote(os.path.join(STUBS, 'server-tools', 'server-card'))} \"$@\" || exit $?\n"
+        "case \" $* \" in *\" run \"*)\n"
+        "  for log in \"$ROUND_STUB\"/server/data/work/model-bench-tools/rounds/*/logs/*.jsonl; do\n"
+        "    grep -v '\"event\": \"end\"' \"$log\" > \"$log.new\"; mv \"$log.new\" \"$log\"\n"
+        "  done ;;\nesac\n", encoding="utf-8")
+    os.chmod(tools / "server-card", 0o755)
+    assert run(bench) == 27
+    assert capsys.readouterr().err.endswith(
+        "round: alpha-7b's job ended (exit 0) but its log has no end: the attempt did not finish; "
+        f"its log is still on the server, in {R}/logs. Nothing was brought home.\n")
+    assert not (bench / "work" / "alpha-7b").exists()
+    assert os.listdir(bench / "out") == []
