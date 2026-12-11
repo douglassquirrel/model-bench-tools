@@ -167,7 +167,7 @@ def test_an_answer_with_no_blocks_is_told_how_to_act(setup):
 
 
 def test_an_answer_cut_off_in_its_reasoning_is_not_carried_out(setup):
-    model = Model(["I will <run>touch made.txt</run>", "<done/>"], reasoning="")
+    model = Model(["I will <run>touch made.txt</run>", "<done/>"], reasoning="", finish="length")
     assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
     assert not (setup / "work" / "made.txt").exists()
     assert events(setup)[1]["text"] == ""
@@ -545,3 +545,18 @@ def test_a_missing_option_is_bad_arguments_without_a_traceback(capsys):
     assert main(["--task", "t.md"]) == 2
     err = capsys.readouterr().err
     assert "the following arguments are required: --settings" in err and "Traceback" not in err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_without_reasoning_not_cut_off_is_carried_out(setup):
+    model = Model(["<run>touch made.txt</run>", "<done/>"], reasoning="")
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert (setup / "work" / "made.txt").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_answer_event_keeps_the_last_20000_characters_of_the_reasoning(setup):
+    model = Model(["<done/>"], reasoning="r" * 5000 + "s" * 20000)
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    answer = events(setup)[1]
+    assert answer["reasoning"] == "s" * 20000 and answer["reasoning_chars"] == 25000

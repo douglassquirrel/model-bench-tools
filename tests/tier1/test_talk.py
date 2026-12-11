@@ -1,6 +1,8 @@
 """Tier 1: the pure parts of a turn with the model (PLAN.md, "Step 2", attempt), as
 the harness attempt replaces does them."""
 
+import pytest
+
 from modelbenchtools import talk
 
 
@@ -13,8 +15,10 @@ def test_with_separate_reasoning_the_text_is_kept():
     assert talk.clean_answer("<run>ls</run>", "a plan", think=True) == ("<run>ls</run>", False)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_cut_off_in_its_reasoning_is_carried_out_not_at_all():
-    assert talk.clean_answer("I think <run>rm x</run> and", "", think=True) == ("", True)
+    assert talk.clean_answer("I think <run>rm x</run> and", "", think=True, finish="length") == (
+        "", True)
 
 
 def test_without_thinking_an_answer_is_never_taken_as_cut_off():
@@ -97,3 +101,9 @@ def test_a_short_older_message_is_left_whole_while_longer_ones_are_shortened():
     shortened = talk.shorten_talk(messages, max_context=5000)
     assert shortened[2]["content"] == "short"
     assert "[... older text left out" in shortened[3]["content"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_without_reasoning_that_was_not_cut_off_is_carried_out():
+    assert talk.clean_answer("<run>cat notes.md</run>", "", think=True, finish="stop") == (
+        "<run>cat notes.md</run>", False)
