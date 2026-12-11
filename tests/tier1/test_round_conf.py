@@ -34,7 +34,6 @@ def with_line(key, value):
     return "\n".join(lines) + "\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_reads_every_setting_of_a_round(tmp_path):
     found = read_round(write(tmp_path, ROUND))
     assert found.models == ["alpha-7b", "beta.q4"]
@@ -49,7 +48,6 @@ def test_reads_every_setting_of_a_round(tmp_path):
                                          "--top-k", "20", "--keep-reasoning"]}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_options_may_be_left_out(tmp_path):
     text = with_line("OPTIONS", None)
     text = "\n".join(line for line in text.splitlines() if not line.startswith("OPTIONS_")) + "\n"
@@ -57,7 +55,6 @@ def test_options_may_be_left_out(tmp_path):
     assert found.options == {"alpha-7b": [], "beta.q4": []}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("key", ["MODELS", "LETTERS", "FILES", "THINK", "MINUTES", "TURNS",
                                  "COMMAND_SECONDS", "LIMIT", "CHECKERS"])
 def test_refuses_a_round_conf_missing_a_needed_key(tmp_path, key):
@@ -69,7 +66,6 @@ def test_refuses_a_round_conf_missing_a_needed_key(tmp_path, key):
                                      "again.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("key, value, problem", [
     ("LETTERS", "C", "LETTERS gives 1 letter for 2 models; give one for each"),
     ("LETTERS", "C C", "LETTERS gives C twice"),
@@ -103,7 +99,6 @@ def test_refuses_a_bad_setting_saying_what_is_wrong(tmp_path, key, value, proble
     assert refused.value.message == f"{path}: {problem}; fix the round's settings and run again."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_line_that_is_not_key_equals_value_and_a_key_given_twice(tmp_path):
     path = write(tmp_path, ROUND + "just words\n")
     with pytest.raises(RoundError, match="line 13 has no = "):
@@ -113,7 +108,6 @@ def test_refuses_a_line_that_is_not_key_equals_value_and_a_key_given_twice(tmp_p
         read_round(path)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_round_conf_that_is_not_there(tmp_path):
     path = str(tmp_path / "round.conf")
     with pytest.raises(RoundError) as refused:
@@ -122,7 +116,6 @@ def test_refuses_a_round_conf_that_is_not_there(tmp_path):
         2, f"no round.conf at {path}; write the round's settings there (README, \"round\").")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_this_machines_settings_have_their_defaults_when_the_file_is_missing(tmp_path):
     found = read_machine(str(tmp_path / "none.conf"), "/Users/invented")
     assert found.server_tools == "/Users/invented/projects/code/server-tools-code/server-tools"
@@ -133,7 +126,6 @@ def test_this_machines_settings_have_their_defaults_when_the_file_is_missing(tmp
         "/usr/bin/bwrap", "/usr/local/lib/code-checkers/bin", "3.14")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_this_machines_settings_read_tilde_quotes_and_comments_and_leave_other_keys(tmp_path):
     path = write(tmp_path, "# mine\nSERVER_TOOLS=~/st\nSERVER='aws'\nSERVER_FOLDER=\"/data/work/x y\"\n"
                            "PYTHON_SAID=3.13\nSETTING=~/somewhere\n", "machine.conf")
@@ -144,7 +136,6 @@ def test_this_machines_settings_read_tilde_quotes_and_comments_and_leave_other_k
     assert found.python_said == "3.13"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_this_machines_settings_refuse_a_server_folder_that_is_not_absolute(tmp_path):
     path = write(tmp_path, "SERVER_FOLDER=work/x\n", "machine.conf")
     with pytest.raises(RoundError) as refused:
@@ -154,7 +145,6 @@ def test_this_machines_settings_refuse_a_server_folder_that_is_not_absolute(tmp_
            "starting /; fix the settings and run again."))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_jobs_name_is_the_round_its_service_and_at_most_40_characters():
     assert job_name("20261211-140000-a1b2c3", "alpha-7b") == "round a1b2c3 alpha-7b"
     assert len(job_name("20261211-140000-a1b2c3", "m" * 60)) == 40

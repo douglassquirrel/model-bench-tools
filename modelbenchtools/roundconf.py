@@ -1,4 +1,22 @@
-"""Reading a round's round.conf and this machine's settings for round (PLAN.md, "round in detail")."""
+"""Reading a round's round.conf and this machine's settings for round (PLAN.md, "round in detail").
+Both are KEY=value lines, read and never run."""
+
+import re
+import shlex
+from dataclasses import dataclass
+
+from modelbenchtools import attempt
+
+NEEDED = ("MODELS", "LETTERS", "FILES", "THINK", "MINUTES", "TURNS", "COMMAND_SECONDS", "LIMIT",
+          "CHECKERS")
+# attempt's options a round may set: the maker's settings and the talk's size, nothing that says
+# where the model is, what it works on or where anything goes.
+ALLOWED = ("--temperature", "--top-p", "--top-k", "--min-p", "--presence-penalty",
+           "--reasoning-effort", "--max-tokens", "--max-context", "--keep-reasoning")
+_SERVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_LETTER = re.compile(r"[A-Z]{1,2}")
+_WHOLE = re.compile(r"[0-9]+")
+_DURATION = re.compile(r"[0-9]+(\.[0-9]+)?[smh]")
 
 
 class RoundError(Exception):
@@ -10,13 +28,174 @@ class RoundError(Exception):
         self.code = code
 
 
+@dataclass
+class Round:
+    models: list
+    letters: list
+    files: list
+    think: str
+    minutes: int
+    turns: int
+    command_seconds: int
+    limit: str
+    checkers: bool
+    options: dict
+
+
+@dataclass
+class Machine:
+    server_tools: str
+    server_settings: str
+    server: str
+    server_folder: str
+    bwrap: str
+    checkers_folder: str
+    python_said: str
+
+
+def _parse(text, refuse, known=None):
+    values = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            refuse(f"line {number} has no = (each line is KEY=value)")
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if key in values:
+            refuse(f"{key} is given twice")
+        if known is not None and not known(key):
+            refuse(f"{key} is not a key round knows (a typing mistake?)")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
 def read_round(path):
-    raise NotImplementedError
+    """The round's settings from its round.conf; RoundError (exit 2) naming what is wrong."""
+    def refuse(problem):
+        raise RoundError(f"{path}: {problem}; fix the round's settings and run again.", 2)
+
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        raise RoundError(f"no round.conf at {path}; write the round's settings there (README, "
+                         "\"round\").", 2) from None
+    values = _parse(text, refuse, lambda key: key in NEEDED or key == "OPTIONS"
+                    or key.startswith("OPTIONS_"))
+    for key in NEEDED:
+        if key not in values:
+            refuse(f"{key} is missing")
+    models = _names(values["MODELS"], "MODELS", refuse)
+    for model in models:
+        if not _SERVICE.fullmatch(model):
+            refuse(f"MODELS: {model} is not a card service's name (letters, digits, ., _ and -, "
+                   "starting with a letter or digit)")
+    letters = _names(values["LETTERS"], "LETTERS", refuse)
+    for letter in letters:
+        if not _LETTER.fullmatch(letter):
+            refuse(f"LETTERS: {letter} is not one or two capitals")
+    if len(letters) != len(models):
+        refuse(f"LETTERS gives {len(letters)} letter{'' if len(letters) == 1 else 's'} for "
+               f"{len(models)} models; give one for each")
+    files = _names(values["FILES"], "FILES", refuse)
+    for name in files:
+        if "/" in name or name in (".", ".."):
+            refuse(f"FILES: {name} is not a file name")
+    if values["THINK"] not in ("on", "off"):
+        refuse(f"THINK is {values['THINK']!r}: give on or off")
+    for key in ("MINUTES", "TURNS"):
+        if not _WHOLE.fullmatch(values[key]):
+            refuse(f"{key} is {values[key]!r}: give a whole number, 0 for no limit")
+    if not _WHOLE.fullmatch(values["COMMAND_SECONDS"]) or int(values["COMMAND_SECONDS"]) < 1:
+        refuse(f"COMMAND_SECONDS is {values['COMMAND_SECONDS']!r}: give a whole number of "
+               "seconds, at least 1")
+    if not _DURATION.fullmatch(values["LIMIT"]):
+        refuse(f"LIMIT is {values['LIMIT']!r}: give the card's ceiling like 90m or 8h")
+    if values["CHECKERS"] not in ("yes", "no"):
+        refuse(f"CHECKERS is {values['CHECKERS']!r}: give yes or no")
+    common = _options(values.get("OPTIONS", ""), "OPTIONS", refuse)
+    options = {model: list(common) for model in models}
+    for key in sorted(values):
+        if key.startswith("OPTIONS_"):
+            model = key[len("OPTIONS_"):]
+            if model not in models:
+                refuse(f"{key} names {model}, which is not in MODELS")
+            options[model] += _options(values[key], key, refuse)
+    return Round(models=models, letters=letters, files=files, think=values["THINK"],
+                 minutes=int(values["MINUTES"]), turns=int(values["TURNS"]),
+                 command_seconds=int(values["COMMAND_SECONDS"]), limit=values["LIMIT"],
+                 checkers=values["CHECKERS"] == "yes", options=options)
+
+
+def _names(value, key, refuse):
+    names = value.split()
+    if not names:
+        refuse(f"{key} is empty")
+    for name in names:
+        if names.count(name) > 1:
+            refuse(f"{key} gives {name} twice")
+    return names
+
+
+class _Refused(Exception):
+    pass
+
+
+def _options(value, key, refuse):
+    """attempt's options from one OPTIONS line, each allowed and each taken by attempt's parser."""
+    try:
+        words = shlex.split(value)
+    except ValueError as error:
+        refuse(f"{key} cannot be read as words: {error}")
+    for word in words:
+        if word.startswith("-") and word.partition("=")[0] not in ALLOWED:
+            refuse(f"{key}: {word.partition('=')[0]} is not one of the options a round may set "
+                   f"({', '.join(ALLOWED)})")
+    parser = attempt._parser()
+
+    def error(message):
+        raise _Refused(message)
+
+    parser.error = error
+    try:
+        parser.parse_args(["--settings", "s", "--task", "t", "--dir", "d", "--log", "l",
+                           "--model", "m", "--endpoint", "e", "--think", "on", *words])
+    except _Refused as refused:
+        refuse(f"{key}: attempt does not take {' '.join(words)!r}: {refused}")
+    return words
 
 
 def read_machine(path, home):
-    raise NotImplementedError
+    """This machine's settings for round, each missing one its default; the file may be missing.
+    Keys of other commands are left alone."""
+    def refuse(problem):
+        raise RoundError(f"{path}: {problem}; fix the settings and run again.", 2)
+
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        text = ""
+    values = {key: home + value[1:] if value.startswith("~/") else value
+              for key, value in _parse(text, refuse).items()}
+    found = Machine(
+        server_tools=values.get("SERVER_TOOLS", f"{home}/projects/code/server-tools-code/server-tools"),
+        server_settings=values.get("SERVER_SETTINGS", f"{home}/projects/servers/servers.conf"),
+        server=values.get("SERVER", ""),
+        server_folder=values.get("SERVER_FOLDER", "/data/work/model-bench-tools"),
+        bwrap=values.get("BWRAP", "/usr/bin/bwrap"),
+        checkers_folder=values.get("CHECKERS_FOLDER", "/usr/local/lib/code-checkers/bin"),
+        python_said=values.get("PYTHON_SAID", "3.14"))
+    if not found.server_folder.startswith("/"):
+        refuse(f"SERVER_FOLDER is {found.server_folder!r}: give the folder's whole path on the "
+               "server, starting /")
+    return found
 
 
 def job_name(round_id, service):
-    raise NotImplementedError
+    """The card's name for one model's job in this round: at most 40 characters, as card takes."""
+    return f"round {round_id[-6:]} {service}"[:40]

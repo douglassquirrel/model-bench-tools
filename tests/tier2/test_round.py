@@ -124,7 +124,6 @@ def card_run(service, line):
             "--limit", "9h", "--uses", service, "--", *line]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_says_what_round_does(capsys):
     with pytest.raises(SystemExit) as leaving:
         main(["--help"])
@@ -132,7 +131,6 @@ def test_help_says_what_round_does(capsys):
     assert "round" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_reads_the_services_says_every_command_and_sends_nothing(bench, capsys):
     assert run(bench, "--dry-run") == 0
     out = capsys.readouterr().out
@@ -156,7 +154,6 @@ def test_a_dry_run_reads_the_services_says_every_command_and_sends_nothing(bench
     assert os.listdir(bench / "out") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_names_the_server_when_the_settings_name_one(bench, capsys):
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("SERVER=aws\n")
@@ -171,7 +168,6 @@ def refused(capsys, code, message):
     return code
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_round_folder_with_no_task(bench, capsys):
     (bench / "bench" / "round één" / "task.md").unlink()
     folder = bench / "bench" / "round één"
@@ -180,7 +176,6 @@ def test_refuses_a_round_folder_with_no_task(bench, capsys):
     assert calls(bench) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_given_files_that_are_not_all_plain_files(bench, capsys):
     given = bench / "bench" / "round één" / "given"
     (given / "sub").mkdir()
@@ -188,7 +183,6 @@ def test_refuses_given_files_that_are_not_all_plain_files(bench, capsys):
                                             "the given files only, no folders.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_key_that_is_there_already(bench, capsys):
     key = bench / "keys" / "key-C-D.json"
     key.write_text("{}\n", encoding="utf-8")
@@ -197,21 +191,18 @@ def test_refuses_a_key_that_is_there_already(bench, capsys):
     assert key.read_text(encoding="utf-8") == "{}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_letter_already_in_out(bench, capsys):
     (bench / "out" / "D").mkdir()
     assert run(bench) == refused(capsys, 3, f"{bench / 'out' / 'D'} is there already; already "
                                             "lettered? Give letters not yet used in OUT.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_sums_file_already_in_out(bench, capsys):
     (bench / "out" / "SUMS-C-D.txt").write_text("", encoding="utf-8")
     assert run(bench) == refused(capsys, 3, f"{bench / 'out' / 'SUMS-C-D.txt'} is there "
                                             "already; already lettered?")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_key_or_work_folder_inside_out(bench, capsys):
     key = bench / "out" / "key.json"
     assert main([*arguments(bench)[:5], "--key", str(key), "--settings", str(bench / "machine.conf")],
@@ -226,14 +217,12 @@ def test_refuses_a_key_or_work_folder_inside_out(bench, capsys):
                                       "marking.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_out_folder_that_is_not_there(bench, capsys):
     os.rmdir(bench / "out")
     assert run(bench) == refused(capsys, 2, f"--out {bench / 'out'} is not a folder; make it, "
                                             "or name the folder that goes to the marking.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_work_folder_that_is_not_this_rounds(bench, capsys):
     (bench / "work").mkdir()
     (bench / "work" / "other.txt").write_text("", encoding="utf-8")
@@ -242,7 +231,6 @@ def test_refuses_a_work_folder_that_is_not_this_rounds(bench, capsys):
                                             "run of this round used.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_when_server_tools_are_not_there(bench, capsys):
     (bench / "server tools" / "server-copy").unlink()
     tools = bench / "server tools"
@@ -253,7 +241,6 @@ def test_refuses_when_server_tools_are_not_there(bench, capsys):
                     "or set SERVER_TOOLS in the settings file to the folder it is in.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("services, problem", [
     ({"services": [], "unusable": []}, ("alpha-7b is not a card service on the server (there are "
                                        "none)")),
@@ -273,7 +260,6 @@ def test_refuses_a_model_that_is_not_a_usable_card_service(bench, capsys, servic
     assert len(calls(bench)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code, wanted, message", [
     (141, 22, ("server-tools refused the server or its settings (server-card exit 141): see its "
               "message above, and check /invented/servers.conf.")),
