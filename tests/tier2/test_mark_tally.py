@@ -223,7 +223,6 @@ def test_mark_refuses_a_verb_it_does_not_have(capsys):
     assert "invalid choice: 'shuffle'" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_a_prefix_only_the_keys_items_with_it_are_expected(marked):
     key = {"test/" + item: letters for item, letters in KEY.items()}
     key["control/q9"] = {"A": "alpha", "B": "beta"}

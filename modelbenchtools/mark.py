@@ -135,7 +135,8 @@ class _Tally:
     """The marks checked against the key: those counted, and those not, each with its reason."""
 
     def __init__(self, key, scheme, prefix):
-        self.key, self.scheme, self.prefix = key, scheme, prefix
+        self.key = {item: letters for item, letters in key.items() if item.startswith(prefix)}
+        self.scheme, self.prefix = scheme, prefix
         self.sets = sorted({s for letters in key.values() for s in letters.values()})
         self.malformed, self.twice, self.rows = [], [], []
 
