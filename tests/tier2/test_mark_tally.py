@@ -179,3 +179,45 @@ def test_tally_refuses_bad_arguments(marked, capsys):
                  str(marked / "marks-1.jsonl"), "--scheme", str(marked / "scheme.json"),
                  "--out", str(marked / "tally.md")]) == 2
     assert capsys.readouterr().err == f"mark: cannot read {marked / 'nothing.json'}: it is not there.\n"
+
+
+def test_tally_refuses_a_key_that_is_not_json(marked, capsys):
+    (marked / "key.json").write_text("{not json", encoding="utf-8")
+    assert tally(marked) == 4
+    assert capsys.readouterr().err == f"mark: {marked / 'key.json'} is not JSON; give a JSON file.\n"
+
+
+def test_blank_lines_in_marks_are_passed_over(marked):
+    (marked / "marks-1.jsonl").write_text(
+        "\n" + "".join(json.dumps(m) + "\n\n" for m in MARKS[:5]), encoding="utf-8")
+    assert tally(marked) == 0
+    assert "*5 answers marked of 6 expected" in report(marked)
+
+
+def test_a_list_field_given_as_text_counts_one_entry_when_not_empty(marked):
+    write_jsonl(marked / "marks-1.jsonl", [dict(MARKS[1], errors="says 3"), dict(MARKS[2], errors="")]
+                + [MARKS[0], MARKS[3], MARKS[4]])
+    assert tally(marked) == 0
+    assert "| beta | 2 | 0 | 1 | 1 | 1 | 1 | 2.50 |\n" in report(marked)
+
+
+def test_agreement_names_only_the_sets_the_earlier_marking_had(marked):
+    (marked / "earlier-key.json").write_text(json.dumps({"q1": {"A": "alpha"}}), encoding="utf-8")
+    write_jsonl(marked / "earlier.jsonl", [{"item": "q1", "letter": "A", "mark": "right"}])
+    assert tally(marked, "--earlier-key", str(marked / "earlier-key.json"),
+                 "--earlier-marks", str(marked / "earlier.jsonl")) == 0
+    assert ("## Agreement with the earlier marking\n\n- alpha: the same mark both times: 1 of 1 "
+            "(100%). Changes (earlier -> now): none\n\n") in report(marked)
+
+
+def test_an_item_without_the_grouping_field_is_in_no_group(marked):
+    write_jsonl(marked / "items.jsonl", [{"item": "q1", "lang": "en"}, {"item": "q2"}])
+    assert tally(marked, "--items", str(marked / "items.jsonl"), "--by", "lang") == 0
+    text = report(marked)
+    assert "## lang: en\n\n" in text and "| alpha | 1 | 1 | 0 | 0 | 0 | 0 | 4.00 |\n" in text
+    assert "## lang: None" not in text
+
+
+def test_mark_refuses_a_verb_it_does_not_have(capsys):
+    assert main(["shuffle"]) == 2
+    assert "invalid choice: 'shuffle'" in capsys.readouterr().err
