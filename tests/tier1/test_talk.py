@@ -1,6 +1,8 @@
 """Tier 1: the pure parts of a turn with the model (PLAN.md, "Step 2", attempt), as
 the harness attempt replaces does them."""
 
+import pytest
+
 from modelbenchtools import talk
 
 
@@ -103,3 +105,54 @@ def test_a_short_older_message_is_left_whole_while_longer_ones_are_shortened():
 def test_an_answer_without_reasoning_that_was_not_cut_off_is_carried_out():
     assert talk.clean_answer("<run>cat notes.md</run>", "", think=True, finish="stop") == (
         "<run>cat notes.md</run>", False)
+
+
+def _with_reasoning(answers, size=1000, reasoning=1000):
+    messages = [{"role": "system", "content": "rules"}, {"role": "user", "content": "task"}]
+    for i in range(answers):
+        messages.append({"role": "assistant", "content": "a" * size, "reasoning": "r" * reasoning})
+        messages.append({"role": "user", "content": "u" * size})
+    return messages
+
+
+class Counter:
+    """Counts a prompt as its characters, content and reasoning, and keeps how often it was asked."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def __call__(self, messages):
+        self.asked += 1
+        return sum(len(m["content"]) + len(m.get("reasoning", "")) for m in messages)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_prompt_within_the_limit_is_left_as_it_is():
+    messages, counter = _with_reasoning(3), Counter()
+    assert talk.shorten_by_count(messages, 100000, counter) is None
+    assert messages == _with_reasoning(3) and counter.asked == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_older_reasoning_goes_first_keeping_the_last_six_answers():
+    # 9 characters of rules and task, ten answers of 1,000 with 1,000 of reasoning, ten results of
+    # 1,000: 30,009. Dropping the four oldest answers' reasoning gives 26,009, within 27,000.
+    messages = _with_reasoning(10)
+    event = talk.shorten_by_count(messages, 27000, Counter())
+    assert [i for i, m in enumerate(messages) if "reasoning" in m] == [10, 12, 14, 16, 18, 20]
+    assert event == {"tokens_before": 30009, "tokens_after": 26009, "limit": 27000,
+                     "reasoning_dropped": 4, "texts_shortened": 0}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_then_all_but_the_last_two_answers_reasoning_then_older_texts():
+    # Eight answers' reasoning dropped (22,009), then messages 2 to 17 shortened to 394 characters
+    # each, the last four kept whole: 9 + 16 * 394 + 6,000 = 12,313, still over, and no more to do.
+    messages = _with_reasoning(10)
+    event = talk.shorten_by_count(messages, 5000, Counter())
+    assert [i for i, m in enumerate(messages) if "reasoning" in m] == [18, 20]
+    assert messages[2]["content"] == (
+        "a" * 200 + "\n[... older text left out to save room ...]\n" + "a" * 150)
+    assert messages[18:] == _with_reasoning(10)[18:]
+    assert event == {"tokens_before": 30009, "tokens_after": 12313, "limit": 5000,
+                     "reasoning_dropped": 8, "texts_shortened": 16}
