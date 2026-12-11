@@ -547,14 +547,12 @@ def test_a_missing_option_is_bad_arguments_without_a_traceback(capsys):
     assert "the following arguments are required: --settings" in err and "Traceback" not in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_without_reasoning_not_cut_off_is_carried_out(setup):
     model = Model(["<run>touch made.txt</run>", "<done/>"], reasoning="")
     assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
     assert (setup / "work" / "made.txt").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_answer_event_keeps_the_last_20000_characters_of_the_reasoning(setup):
     model = Model(["<done/>"], reasoning="r" * 5000 + "s" * 20000)
     assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0

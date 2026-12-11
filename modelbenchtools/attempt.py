@@ -321,10 +321,10 @@ class _Run:
                     gave_up = True
                     break
                 continue
-            clean, _cut = talk.clean_answer(text, reasoning, self.think)
+            clean, _cut = talk.clean_answer(text, reasoning, self.think, finish)
             self.log(event="answer", turn=turn, usage=usage, finish=finish,
                      reasoning_chars=len(reasoning) or max(0, len(text) - len(clean)),
-                     text=clean[-60000:])
+                     text=clean[-60000:], reasoning=reasoning[-20000:])
             messages.append({"role": "assistant", "content": clean})
             out = self.act(read_blocks(clean))
             if talk.said_done(clean) and not out:

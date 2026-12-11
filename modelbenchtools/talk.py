@@ -45,10 +45,11 @@ def task_for_model(text):
     return text
 
 
-def clean_answer(text, reasoning, think):
+def clean_answer(text, reasoning, think, finish="stop"):
     """The answer without its reasoning, and whether it was cut off while still reasoning (then
-    nothing in it is carried out)."""
-    if think and not reasoning and "</think>" not in text:
+    nothing in it is carried out): only an answer stopped at the length limit, since a reasoning
+    parser leaves an answer given without thinking as plain content with no reasoning."""
+    if think and not reasoning and "</think>" not in text and finish == "length":
         return "", True
     clean = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
     return clean.split("</think>")[-1], False
