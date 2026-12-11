@@ -311,6 +311,10 @@ class _Round:
         with tempfile.TemporaryDirectory() as scratch:
             self._copy("from", "get", f"{self.remote}/attempts/{model}",
                        f"{self.remote}/logs/{model}.jsonl", scratch)
+            if not _ended(os.path.join(scratch, f"{model}.jsonl")):
+                raise RoundError(f"{model}'s job ended (exit 0) but its log has no end: the "
+                                 "attempt did not finish; its log is still on the server, in "
+                                 f"{self.remote}/logs. Nothing was brought home.", 27)
             os.makedirs(home)
             shutil.move(os.path.join(scratch, model), os.path.join(home, "attempt"))
             shutil.move(os.path.join(scratch, f"{model}.jsonl"), os.path.join(home, "log.jsonl"))

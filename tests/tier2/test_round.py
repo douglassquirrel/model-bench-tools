@@ -547,7 +547,6 @@ def test_a_round_with_no_given_files_sends_no_given_folder(bench):
     assert sorted(os.listdir(sent)) == ["attempt.conf", "attempts", "logs", "task.md"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_brought_home_without_its_end_is_never_lettered(bench, capsys):
     tools = bench / "server tools"
     (tools / "server-card").unlink()
