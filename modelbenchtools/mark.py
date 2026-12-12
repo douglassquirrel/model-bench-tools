@@ -51,6 +51,8 @@ def _parser():
                      help="the most the marker may spend (2)")
     run.add_argument("--claude", metavar="PROGRAM", default="claude",
                      help="Claude Code's program (claude, found on PATH)")
+    run.add_argument("--pairs", action="store_true",
+                     help="the marker answers one object an item, for all its letters")
     tally = verbs.add_parser("tally", help="unblind the marks and count them for each set")
     tally.add_argument("--key", metavar="FILE", required=True, help="{item: {letter: set}}")
     tally.add_argument("--marks", metavar="FILE", nargs="+", required=True,
@@ -70,6 +72,10 @@ def _parser():
     tally.add_argument("--earlier-key", metavar="FILE", help="the key of an earlier marking")
     tally.add_argument("--earlier-marks", metavar="FILE", nargs="+",
                        help="the earlier marking's marks, for the agreement")
+    tally.add_argument("--pairs", action="store_true",
+                       help="marks are pairs: one object an item, an object for each letter")
+    tally.add_argument("--item-from-name", metavar="REGEX",
+                       help="files of one object each, the item from the first group of this on the name")
     return parser
 
 
@@ -263,6 +269,8 @@ def _tally(a):
     for path in (a.out, a.again):
         if path and os.path.lexists(path):
             raise MarkError(f"{path} is there already; give a new file.", 3)
+    if a.pairs:
+        return _tally_pairs(a)
     tally = _Tally(_key(a.key), _scheme(a.scheme), a.item_prefix)
     tally.read(a.marks)
     expected = sum(len(letters) for letters in tally.key.values())
@@ -291,6 +299,159 @@ def _tally(a):
     print(f"{len(tally.rows)} answers marked of {expected}; malformed {counts[0]}, marked twice "
           f"{counts[1]}, missing {counts[2]}; tally written to {a.out}")
     return 0
+
+
+def _pairs_scheme(path):
+    scheme = _json(path)
+    names = ("sums", "means", "lists")
+    if not (isinstance(scheme, dict) and scheme.get("pairs") is True
+            and all(isinstance(scheme.get(n, []), list)
+                    and all(isinstance(v, str) for v in scheme.get(n, [])) for n in names)
+            and isinstance(scheme.get("preferred", ""), str)
+            and (any(scheme.get(n) for n in names) or scheme.get("preferred"))):
+        raise MarkError(f"{path} is not a pairs scheme: give a JSON object with \"pairs\": true and "
+                        "one or more of \"sums\", \"means\", \"lists\" and \"preferred\".", 4)
+    return scheme
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+class _PairTally(_Tally):
+    """Pairs marked as one object an item: one object for each letter, and a preference."""
+
+    def read(self, sources, item_from_name=None):
+        candidates = collections.defaultdict(list)
+        for path in sources:
+            if item_from_name:
+                found = re.search(item_from_name, os.path.basename(path))
+                mark = _json(path)
+                if isinstance(mark, dict) and found and found.groups():
+                    mark = dict(mark, item=found.group(1))
+                entries = [(1, mark)]
+            else:
+                entries = _jsonl(path)
+            for number, mark in entries:
+                why = self._why_malformed(mark)
+                if why:
+                    item = mark.get("item", "?") if isinstance(mark, dict) else "?"
+                    self.malformed.append((item, None, why, f"{path}, line {number}"))
+                    continue
+                candidates[self.prefix + str(mark["item"])].append(mark)
+        self.pairs = []
+        field = self.scheme.get("preferred")
+        for item, marks in candidates.items():
+            if len(marks) > 1:
+                self.twice.append((item, None, len(marks)))
+                continue
+            self.pairs.append(marks[0])
+            for letter, maker in self.key[item].items():
+                self.rows.append(dict(marks[0][letter], _item=item, _set=maker,
+                                      _preferred=bool(field) and marks[0].get(field) == letter))
+        doubled = {item for item, _, _ in self.twice}
+        counted = {self.prefix + str(pair["item"]) for pair in self.pairs}
+        self.missing = [(item, None) for item in self.key
+                        if item not in counted and item not in doubled]
+
+    def _why_malformed(self, mark):
+        if not isinstance(mark, dict):
+            return "it is not a JSON object"
+        if "item" not in mark:
+            return "it has no item"
+        item = self.prefix + str(mark["item"])
+        if item not in self.key:
+            return f"the key has no item {mark['item']}"
+        letters = list(self.key[item])
+        for letter in letters:
+            if not isinstance(mark.get(letter), dict):
+                return f"it has no object for letter {letter}"
+        field = self.scheme.get("preferred")
+        if field and mark.get(field) not in [*letters, "equal"]:
+            return (f"the preferred {mark.get(field)!r} is not one of {', '.join(letters)} or "
+                    "equal")
+        return None
+
+    def table(self, rows):
+        s = self.scheme
+        heads = ["set", "answers", *[f"{field}: total" for field in s.get("sums", [])],
+                 *[f"{field}: mean" for field in s.get("means", [])]]
+        for field in s.get("lists", []):
+            heads += [f"{field}: answers with any", f"{field}: in all"]
+        if s.get("preferred"):
+            heads.append("preferred")
+        lines = ["| " + " | ".join(heads) + " |", "|" + "---|" * len(heads)]
+        for name in self.sets:
+            mine = [row for row in rows if row["_set"] == name]
+            cells = [name, str(len(mine))]
+            for field in s.get("sums", []):
+                total = sum(row[field] for row in mine if _number(row.get(field)))
+                cells.append(f"{total:g}")
+            for field in s.get("means", []):
+                numbers = [row[field] for row in mine if _number(row.get(field))]
+                cells.append(f"{sum(numbers) / len(numbers):.2f}" if numbers else "-")
+            for field in s.get("lists", []):
+                entries = [_entries(row.get(field)) for row in mine]
+                cells += [str(sum(1 for n in entries if n)), str(sum(entries))]
+            if s.get("preferred"):
+                cells.append(str(sum(1 for row in mine if row["_preferred"])))
+            lines.append("| " + " | ".join(cells) + " |")
+        return "\n".join(lines) + "\n"
+
+
+def _tally_pairs(a):
+    if a.earlier_key:
+        raise MarkError("--earlier-key is not yet read with --pairs.", 2)
+    tally = _PairTally(_key(a.key), _pairs_scheme(a.scheme), a.item_prefix)
+    tally.read(a.marks, a.item_from_name)
+    expected = len(tally.key)
+    counts = (len(tally.malformed), len(tally.twice), len(tally.missing))
+    first = "## All answers\n\n" + tally.table(tally.rows)
+    field = tally.scheme.get("preferred")
+    if field:
+        equal = sum(1 for pair in tally.pairs if pair.get(field) == "equal")
+        first += f"\nJudged equal: {equal} of {len(tally.pairs)} items.\n"
+    sections = [first, *_groups(tally, a)]
+    if tally.malformed:
+        sections.append("## Malformed (not counted)\n\n" + "".join(
+            f"- {item}: {why} ({where})\n" for item, _, why, where in tally.malformed))
+    if tally.twice:
+        sections.append("## Marked twice (neither counted)\n\n" + "".join(
+            f"- {tally.shown(item)}: marked {n} times\n" for item, _, n in sorted(tally.twice)))
+    if tally.missing:
+        sections.append("## Missing\n\n" + "".join(
+            f"- {tally.shown(item)}\n" for item, _ in tally.missing))
+    if a.again:
+        sections.append(_again(tally, a))
+    head = (f"# Blind marks, unblinded\n\n*{len(tally.pairs)} pairs marked of {expected} "
+            f"expected, in {len(tally.sets)} sets ({', '.join(tally.sets)}). Malformed: {counts[0]}; "
+            f"marked twice: {counts[1]}; missing: {counts[2]}. Nothing was filled in.*\n")
+    with open(a.out, "x", encoding="utf-8") as handle:
+        handle.write("\n".join([head, *sections]))
+    print(f"{len(tally.pairs)} pairs marked of {expected}; malformed {counts[0]}, marked twice "
+          f"{counts[1]}, missing {counts[2]}; tally written to {a.out}")
+    return 0
+
+
+def _pairs_in(text, items):
+    """Each top-level JSON object in the reply that holds a letter of a sheet's item, with its
+    item (a one-item sheet's object may leave it out)."""
+    found, decoder, at = [], json.JSONDecoder(), 0
+    while True:
+        at = text.find("{", at)
+        if at < 0:
+            return found
+        try:
+            value, end = decoder.raw_decode(text, at)
+        except ValueError:
+            at += 1
+            continue
+        at = end
+        if "item" not in value and len(items) == 1:
+            value = dict(value, item=next(iter(items)))
+        letters = items.get(str(value.get("item")), [])
+        if any(isinstance(value.get(letter), dict) for letter in letters):
+            found.append(value)
 
 
 def _inside(path, folder):
@@ -450,6 +611,19 @@ def _run(a):
     except (ValueError, KeyError, TypeError):
         raise MarkError("claude's reply is not the JSON expected (an object with \"result\"); it "
                         f"is kept in {raw}; no marks written.", 6) from None
+    if a.pairs:
+        letters = {}
+        for _, line in _jsonl(a.sheet):
+            letters[str(line["item"])] = list(line["answers"])
+        found = _pairs_in(text, letters)
+        with open(a.out, "x", encoding="utf-8") as handle:
+            handle.writelines(json.dumps(mark, ensure_ascii=False) + "\n" for mark in found)
+        have = {str(mark["item"]) for mark in found}
+        missing = [item for item in letters if item not in have]
+        print(f"{a.out}: {len(found)} pair marks of {len(letters)} expected; missing {len(missing)}"
+              f"{': ' + ', '.join(missing[:6]) if missing else ''}; cost USD "
+              f"{reply.get('total_cost_usd', '?')}, {reply.get('duration_ms', 0) / 1000:.0f} s")
+        return 0
     marks, others = _marks_in(text)
     with open(a.out, "x", encoding="utf-8") as handle:
         handle.writelines(json.dumps(mark, ensure_ascii=False) + "\n" for mark in marks)

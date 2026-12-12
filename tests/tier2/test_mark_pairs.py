@@ -47,7 +47,6 @@ def report(tmp_path):
     return (tmp_path / "tally.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_pairs_are_unblinded_and_counted_for_each_set(paired, capsys):
     assert tally(paired) == 0
     assert report(paired) == (
@@ -67,7 +66,6 @@ def test_pairs_are_unblinded_and_counted_for_each_set(paired, capsys):
         f"{paired / 'tally.md'}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("bad, why", [
     (dict(PAIRS[2], B={"accuracy": 1}, preferred="C"), "the preferred 'C' is not one of A, B or equal"),
     ({"item": "s9", "A": {}, "B": {}, "preferred": "A"}, "the key has no item s9"),
@@ -81,7 +79,6 @@ def test_each_kind_of_malformed_pair_is_named(paired, bad, why):
     assert f"- {item}: {why} ({paired / 'marks.jsonl'}, line 3)\n" in report(paired)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_item_marked_twice_is_counted_neither_time(paired):
     write_jsonl(paired / "more.jsonl", [PAIRS[0]])
     assert tally(paired, marks=("marks.jsonl", "more.jsonl")) == 0
@@ -90,7 +87,6 @@ def test_an_item_marked_twice_is_counted_neither_time(paired):
     assert "| claude | 1 | 3 | 2.00 | 1 | 2 | 0 |\n" in text
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_files_of_one_object_each_take_their_item_from_their_name(paired):
     (paired / "key.json").write_text(json.dumps({"1": KEY["s1"], "2": KEY["s2"]}), encoding="utf-8")
     for number, pair in ((1, PAIRS[0]), (2, PAIRS[1])):
@@ -103,7 +99,6 @@ def test_files_of_one_object_each_take_their_item_from_their_name(paired):
     assert "| claude | 2 | 8 | 3.00 | 1 | 2 | 1 |\n" in text
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_pairs_refuse_an_earlier_marking_and_a_scheme_with_nothing_to_count(paired, capsys):
     assert tally(paired, "--earlier-key", str(paired / "key.json"),
                  "--earlier-marks", str(paired / "marks.jsonl")) == 2
@@ -145,7 +140,6 @@ def run(tmp_path, *more):
                  *more])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_keeps_one_pair_object_for_each_item_even_over_several_lines(marker, capsys):
     sheet(marker, ["s1", "s2"])
     reply(marker, "My judgement:\n" + json.dumps(PAIRS[0], indent=2) + "\nand\n"
@@ -157,7 +151,6 @@ def test_run_keeps_one_pair_object_for_each_item_even_over_several_lines(marker,
         f"{marker / 'marks.jsonl'}: 2 pair marks of 2 expected; missing 0; cost USD 0.2, 9 s\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_gives_a_one_item_sheets_object_its_item_and_names_what_is_missing(marker, capsys):
     sheet(marker, ["s1"])
     body = {k: v for k, v in PAIRS[0].items() if k != "item"}
@@ -173,3 +166,29 @@ def test_run_gives_a_one_item_sheets_object_its_item_and_names_what_is_missing(m
     assert run(marker) == 0
     assert capsys.readouterr().out.startswith(
         f"{marker / 'marks.jsonl'}: 1 pair marks of 2 expected; missing 1: s2;")
+
+
+def test_a_pairs_scheme_without_a_preference_counts_no_preference(paired):
+    (paired / "scheme.json").write_text(json.dumps({"pairs": True, "sums": ["accuracy"]}),
+                                        encoding="utf-8")
+    assert tally(paired) == 0
+    text = report(paired)
+    assert "| set | answers | accuracy: total |\n|---|---|---|\n| claude | 2 | 8 |\n" in text
+    assert "Judged equal" not in text
+
+
+def test_pairs_write_the_items_to_mark_again(paired):
+    (paired / "sheet.jsonl").write_text("".join(
+        json.dumps({"item": item, "answers": {"A": "a", "B": "b"}}) + "\n"
+        for item in ("s1", "s2", "s3")), encoding="utf-8")
+    assert tally(paired, "--sheets", str(paired / "sheet.jsonl"),
+                 "--again", str(paired / "again.jsonl")) == 0
+    assert [json.loads(line)["item"] for line in (paired / "again.jsonl").read_text().splitlines()] \
+        == ["s3"]
+
+
+def test_a_file_whose_name_gives_no_item_is_malformed(paired):
+    body = {k: v for k, v in PAIRS[0].items() if k != "item"}
+    (paired / "other.json").write_text(json.dumps(body), encoding="utf-8")
+    assert tally(paired, "--item-from-name", r"marks-0*([0-9]+)\.json", marks=("other.json",)) == 0
+    assert f"- ?: it has no item ({paired / 'other.json'}, line 1)\n" in report(paired)
