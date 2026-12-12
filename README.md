@@ -604,10 +604,11 @@ card. round never prints which model got which letter.
 ```
 mark sheets --items FILE --sets NAME=FILE... --out FOLDER --key FILE [--context FIELD...]
             [--per-sheet N] [--id FIELD] [--answer FIELD] [--dry-run]
-mark run    --brief FILE --sheet FILE --out FILE [--model NAME] [--budget USD] [--claude PROGRAM]
+mark run    --brief FILE --sheet FILE --out FILE [--pairs] [--images FILE...] [--model NAME]
+            [--budget USD] [--claude PROGRAM]
 mark tally  --key FILE --marks FILE... --scheme FILE --out FILE [--sheets FILE... --again FILE]
             [--items FILE --by FIELD] [--group-pattern=REGEX] [--item-prefix TEXT]
-            [--earlier-key FILE --earlier-marks FILE...]
+            [--earlier-key FILE --earlier-marks FILE...] [--pairs [--item-from-name=REGEX]]
 ```
 
 For answers that are not code (answers to questions, notes, readings), marked side by side and blind.
@@ -639,6 +640,23 @@ For answers that are not code (answers to questions, notes, readings), marked si
   prefix (`test/12-en-plain`), and expects only the key's items with it. `--earlier-key` and
   `--earlier-marks` say how often an earlier marking of the same answers gave the same mark.
   `--sheets` with `--again FILE` writes a small sheet of the items to mark again.
+- **Pairs** (`--pairs` on `run` and `tally`): the marker answers one JSON object for each item, holding
+  an object for each letter and, if asked, a preference:
+  `{"item": "s1", "A": {"accuracy": 4, "errors": [...]}, "B": {...}, "preferred": "A", "why": "..."}`.
+  `mark run --pairs` keeps each such object, on one line or several; on a one-item sheet the object may
+  leave `item` out. `mark tally --pairs` takes a scheme like `{"pairs": true, "sums": ["accuracy"],
+  "means": ["usefulness"], "lists": ["errors"], "preferred": "preferred"}` and gives, for each set, its
+  answers, each `sums` field's total, each `means` field's mean, each `lists` field's counts, and how
+  often it was preferred; then how many items were judged equal. A pair without an object for one of
+  its letters, or with a preference that is not a letter or `equal`, is malformed; an item marked twice
+  is counted neither time; each is listed, with the items missing. `--item-from-name=REGEX` reads marks
+  files that each hold one object without an item, the item being the first group of the pattern on
+  the file's name (`marks-03.json`). `--earlier-key` is not yet read with `--pairs`.
+- **Pictures** (`mark run --images FILE...`): the pictures go to the marker beside the brief and the
+  sheet, each after a line naming its file (`Picture A.png:`), so name them by letter, never by maker.
+  PNG, JPEG, GIF and WebP only (known by their first bytes), 5 MB each at most. With pictures the raw
+  reply holds every line of claude's stream. `mark sheets` does not letter pictures: letter them
+  yourself, or with `letter`.
 
 Keep the key, and anything that names the makers, from the marker. Only a headless marker started in
 an empty folder is blind to the project: a helper started by a session's own Agent tool is not.
@@ -706,18 +724,18 @@ again with the same arguments: it carries on from where it got.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done (for `run`, even with marks missing: the tally names them) | |
-| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--again` without `--sheets`, a file not there | fix what the message names |
+| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, a file not there | fix what the message names |
 | 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again) | give a new name |
-| 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values`, a sheet line without `item` and `answers` | look at the file the message names |
+| 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers` | look at the file the message names |
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
-| 6 | `run`: `claude` failed, or its reply is not the JSON expected; the raw reply is kept, no marks written | read the raw reply |
+| 6 | `run`: `claude` failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written | read the raw reply |
 
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 548 tests, about 75 to 100 seconds; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 542 that start no real program
+.venv/bin/pytest            # 568 tests; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 562 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -794,8 +812,10 @@ marking (226 and 230 of 254); one real `mark run` on its 7-question sheet marked
 0.36, 30 s), every mark the same as its own; a marker asked what it had been given named no project
 file, no project and no memory, only Claude Code's general instructions and the account's email,
 which Claude Code attaches itself; and an invented marking with a skipped item and malformed lines had
-each named, nothing filled in. Pairs marked as one object (a preference between A and B) are not yet
-read by `mark tally`.
+each named, nothing filled in. Pairs and pictures (12 December 2026): `mark tally --pairs` reproduced
+local-llm-trial's coaching tally from copies of its eight pair marks (every total, count and preference
+the same); one real `mark run --pairs` on an invented pair and one real `mark run --images` on two
+invented pictures came back right (USD 0.05 together).
 
 ## Known limitations and non-goals
 
@@ -861,6 +881,9 @@ read by `mark tally`.
   `attempt` installed on the server by `server-card install`. Run it again to carry on.
 - 11 December 2026: new command `mark` (`sheets`, `run`, `tally`): blind marking of answers that are not code,
   taken over from local-llm-trial (README, "mark"). `mark run` calls Claude and costs money.
+- 12 December 2026: `mark` reads pairs marked as one object (`--pairs` on `run` and `tally`, with
+  `--item-from-name`) and `mark run --images` sends pictures to the marker. `round` says plainly when
+  its job was taken off with `card stop`.
 
 ## Contributing
 
