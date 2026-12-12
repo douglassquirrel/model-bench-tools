@@ -276,7 +276,8 @@ def _run(a, clock):
             with open(answers, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             counts[finish] += 1
-            print(f"{name}: {error or finish}, {seconds:.0f} s, USD {cost if cost is not None else '?'}")
+            spent = f"{cost:.4f}" if isinstance(cost, (int, float)) else "?"
+            print(f"{name}: {error or finish}, {seconds:.0f} s, USD {spent}")
     print(f"yardstick: {counts['stop']} answered, {counts['error']} failed, {counts['length']} cut "
           f"at the length limit, of {len(left)} question{'s' if len(left) != 1 else ''}.")
     if failed:

@@ -493,3 +493,13 @@ def test_one_question_is_counted_as_one_question(yard, capsys):
     assert ask(yard) == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
         "yardstick: 1 answered, 0 failed, 0 cut at the length limit, of 1 question.")
+
+
+def test_each_question_gets_a_line_with_its_time_and_cost_to_four_places(yard, capsys):
+    (yard / "stub" / "reply-2.json").write_text(stream("4", cost=0.007876000000000001),
+                                                encoding="utf-8")
+    (yard / "stub" / "exit-3").write_text("1")
+    assert ask(yard) == 6
+    assert capsys.readouterr().out.splitlines()[1:4] == [
+        "q01: stop, 4 s, USD 0.0300", "q02: stop, 4 s, USD 0.0079",
+        "3: claude ended with exit 1: claude: the stand-in was told to fail, 4 s, USD ?"]

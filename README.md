@@ -22,7 +22,7 @@ its answers' write, edit and run blocks is carried out, its commands only inside
 a Linux server that has bubblewrap and the model being served.
 
 Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`,
-`letter`, `attempt` and `attempt-report`.
+`letter`, `attempt`, `attempt-report`, `round`, `mark` and `yardstick`.
 
 ## Requirements
 
@@ -661,6 +661,54 @@ For answers that are not code (answers to questions, notes, readings), marked si
 Keep the key, and anything that names the makers, from the marker. Only a headless marker started in
 an empty folder is blind to the project: a helper started by a session's own Agent tool is not.
 
+### `yardstick`: the same questions to a fresh Claude
+
+```
+yardstick JOBS.jsonl... --out FOLDER [--model NAME] [--budget USD] [--claude PROGRAM] [--dry-run]
+```
+
+The Claude yardstick for a set of questions put to a model on the card. The model's answers come from
+local-model-tools' `lmt-batch`; `yardstick` puts the same jobs file, the same words and pictures, to
+Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheets` reads both.
+
+- **Jobs:** `lmt-batch`'s jobs form, one question a line: `id` (unique in the file), `messages`, and
+  `max_tokens` if wanted. `messages` is one `user` message, after at most one `system` message (text).
+  A user message is text, or a list of parts `{"type": "text", "text": …}` and `{"type": "image",
+  "path": …}`, a relative path being from the jobs file's folder. Pictures are PNG, JPEG, GIF or WebP
+  (by their first bytes), 5 MB each at most. Anything else (an assistant turn, a sound) is refused.
+- **Each question goes to a fresh Claude**, one at a time: `claude -p --model MODEL --tools ""
+  --system-prompt TEXT --input-format stream-json --output-format stream-json --verbose
+  --no-session-persistence --max-budget-usd BUDGET`, started in a new empty folder of its own. Its
+  standard input holds that question's parts, in their order, and nothing else; TEXT is the job's
+  system message, or nothing. Claude Code still adds two things of its own that `yardstick` cannot
+  take away: a one-line system prompt ("You are a Claude agent, built on Anthropic's Claude Agent
+  SDK.") and the account's context note on the message. `max_tokens` cannot be given to `claude`: it
+  is recorded with the answer, not applied. Default model `claude-opus-5-5`, budget USD 1 a question.
+  It costs money: a short question with a small picture costs about USD 0.01.
+- **Answers:** `FOLDER/NAME.jsonl` for each `NAME.jsonl` (FOLDER is made if it is not there), one line
+  an answer: `id`, `model`, `answer`, `raw`, `finish` (`stop`; `length` when cut at Claude's length
+  limit; `error`), `max_tokens`, `usage`, `seconds`, `cost_usd`, and `error` when it failed. Lines are
+  only ever added, and the last line for an id counts. Run the same command again and it asks only
+  the questions that failed or were not reached.
+- **Everything is checked first** (every jobs file, every picture, the answers already in FOLDER, the
+  program), before any question is sent. `--dry-run` stops there and says what it would do.
+
+```
+$ yardstick set/checks.jsonl --out answers --budget 0.5 --dry-run
+yardstick: would ask 2 questions (of 2; 0 already answered here), with 3 pictures, each to a fresh claude-opus-5-5 at USD 0.5 at most
+yardstick: would run, in a new empty folder each: /opt/homebrew/bin/claude -p --model claude-opus-5-5 --tools '' --system-prompt '' --input-format stream-json --output-format stream-json --verbose --no-session-persistence --max-budget-usd 0.5 (a job's system message in place of '' where it has one)
+yardstick: would write the answers in answers
+yardstick: dry run: nothing sent or written.
+$ yardstick set/checks.jsonl --out answers --budget 0.5
+yardstick: asking 2 questions (of 2; 0 already answered here), with 3 pictures, each to a fresh claude-opus-5-5 at USD 0.5 at most
+q01: stop, 6 s, USD 0.0079
+q02: stop, 5 s, USD 0.0083
+yardstick: 2 answered, 0 failed, 0 cut at the length limit, of 2 questions.
+$ mark sheets --items items.jsonl --sets model=model.jsonl claude=answers/checks.jsonl --out sheets --key key.json --id id
+```
+
+Give `mark sheets` `--id id`: `lmt-batch` and `yardstick` both name a question's id `id`.
+
 ## Errors and exit codes
 
 Every failure is one line on stderr starting `exam:`, saying what happened and what to do.
@@ -730,12 +778,23 @@ again with the same arguments: it carries on from where it got.
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
 | 6 | `run`: `claude` failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written | read the raw reply |
 
+`yardstick`'s failures are one line on stderr starting `yardstick:`. Nothing is sent until every check
+has passed.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | every question answered (or, with `--dry-run`, every check passed) | give the answers to `mark sheets --id id` |
+| 2 | bad arguments: `--budget` not more than 0, `--out` not a folder, two jobs files of one name, a jobs file or picture not there or unreadable, a file that is not a PNG, JPEG, GIF or WebP picture or is over 5 MB | fix what the message names |
+| 4 | a file not in the form expected: a jobs file or answers file not JSON lines; a job without an id, with an id twice, with messages other than one user message after at most one system message, a part neither text nor image, or `max_tokens` not a whole number; an answers line without an id | look at the file and line the message names |
+| 5 | `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
+| 6 | one or more questions failed (claude's exit, no result line, or an error result such as the budget reached); each is written with `finish: error`, and the rest were still asked | run the same command again: it asks only those |
+
 ## Testing
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 568 tests; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 562 that start no real program
+.venv/bin/pytest            # 620 tests; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 614 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -759,6 +818,8 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   `server-copy` that log their arguments and act on a test folder standing for the server.
   `test_mark_run.py` runs `mark run` against `tests/stubs/claude`, which records its arguments, the folder
   it was started in, what that folder held and its standard input, and answers from a canned reply.
+  It also numbers its runs and keeps each run's records apart (`args-N.log`, `stdin-N.txt`, …), with
+  a reply or an exit for run N if one is given, for `test_yardstick.py`.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
@@ -816,6 +877,15 @@ each named, nothing filled in. Pairs and pictures (12 December 2026): `mark tall
 local-llm-trial's coaching tally from copies of its eight pair marks (every total, count and preference
 the same); one real `mark run --pairs` on an invented pair and one real `mark run --images` on two
 invented pictures came back right (USD 0.05 together).
+
+Tier 3 for `yardstick` (12 December 2026), on invented material in a scratch folder: two invented
+pictures (a red and a blue square) and two questions, one with a picture and one with two pictures and a
+system message. The dry run printed the line above; the real run asked two fresh Claudes and both
+answered right (red; not the same colour), USD 0.016 in all; the same command again asked nothing; and
+`mark sheets --id id` lettered its answers beside an invented set in `lmt-batch`'s form. Before that, a
+fresh `claude -p --system-prompt ""` asked to quote what it had been given named only the one-line
+system prompt and the account's context note; without `--system-prompt` it quoted Claude Code's whole
+prompt.
 
 ## Known limitations and non-goals
 
@@ -884,6 +954,9 @@ invented pictures came back right (USD 0.05 together).
 - 12 December 2026: `mark` reads pairs marked as one object (`--pairs` on `run` and `tally`, with
   `--item-from-name`) and `mark run --images` sends pictures to the marker. `round` says plainly when
   its job was taken off with `card stop`.
+- 12 December 2026: new command `yardstick`: puts a jobs file in `lmt-batch`'s form, with its pictures,
+  to a fresh Claude a question, and writes the answers in `lmt-batch`'s answer form for `mark sheets
+  --id id` (README, "yardstick"). It costs money. Nothing in `mark` changed.
 
 ## Contributing
 
