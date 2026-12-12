@@ -668,7 +668,7 @@ yardstick JOBS.jsonl... --out FOLDER [--model NAME] [--budget USD] [--claude PRO
 ```
 
 The Claude yardstick for a set of questions put to a model on the card. The model's answers come from
-local-model-tools' `lmt-batch`; `yardstick` puts the same jobs file, the same words and pictures, to
+in-house-tools' (was local-model-tools) `lmt-batch`; `yardstick` puts the same jobs file, the same words and pictures, to
 Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheets` reads both.
 
 - **Jobs:** `lmt-batch`'s jobs form, one question a line: `id` (unique in the file), `messages`, and

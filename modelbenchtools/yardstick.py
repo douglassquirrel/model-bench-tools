@@ -1,5 +1,5 @@
 """yardstick: the Claude yardstick for a set of questions (PLAN.md, "yardstick"). Each question of a jobs
-file in local-model-tools' lmt-batch form goes to a fresh headless Claude with no tools, with only its
+file in in-house-tools' lmt-batch form goes to a fresh headless Claude with no tools, with only its
 words and pictures; the answers are written in lmt-batch's answer form, so that mark reads both."""
 
 import argparse
