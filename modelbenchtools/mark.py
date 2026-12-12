@@ -2,7 +2,6 @@
 Every mark is counted against what was expected; nothing malformed, doubled or missing is filled in."""
 
 import argparse
-import base64
 import collections
 import json
 import os
@@ -12,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+from modelbenchtools import pictures
 
 
 class MarkError(Exception):
@@ -579,20 +580,6 @@ def _marks_in(text):
     return marks, others
 
 
-_PICTURES = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
-             (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
-_LARGEST = 5 * 1024 * 1024
-
-
-def _media(data):
-    for start, media in _PICTURES:
-        if data.startswith(start):
-            return media
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    return None
-
-
 def _with_pictures(text, paths):
     """One stream-json line: a user message of the brief and sheet, then each picture after a line
     naming its file."""
@@ -603,16 +590,15 @@ def _with_pictures(text, paths):
                 data = handle.read()
         except FileNotFoundError:
             raise MarkError(f"cannot read {path}: it is not there.", 2) from None
-        media = _media(data)
+        media = pictures.media(data)
         if not media:
             raise MarkError(f"{path} is not a PNG, JPEG, GIF or WebP picture; give pictures "
                             "only.", 2)
-        if len(data) > _LARGEST:
+        if len(data) > pictures.LARGEST:
             raise MarkError(f"{path} is {len(data)} bytes, over the 5 MB a picture may be; make "
                             "it smaller.", 2)
         content += [{"type": "text", "text": f"Picture {os.path.basename(path)}:"},
-                    {"type": "image", "source": {"type": "base64", "media_type": media,
-                                                 "data": base64.b64encode(data).decode("ascii")}}]
+                    pictures.block(data, media)]
     return json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
 
 

@@ -103,7 +103,6 @@ def ask(tmp_path, *extra, jobs=("checks.jsonl",)):
 
 # --- what each Claude is sent (rule L1) ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_question_goes_to_a_fresh_claude_with_only_its_words_and_pictures(yard):
     assert ask(yard) == 0
     stub = yard / "stub"
@@ -126,7 +125,6 @@ def test_each_question_goes_to_a_fresh_claude_with_only_its_words_and_pictures(y
     assert len(folders) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_jobs_system_message_becomes_the_system_prompt_and_the_parts_keep_their_order(yard):
     assert ask(yard) == 0
     stub = yard / "stub"
@@ -139,7 +137,6 @@ def test_a_jobs_system_message_becomes_the_system_prompt_and_the_parts_keep_thei
         {"type": "text", "text": ODD}]}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_model_and_budget_given_are_passed_and_recorded(yard):
     assert ask(yard, "--model", "claude-sonnet-5-5", "--budget", "0.25") == 0
     args = (yard / "stub" / "args-1.log").read_text(encoding="utf-8").splitlines()
@@ -149,7 +146,6 @@ def test_the_model_and_budget_given_are_passed_and_recorded(yard):
         "claude-sonnet-5-5"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_yardstick_itself_opens_no_network_connection(yard, monkeypatch):
     import socket
 
@@ -163,7 +159,6 @@ def test_yardstick_itself_opens_no_network_connection(yard, monkeypatch):
 
 # --- what it writes ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_answers_are_written_in_lmt_batchs_form(yard, capsys):
     assert ask(yard) == 0
     got = lines(yard / "answers" / "checks.jsonl")
@@ -177,14 +172,12 @@ def test_answers_are_written_in_lmt_batchs_form(yard, capsys):
                                     "of 3 questions.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_max_tokens_is_recorded_but_never_passed_to_claude(yard):
     assert ask(yard) == 0
     args = (yard / "stub" / "args-1.log").read_text(encoding="utf-8")
     assert "4000" not in args and "max-tokens" not in args and "max_tokens" not in args
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_reply_cut_at_the_length_limit_is_recorded_as_length_not_dropped(yard, capsys):
     (yard / "stub" / "reply-2.json").write_text(stream("Two and", stop_reason="max_tokens"),
                                                 encoding="utf-8")
@@ -195,7 +188,6 @@ def test_a_reply_cut_at_the_length_limit_is_recorded_as_length_not_dropped(yard,
         "yardstick: 2 answered, 0 failed, 1 cut at the length limit, of 3 questions.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_jobs_file_gets_its_own_answers_file_in_a_folder_made_for_them(yard):
     write_jsonl(yard / "set" / "more.jsonl", [JOBS[1]])
     assert not (yard / "answers").exists()
@@ -204,7 +196,6 @@ def test_each_jobs_file_gets_its_own_answers_file_in_a_folder_made_for_them(yard
     assert len(lines(yard / "answers" / "checks.jsonl")) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_odd_characters_go_through_as_data(yard):
     assert ask(yard) == 0
     assert sent(yard / "stub", 3)["message"]["content"][3]["text"] == ODD
@@ -212,7 +203,6 @@ def test_odd_characters_go_through_as_data(yard):
 
 # --- running again ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_run_asks_only_what_failed_or_was_not_asked_and_adds_lines(yard, capsys):
     (yard / "answers").mkdir()
     write_jsonl(yard / "answers" / "checks.jsonl", [
@@ -230,7 +220,6 @@ def test_a_second_run_asks_only_what_failed_or_was_not_asked_and_adds_lines(yard
     assert "1 already answered" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_every_question_is_answered_it_says_so_and_starts_nothing(yard, capsys):
     (yard / "answers").mkdir()
     write_jsonl(yard / "answers" / "checks.jsonl", [
@@ -244,7 +233,6 @@ def test_when_every_question_is_answered_it_says_so_and_starts_nothing(yard, cap
 
 # --- failures ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_failed_claude_is_recorded_and_the_rest_are_still_asked(yard, capsys):
     (yard / "stub" / "exit-1").write_text("1")
     assert ask(yard) == 6
@@ -259,7 +247,6 @@ def test_a_failed_claude_is_recorded_and_the_rest_are_still_asked(yard, capsys):
                            "ask it again.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_reply_with_no_result_line_is_a_failure(yard):
     (yard / "stub" / "reply-2.json").write_text('{"type": "system"}\nnot json\n',
                                                 encoding="utf-8")
@@ -269,7 +256,6 @@ def test_a_reply_with_no_result_line_is_a_failure(yard):
     assert got["error"] == "claude's reply has no result line"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_result_that_is_an_error_is_a_failure_naming_its_kind(yard):
     (yard / "stub" / "reply-2.json").write_text(
         stream("", subtype="error_max_budget_usd", is_error=True, cost=1.0), encoding="utf-8")
@@ -280,7 +266,6 @@ def test_a_result_that_is_an_error_is_a_failure_naming_its_kind(yard):
     assert got["cost_usd"] == 1.0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_plainly_when_claude_is_not_there(yard, monkeypatch, capsys):
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     assert ask(yard, "--claude", "no-such-claude") == 5
@@ -298,7 +283,6 @@ def refused(yard, capsys, code):
     return capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_missing_picture_before_sending_anything(yard, capsys):
     os.remove(yard / "set" / "pictures" / "blue.jpg")
     picture = yard / "set" / "pictures" / "blue.jpg"
@@ -307,14 +291,12 @@ def test_refuses_a_missing_picture_before_sending_anything(yard, capsys):
         f"{picture}: it is not there.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_file_that_is_not_a_picture(yard, capsys):
     (yard / "set" / "pictures" / "blue.jpg").write_bytes(b"plain text, not a picture")
     assert refused(yard, capsys, 2).endswith(
         "is not a PNG, JPEG, GIF or WebP picture; give pictures only.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_picture_over_5_mb(yard, capsys):
     (yard / "set" / "pictures" / "red.png").write_bytes(PNG + b"\0" * (5 * 1024 * 1024))
     assert "over the 5 MB a picture may be; make it smaller.\n" in refused(yard, capsys, 2)
@@ -344,7 +326,6 @@ def test_refuses_a_picture_over_5_mb(yard, capsys):
     ({"id": "q9", "max_tokens": "lots", "messages": [{"role": "user", "content": "x"}]},
      "max_tokens must be a whole number"),
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_job_not_in_the_form(yard, capsys, job, why):
     write_jsonl(yard / "set" / "checks.jsonl", JOBS + [job])
     err = refused(yard, capsys, 4)
@@ -352,21 +333,18 @@ def test_refuses_a_job_not_in_the_form(yard, capsys, job, why):
     assert err.endswith(f"{why}.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_jobs_file_that_is_not_json_lines(yard, capsys):
     (yard / "set" / "checks.jsonl").write_text('{"id": "q01"\n', encoding="utf-8")
     assert refused(yard, capsys, 4) == (
         f"yardstick: {yard / 'set' / 'checks.jsonl'}, line 1, is not a JSON object.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_jobs_file_that_is_not_there(yard, capsys):
     assert ask(yard, jobs=("none.jsonl",)) == 2
     assert capsys.readouterr().err == (
         f"yardstick: cannot read {yard / 'set' / 'none.jsonl'}: it is not there.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_checks_every_jobs_file_before_sending_anything(yard, capsys):
     write_jsonl(yard / "set" / "more.jsonl", [{"messages": []}])
     assert ask(yard, jobs=("checks.jsonl", "more.jsonl")) == 4
@@ -374,7 +352,6 @@ def test_checks_every_jobs_file_before_sending_anything(yard, capsys):
     assert not (yard / "answers").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_two_jobs_files_of_one_name(yard, capsys):
     (yard / "set" / "again").mkdir()
     write_jsonl(yard / "set" / "again" / "checks.jsonl", [JOBS[1]])
@@ -383,7 +360,6 @@ def test_refuses_two_jobs_files_of_one_name(yard, capsys):
     assert runs(yard / "stub") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_answers_file_already_there_that_is_not_in_the_form(yard, capsys):
     (yard / "answers").mkdir()
     (yard / "answers" / "checks.jsonl").write_text('{"finish": "stop"}\n', encoding="utf-8")
@@ -394,7 +370,6 @@ def test_refuses_an_answers_file_already_there_that_is_not_in_the_form(yard, cap
     assert runs(yard / "stub") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_out_that_is_a_file(yard, capsys):
     (yard / "answers").write_text("a file", encoding="utf-8")
     assert ask(yard) == 2
@@ -402,7 +377,6 @@ def test_refuses_an_out_that_is_a_file(yard, capsys):
         f"yardstick: --out {yard / 'answers'} is not a folder; give a folder for the answers.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_budget_that_is_not_a_number(yard, capsys):
     assert ask(yard, "--budget", "lots") == 2
     assert capsys.readouterr().err == ("yardstick: --budget lots: give the most a question may "
@@ -411,7 +385,6 @@ def test_refuses_a_budget_that_is_not_a_number(yard, capsys):
 
 # --- the dry run, the program, --help ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_checks_everything_and_starts_and_writes_nothing(yard, capsys):
     assert ask(yard, "--dry-run") == 0
     assert runs(yard / "stub") == 0
@@ -429,13 +402,11 @@ def test_a_dry_run_checks_everything_and_starts_and_writes_nothing(yard, capsys)
         "yardstick: dry run: nothing sent or written."]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_still_refuses_what_it_would_refuse(yard, capsys):
     os.remove(yard / "set" / "pictures" / "red.png")
     assert ask(yard, "--dry-run") == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_mark_sheets_reads_lmt_batchs_answers_and_the_yardsticks_alike(yard, tmp_path):
     assert ask(yard) == 0
     write_jsonl(tmp_path / "model.jsonl", [
@@ -456,7 +427,6 @@ def test_mark_sheets_reads_lmt_batchs_answers_and_the_yardsticks_alike(yard, tmp
     assert sheet["3"] == {"A": "(no answer)", "B": '{"colour": "red"}'}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_yardstick_runs_as_a_program():
     done = subprocess.run([sys.executable, os.path.join(CHECKOUT, "yardstick"), "--help"],
                           capture_output=True, text=True, check=False)
@@ -464,9 +434,62 @@ def test_yardstick_runs_as_a_program():
     assert "--out" in done.stdout and "--dry-run" in done.stdout
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_says_what_yardstick_does(capsys):
     with pytest.raises(SystemExit) as leaving:
         main(["--help"])
     assert leaving.value.code == 0
     assert "fresh Claude" in capsys.readouterr().out
+
+
+# --- error paths written with the code, each proven by breaking it (DIARY.md, 12 December 2026) ---
+
+def test_refuses_a_jobs_file_that_is_not_utf_8(yard, capsys):
+    (yard / "set" / "checks.jsonl").write_bytes(b'{"id": "\xff"}\n')
+    err = refused(yard, capsys, 2)
+    assert err.startswith(f"yardstick: cannot read {yard / 'set' / 'checks.jsonl'} (")
+    assert err.endswith("); give a jobs file, one JSON object a line.\n")
+
+
+def test_blank_lines_in_a_jobs_file_are_passed_over(yard):
+    text = (yard / "set" / "checks.jsonl").read_text(encoding="utf-8")
+    (yard / "set" / "checks.jsonl").write_text("\n" + text.replace("\n", "\n  \n"),
+                                               encoding="utf-8")
+    assert ask(yard) == 0
+    assert runs(yard / "stub") == 3
+
+
+def test_refuses_a_picture_path_that_is_a_folder(yard, capsys):
+    os.remove(yard / "set" / "pictures" / "red.png")
+    (yard / "set" / "pictures" / "red.png").mkdir()
+    err = refused(yard, capsys, 2)
+    assert err.startswith(f"yardstick: {yard / 'set' / 'checks.jsonl'}, line 1 (q01): cannot "
+                          f"read the picture {yard / 'set' / 'pictures' / 'red.png'} (")
+
+
+@pytest.mark.parametrize("content", [[], {"type": "text", "text": "x"}, 7])
+def test_refuses_a_user_message_that_is_neither_text_nor_a_list_of_parts(yard, capsys, content):
+    write_jsonl(yard / "set" / "checks.jsonl",
+                [{"id": "q9", "messages": [{"role": "user", "content": content}]}])
+    assert refused(yard, capsys, 4) == (
+        f"yardstick: {yard / 'set' / 'checks.jsonl'}, line 1 (q9) its user message must be text "
+        "or a list of parts.\n")
+
+
+@pytest.mark.parametrize("budget", ["0", "-1"])
+def test_refuses_a_budget_that_is_not_more_than_nothing(yard, capsys, budget):
+    assert ask(yard, "--budget", budget) == 2
+    assert capsys.readouterr().err == (f"yardstick: --budget {budget}: give the most a question "
+                                       "may cost, in US dollars, such as 0.5.\n")
+
+
+def test_a_missing_out_is_refused_by_the_parser_with_exit_2(yard, capsys):
+    assert main([str(yard / "set" / "checks.jsonl")]) == 2
+    assert "the following arguments are required: --out" in capsys.readouterr().err
+    assert runs(yard / "stub") == 0
+
+
+def test_one_question_is_counted_as_one_question(yard, capsys):
+    write_jsonl(yard / "set" / "checks.jsonl", [JOBS[1]])
+    assert ask(yard) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "yardstick: 1 answered, 0 failed, 0 cut at the length limit, of 1 question.")
