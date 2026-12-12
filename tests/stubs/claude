@@ -1,17 +1,26 @@
 #!/bin/sh
-# A stand-in for Claude Code's `claude -p`, for mark run's tests (PLAN.md, "mark"). The test's folder is
-# CLAUDE_STUB. It writes its arguments, one a line, to "$CLAUDE_STUB/args.log", the folder it was started in
-# to "cwd.log", what that folder held (ls -A) to "listing.log", and its standard input to "stdin.txt"; then
-# prints "$CLAUDE_STUB/reply.json" and exits with the code in "$CLAUDE_STUB/exit" (0 if there is none).
+# A stand-in for Claude Code's `claude -p`, for mark run's and yardstick's tests (PLAN.md, "mark",
+# "yardstick"). The test's folder is CLAUDE_STUB. It writes its arguments, one a line, to
+# "$CLAUDE_STUB/args.log", the folder it was started in to "cwd.log", what that folder held (ls -A) to
+# "listing.log", and its standard input to "stdin.txt"; then prints "$CLAUDE_STUB/reply.json" and exits with
+# the code in "$CLAUDE_STUB/exit" (0 if there is none). It also numbers its runs (1, 2, ...) in "count" and
+# keeps each run's own copies as args-N.log, cwd-N.log, listing-N.log and stdin-N.txt; where reply-N.json or
+# exit-N is there, run N prints or exits with that instead.
 stub=${CLAUDE_STUB:?CLAUDE_STUB is not set}
+n=$(( $(cat "$stub/count" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$stub/count"
 : > "$stub/args.log"
 for word in "$@"; do printf '%s\n' "$word" >> "$stub/args.log"; done
 pwd -P > "$stub/cwd.log"
 ls -A > "$stub/listing.log"
 cat > "$stub/stdin.txt"
-cat "$stub/reply.json"
-if [ -f "$stub/exit" ]; then
+for name in args.log cwd.log listing.log; do cp "$stub/$name" "$stub/${name%.log}-$n.log"; done
+cp "$stub/stdin.txt" "$stub/stdin-$n.txt"
+if [ -f "$stub/reply-$n.json" ]; then cat "$stub/reply-$n.json"; else cat "$stub/reply.json"; fi
+code=
+if [ -f "$stub/exit-$n" ]; then code=$(cat "$stub/exit-$n"); elif [ -f "$stub/exit" ]; then code=$(cat "$stub/exit"); fi
+if [ -n "$code" ]; then
   echo "claude: the stand-in was told to fail" >&2
-  exit "$(cat "$stub/exit")"
+  exit "$code"
 fi
 exit 0
