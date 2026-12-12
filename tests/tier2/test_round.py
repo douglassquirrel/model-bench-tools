@@ -598,3 +598,12 @@ def test_says_plainly_when_the_card_cannot_start_the_models_service(bench, capsy
         "round: the card could not start alpha-7b's service, or it did not answer (card exit 130): "
         "the attempt was not run; ask model-manager-tools about the service, then run round again "
         "to carry on.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_says_plainly_when_the_job_was_taken_off_with_card_stop(bench, capsys):
+    fail_run(bench, "invented/alpha", 128)
+    assert run(bench) == 27
+    assert capsys.readouterr().err.endswith(
+        "round: alpha-7b's job was stopped with card stop (card exit 128), before or while it ran: "
+        "nothing is lost; run round again when the card is free, to carry on.\n")
