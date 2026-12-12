@@ -51,7 +51,6 @@ def image(data, media):
                                         "data": base64.b64encode(data).decode("ascii")}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_pictures_go_to_the_marker_each_after_its_name_and_nothing_else_does(pictures, capsys):
     assert run(pictures) == 0
     stub = pictures / "stub"
@@ -76,7 +75,6 @@ def test_pictures_go_to_the_marker_each_after_its_name_and_nothing_else_does(pic
         "the reply (kept in the raw reply); cost USD 0.05, 4 s\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name, data, media", [
     ("C.gif", b"GIF89a" + b"invented", "image/gif"),
     ("D.webp", b"RIFF\x10\x00\x00\x00WEBP" + b"invented", "image/webp"),
@@ -88,7 +86,6 @@ def test_gif_and_webp_pictures_are_known_by_their_first_bytes(pictures, name, da
     assert sent["message"]["content"][2] == image(data, media)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_refuses_what_is_not_a_picture_and_a_picture_too_big(pictures, capsys):
     (pictures / "notes.png").write_text("not a picture", encoding="utf-8")
     assert run(pictures, "A.png", "notes.png") == 2
@@ -104,10 +101,16 @@ def test_run_refuses_what_is_not_a_picture_and_a_picture_too_big(pictures, capsy
     assert not (pictures / "stub" / "args.log").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_says_plainly_when_the_stream_has_no_result(pictures, capsys):
     (pictures / "stub" / "reply.json").write_text(json.dumps(STREAM[0]) + "\n", encoding="utf-8")
     assert run(pictures) == 6
     assert capsys.readouterr().err == (
         "mark: claude's reply has no result line; it is kept in "
         f"{pictures / 'marks.jsonl.raw.json'}; no marks written.\n")
+
+
+def test_lines_of_the_stream_that_are_not_json_are_passed_over(pictures):
+    stream = "".join(json.dumps(line) + "\n" for line in STREAM) + "a stray line\n"
+    (pictures / "stub" / "reply.json").write_text(stream, encoding="utf-8")
+    assert run(pictures) == 0
+    assert len((pictures / "marks.jsonl").read_text().splitlines()) == 2

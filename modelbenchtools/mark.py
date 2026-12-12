@@ -2,6 +2,7 @@
 Every mark is counted against what was expected; nothing malformed, doubled or missing is filled in."""
 
 import argparse
+import base64
 import collections
 import json
 import os
@@ -53,6 +54,8 @@ def _parser():
                      help="Claude Code's program (claude, found on PATH)")
     run.add_argument("--pairs", action="store_true",
                      help="the marker answers one object an item, for all its letters")
+    run.add_argument("--images", metavar="FILE", nargs="+",
+                     help="pictures sent beside the sheet, each after a line naming its file")
     tally = verbs.add_parser("tally", help="unblind the marks and count them for each set")
     tally.add_argument("--key", metavar="FILE", required=True, help="{item: {letter: set}}")
     tally.add_argument("--marks", metavar="FILE", nargs="+", required=True,
@@ -576,6 +579,56 @@ def _marks_in(text):
     return marks, others
 
 
+_PICTURES = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
+             (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
+_LARGEST = 5 * 1024 * 1024
+
+
+def _media(data):
+    for start, media in _PICTURES:
+        if data.startswith(start):
+            return media
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _with_pictures(text, paths):
+    """One stream-json line: a user message of the brief and sheet, then each picture after a line
+    naming its file."""
+    content = [{"type": "text", "text": text}]
+    for path in paths:
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except FileNotFoundError:
+            raise MarkError(f"cannot read {path}: it is not there.", 2) from None
+        media = _media(data)
+        if not media:
+            raise MarkError(f"{path} is not a PNG, JPEG, GIF or WebP picture; give pictures "
+                            "only.", 2)
+        if len(data) > _LARGEST:
+            raise MarkError(f"{path} is {len(data)} bytes, over the 5 MB a picture may be; make "
+                            "it smaller.", 2)
+        content += [{"type": "text", "text": f"Picture {os.path.basename(path)}:"},
+                    {"type": "image", "source": {"type": "base64", "media_type": media,
+                                                 "data": base64.b64encode(data).decode("ascii")}}]
+    return json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
+
+
+def _result_line(stream, raw):
+    """The stream's result line, the last line whose type is result."""
+    for line in reversed(stream.splitlines()):
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict) and value.get("type") == "result":
+            return value
+    raise MarkError(f"claude's reply has no result line; it is kept in {raw}; no marks "
+                    "written.", 6)
+
+
 def _run(a):
     raw = a.out + ".raw.json"
     for path in (a.out, raw):
@@ -587,14 +640,20 @@ def _run(a):
     if not program:
         raise MarkError(f"{a.claude} is not a program that can be run; install Claude Code, or "
                         "give --claude PROGRAM.", 5)
-    # Rule L1 (Settled 22): the marker gets the brief and the sheet, nothing else; it starts in a
-    # new empty folder of its own, so that it sees no project file, memory or key.
+    # Rule L1 (Settled 22): the marker gets the brief and the sheet (and the pictures named),
+    # nothing else; it starts in a new empty folder of its own, so that it sees no project file,
+    # memory or key.
+    line = [program, "-p", "--model", a.model, "--tools", "", "--output-format",
+            "stream-json" if a.images else "json", "--no-session-persistence",
+            "--max-budget-usd", a.budget]
+    given = brief + "\n" + sheet
+    if a.images:
+        line += ["--input-format", "stream-json", "--verbose"]
+        given = _with_pictures(given, a.images)
     folder = tempfile.mkdtemp(prefix="mark-")
     try:
-        done = subprocess.run([program, "-p", "--model", a.model, "--tools", "", "--output-format",
-                               "json", "--no-session-persistence", "--max-budget-usd", a.budget],
-                              input=brief + "\n" + sheet, capture_output=True, text=True,
-                              cwd=folder, check=False)
+        done = subprocess.run(line, input=given, capture_output=True, text=True, cwd=folder,
+                              check=False)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     with open(raw, "x", encoding="utf-8") as handle:
@@ -604,7 +663,7 @@ def _run(a):
         raise MarkError(f"claude ended with exit {done.returncode} ({said}); its reply is kept in "
                         f"{raw}; no marks written.", 6)
     try:
-        reply = json.loads(done.stdout)
+        reply = _result_line(done.stdout, raw) if a.images else json.loads(done.stdout)
         text = reply["result"]
         if not isinstance(text, str):
             raise TypeError
