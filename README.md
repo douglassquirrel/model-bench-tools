@@ -698,7 +698,7 @@ again with the same arguments: it carries on from where it got.
 | 24 | a copy to or from the server failed | read server-copy's message; run again |
 | 25 | a model is not a usable card service, or its service file gives no `ENDPOINT` or `MODEL`; the services could not be read | ask model-manager-tools, or leave the model out |
 | 26 | a job of this round is still queued or running on the card | `server-card wait N`, then run again |
-| 27 | a model's job did not end its attempt: the card could not start its service, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end | read the messages above; run again to carry on |
+| 27 | a model's job did not end its attempt: the card could not start its service, the job was taken off with `card stop`, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end | read the messages above; run again to carry on |
 | 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
 
 `mark`'s failures are one line on stderr starting `mark:`.

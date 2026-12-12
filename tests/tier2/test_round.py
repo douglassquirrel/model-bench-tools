@@ -600,7 +600,6 @@ def test_says_plainly_when_the_card_cannot_start_the_models_service(bench, capsy
         "to carry on.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_plainly_when_the_job_was_taken_off_with_card_stop(bench, capsys):
     fail_run(bench, "invented/alpha", 128)
     assert run(bench) == 27
