@@ -108,7 +108,6 @@ def ticks():
         return now[0]
     return clock
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_request_is_asked_of_claude_and_answered_until_the_attempt_ends(bench, api, capsys):
     address, _got, replies, steps = api
     put(bench, 1)
@@ -126,7 +125,6 @@ def test_each_request_is_asked_of_claude_and_answered_until_the_attempt_ends(ben
     assert out[1] == "request 1: stop, 1000 in / 500 out, USD 0.0140 (USD 0.01 of 20 spent)"
     assert out[-1] == "claude-relay: the attempt ended; USD 0.03 spent in all"
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claude_is_sent_the_turn_as_a_messages_request_with_the_effort_given(bench, api):
     address, got, _, _ = api
     put(bench, 1)
@@ -137,7 +135,6 @@ def test_claude_is_sent_the_turn_as_a_messages_request_with_the_effort_given(ben
                     "thinking": {"type": "adaptive"}, "output_config": {"effort": "xhigh"},
                     "cache_control": {"type": "ephemeral"}}]
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_log_keeps_the_settings_and_each_turns_cost(bench, api):
     address, _, _, _ = api
     put(bench, 1)
@@ -151,7 +148,6 @@ def test_the_log_keeps_the_settings_and_each_turns_cost(bench, api):
                       "seconds": 2.0, "cost_usd": 0.014, "spent_usd": 0.014}
     assert got[2] == {"event": "ended", "spent_usd": 0.014}
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_budget_counts_what_the_log_says_was_spent_before(bench, api, capsys):
     address, got, _, _ = api
     (bench / "relay.jsonl").write_text(json.dumps({"event": "turn", "request": 7,
@@ -167,7 +163,6 @@ def test_the_budget_counts_what_the_log_says_was_spent_before(bench, api, capsys
         ("claude-relay: the attempt was told to stop at the budget; run the relay again with a "
         "higher --budget before resuming it")]
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_budget_reached_during_the_attempt_stops_it_at_the_next_turn(bench, api):
     address, got, replies, steps = api
     put(bench, 1)
@@ -178,7 +173,6 @@ def test_the_budget_reached_during_the_attempt_stops_it_at_the_next_turn(bench, 
     assert answer(bench, 2) == {"stop": "the budget of USD 10 is reached (USD 12.00 spent)"}
     assert log(bench)[-1] == {"event": "stop", "request": 2, "spent_usd": 12.0}
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_claude_error_is_handed_back_as_an_error_and_the_relay_goes_on(bench, api):
     address, _, replies, steps = api
     put(bench, 1)
@@ -192,7 +186,6 @@ def test_a_claude_error_is_handed_back_as_an_error_and_the_relay_goes_on(bench, 
                              "error": "Claude's API refused the turn (HTTP 529, overloaded_error): "
                                       "Overloaded"}
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_request_that_is_not_json_is_answered_with_an_error(bench, api):
     address, got, _, _ = api
     (server(bench) / "request-1.json").write_text("{oops", encoding="utf-8")
@@ -208,8 +201,7 @@ def test_a_request_that_is_not_json_is_answered_with_an_error(bench, api):
                                          "with model, max_tokens and messages)"}
     assert slept == [1]
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-def test_with_no_wait_on_the_server_the_relay_waits_a_second_itself_between_looks(bench, api):
+def test_between_looks_that_find_no_request_the_relay_waits_a_second(bench, api):
     address, _, _, _ = api
     slept = []
 
@@ -222,7 +214,6 @@ def test_with_no_wait_on_the_server_the_relay_waits_a_second_itself_between_look
     assert slept == [1, 1]
     assert answer(bench, 1)["finish"] == "stop"
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_server_unreachable_is_retried_then_a_plain_message(bench, api, capsys):
     address, got, _, _ = api
     (bench / "stub" / "server-run-fails").write_text("6")
@@ -235,7 +226,6 @@ def test_the_server_unreachable_is_retried_then_a_plain_message(bench, api, caps
         "server can be reached: the attempt waits, and asks again.\n")
     assert got == []
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_failure_or_two_on_the_way_is_retried(bench, api):
     address, _, _, _ = api
     put(bench, 1)
@@ -243,7 +233,6 @@ def test_a_failure_or_two_on_the_way_is_retried(bench, api):
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert answer(bench, 1)["finish"] == "stop"
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_the_server_tools_and_claudes_api_are_reached(bench, api, monkeypatch):
     address, _, _, _ = api
     put(bench, 1)
@@ -258,7 +247,6 @@ def test_only_the_server_tools_and_claudes_api_are_reached(bench, api, monkeypat
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert set(reached) == {("127.0.0.1", int(address.rsplit(":", 1)[1]))}
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_server_run_is_given_the_waiter_and_the_writer_as_arguments(bench, api):
     address, _, _, _ = api
     put(bench, 1)
@@ -272,7 +260,6 @@ def test_server_run_is_given_the_waiter_and_the_writer_as_arguments(bench, api):
                           "--args", "sh"]
     assert second[-2:] == ["sh", f"{REMOTE}/answer-1.json"]
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_the_key_nothing_is_run(bench, api, monkeypatch, capsys):
     address, _, _, _ = api
     monkeypatch.delenv("ANTHROPIC_API_KEY")
@@ -280,7 +267,6 @@ def test_without_the_key_nothing_is_run(bench, api, monkeypatch, capsys):
     assert capsys.readouterr().err.startswith("claude-relay: ANTHROPIC_API_KEY is not set")
     assert not (bench / "stub" / "calls.log").exists()
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_server_tools_not_there_is_a_plain_message(bench, api, capsys):
     address, _, _, _ = api
     os.remove(bench / "server tools" / "server-run")
@@ -290,7 +276,6 @@ def test_server_tools_not_there_is_a_plain_message(bench, api, capsys):
         f"server-tools there, or set SERVER_TOOLS in {bench / 'machine.conf'} to the folder it is "
         "in.\n")
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more, message", [
     (["--budget", "0"], ("--budget 0: give the most the attempt may cost, in US dollars, more than "
                         "0.\n")),
@@ -304,7 +289,6 @@ def test_refusals(bench, api, capsys, more, message):
     assert main(arguments(bench, address, *more), clock=ticks(), sleep=lambda s: None) == 2
     assert capsys.readouterr().err == "claude-relay: " + message
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_that_is_not_the_relays_is_refused(bench, api, capsys):
     address, _, _, _ = api
     (bench / "relay.jsonl").write_text("not json\n")
@@ -313,7 +297,6 @@ def test_a_log_that_is_not_the_relays_is_refused(bench, api, capsys):
         f"claude-relay: {bench / 'relay.jsonl'}, line 1, is not a line of the relay's log; give "
         "its own log, or a new file.\n")
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_with_prices_given_is_used(bench, api):
     address, got, _, _ = api
     put(bench, 1)
@@ -322,7 +305,6 @@ def test_a_model_with_prices_given_is_used(bench, api):
     assert got[0]["model"] == "claude-invented-9"
     assert log(bench)[1]["cost_usd"] == pytest.approx(0.002)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dry_run_says_what_it_would_run_and_runs_nothing(bench, api, capsys):
     address, got, _, _ = api
     assert main(arguments(bench, address, "--dry-run"), clock=ticks(), sleep=lambda s: None) == 0
@@ -338,7 +320,6 @@ def wait(folder, seconds="0"):
     return subprocess.run(["sh", "-c", relay.WAITER, "sh", str(folder), seconds],
                           capture_output=True, text=True, check=True).stdout
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_waiter_gives_the_newest_request_without_an_answer(tmp_path):
     for k in (1, 2, 10):
         (tmp_path / f"request-{k}.json").write_text(json.dumps({"k": k}))
@@ -346,7 +327,6 @@ def test_the_waiter_gives_the_newest_request_without_an_answer(tmp_path):
     (tmp_path / "request-11.json.tmp").write_text("half")
     assert wait(tmp_path) == 'request 2\n{"k": 2}'
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_waiter_says_ended_first_and_waiting_when_there_is_nothing(tmp_path):
     assert wait(tmp_path) == "waiting\n"
     assert wait(tmp_path / "not there yet") == "waiting\n"
@@ -354,7 +334,6 @@ def test_the_waiter_says_ended_first_and_waiting_when_there_is_nothing(tmp_path)
     (tmp_path / "ended").write_text("")
     assert wait(tmp_path) == "ended\n"
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_writer_puts_the_answer_whole(tmp_path):
     path = tmp_path / "answer-1.json"
     subprocess.run(["sh", "-c", relay.WRITER, "sh", str(path)], input='{"text": "ok"}', text=True,
@@ -362,9 +341,70 @@ def test_the_writer_puts_the_answer_whole(tmp_path):
     assert path.read_text() == '{"text": "ok"}'
     assert os.listdir(tmp_path) == ["answer-1.json"]
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claude_relay_runs_as_a_program():
     done = subprocess.run([sys.executable, os.path.join(CHECKOUT, "claude-relay"), "--help"],
                           capture_output=True, text=True, check=False)
     assert done.returncode == 0
     assert "--handover" in done.stdout and "--budget" in done.stdout
+
+
+# --- error paths written with the code, each proven by breaking it (DIARY.md, 13 December 2026) ---
+
+@pytest.mark.parametrize("more, message", [
+    (["--budget", "lots"], ("--budget lots: give the most the attempt may cost, in US dollars, "
+                           "more than 0.\n")),
+    (["--prices", "a,b,c,d"], ("--prices a,b,c,d: give four numbers, READ,WRITTEN,CACHE_READ,"
+                              "CACHE_WRITE (USD a million tokens).\n")),
+])
+def test_refusals_of_words_that_are_not_numbers(bench, api, capsys, more, message):
+    address, _, _, _ = api
+    assert main(arguments(bench, address, *more), clock=ticks(), sleep=lambda s: None) == 2
+    assert capsys.readouterr().err == "claude-relay: " + message
+
+
+def test_a_log_that_is_a_folder_is_refused(bench, api, capsys):
+    address, _, _, _ = api
+    (bench / "relay.jsonl").mkdir()
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 2
+    assert capsys.readouterr().err == (
+        f"claude-relay: --log {bench / 'relay.jsonl'} is a folder; give a file for the relay's log "
+        "(JSON lines, only added).\n")
+
+
+def test_blank_lines_and_lines_without_a_total_are_passed_over_in_the_log(bench, api, capsys):
+    address, _, _, _steps = api
+    (bench / "relay.jsonl").write_text(
+        '{"event": "turn", "spent_usd": 0.5}\n\n{"event": "start", "model": "x"}\n')
+    put(bench, 1)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert "(USD 0.50 spent before)" in capsys.readouterr().out.splitlines()[0]
+
+
+def test_this_machines_settings_refused_by_round_are_refused_here(bench, api, capsys):
+    address, _, _, _ = api
+    (bench / "machine.conf").write_text("SERVER_FOLDER=data/work\n", encoding="utf-8")
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 2
+    assert "SERVER_FOLDER is 'data/work': give the folder's whole path on the server" in \
+        capsys.readouterr().err
+
+
+def test_with_no_server_named_server_run_is_given_none(bench, api):
+    address, _, _, _ = api
+    (bench / "machine.conf").write_text(
+        f"SERVER_TOOLS={bench / 'server tools'}\nSERVER_SETTINGS=/invented/servers.conf\n",
+        encoding="utf-8")
+    put(bench, 1)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert "--server" not in (bench / "stub" / "calls.log").read_text().splitlines()
+
+
+def test_a_missing_option_is_refused_by_the_parser_with_exit_2(capsys):
+    assert main(["--handover", REMOTE]) == 2
+    assert "the following arguments are required" in capsys.readouterr().err
+
+
+def test_help_says_what_the_relay_does(capsys):
+    with pytest.raises(SystemExit) as leaving:
+        main(["--help"])
+    assert leaving.value.code == 0
+    assert "Answer an attempt's turns" in capsys.readouterr().out

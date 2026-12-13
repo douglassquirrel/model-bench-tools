@@ -1,8 +1,264 @@
-"""claude-relay (PLAN.md, "The Claude reference attempt", step 2b). Not built yet."""
+"""claude-relay: answers an attempt's turns, handed over in files on the server, by asking Claude's
+API from the Mac (PLAN.md, "The Claude reference attempt", step 2b; Settled 30). It reaches the
+server only through server-tools' server-run, and Claude only at the API given; the key comes from
+ANTHROPIC_API_KEY and never leaves the Mac. Each turn's usage and cost go to its log, only added."""
 
-WAITER = ""
-WRITER = ""
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+
+from modelbenchtools import claude
+from modelbenchtools.roundconf import RoundError, read_machine
+
+# Run on the server by sh, given as arguments: $1 the hand-over folder, $2 the seconds to wait.
+# It prints "ended", or "request K" and the newest request without an answer, or "waiting".
+WAITER = """d=$1; n=$2; i=0
+while :; do
+  if [ -f "$d/ended" ]; then echo ended; exit 0; fi
+  best=
+  for f in "$d"/request-*.json; do
+    [ -f "$f" ] || continue
+    k=${f##*/request-}; k=${k%.json}
+    [ -f "$d/answer-$k.json" ] && continue
+    if [ -z "$best" ] || [ "$k" -gt "$best" ]; then best=$k; fi
+  done
+  if [ -n "$best" ]; then echo "request $best"; cat "$d/request-$best.json"; exit 0; fi
+  if [ "$i" -ge "$n" ]; then echo waiting; exit 0; fi
+  sleep 1; i=$((i+1))
+done"""
+# Run on the server by sh: the answer on standard input written whole to $1.
+WRITER = 'cat > "$1.tmp" && mv "$1.tmp" "$1"'
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+_FAILURES = 6
 
 
-def main(argv=None, clock=None, sleep=None):
-    return 99
+class RelayError(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.message, self.code = message, code
+
+
+def _parser():
+    parser = argparse.ArgumentParser(
+        prog="claude-relay", description="Answer an attempt's turns, handed over in files on the "
+        "server (attempt --handover), by asking Claude's API from this Mac.")
+    parser.add_argument("--handover", metavar="REMOTE_FOLDER", required=True,
+                        help="the attempt's --handover folder, on the server")
+    parser.add_argument("--log", metavar="FILE", required=True,
+                        help="the relay's log of each turn's usage and cost (JSON lines, added to)")
+    parser.add_argument("--budget", metavar="USD", required=True,
+                        help="the most the attempt may cost; counts what the log says was spent")
+    parser.add_argument("--model", default="claude-opus-5-5")
+    parser.add_argument("--effort", choices=EFFORTS, default="high")
+    parser.add_argument("--prices", metavar="R,W,CR,CW",
+                        help="USD a million tokens read, written, read from and written to the "
+                        "cache (known for claude-opus-5-5)")
+    parser.add_argument("--api", metavar="URL", default="https://api.anthropic.com")
+    parser.add_argument("--settings", metavar="FILE",
+                        help="this machine's settings (~/.model-bench-tools.conf): SERVER_TOOLS, "
+                        "SERVER_SETTINGS, SERVER")
+    parser.add_argument("--wait-seconds", type=int, default=600, metavar="N",
+                        help="how long one look on the server waits for a request (600)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="check everything and say what would run; ask and write nothing")
+    return parser
+
+
+def _budget(text):
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0
+    if value <= 0:
+        raise RelayError(f"--budget {text}: give the most the attempt may cost, in US dollars, "
+                         "more than 0.", 2)
+    return value
+
+
+def _prices(a):
+    if a.prices is None:
+        if a.model not in claude.PRICES:
+            raise RelayError(f"no prices for {a.model}: give --prices READ,WRITTEN,CACHE_READ,"
+                             "CACHE_WRITE (USD a million tokens).", 2)
+        return claude.PRICES[a.model]
+    try:
+        figures = [float(word) for word in a.prices.split(",")]
+    except ValueError:
+        figures = []
+    if len(figures) != 4:
+        raise RelayError(f"--prices {a.prices}: give four numbers, READ,WRITTEN,CACHE_READ,"
+                         "CACHE_WRITE (USD a million tokens).", 2)
+    return dict(zip(("input", "output", "cache_read", "cache_write"), figures))
+
+
+def _spent(path):
+    """What the log says was spent already: its last spent_usd."""
+    if os.path.isdir(path):
+        raise RelayError(f"--log {path} is a folder; give a file for the relay's log (JSON lines, "
+                         "only added).", 2)
+    spent = 0.0
+    if not os.path.exists(path):
+        return spent
+    with open(path, encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                event = None
+            if not isinstance(event, dict) or "event" not in event:
+                raise RelayError(f"{path}, line {number}, is not a line of the relay's log; give "
+                                 "its own log, or a new file.", 4)
+            if isinstance(event.get("spent_usd"), (int, float)):
+                spent = float(event["spent_usd"])
+    return spent
+
+
+def _shown(number):
+    return f"{number:g}"
+
+
+class _Relay:
+    def __init__(self, a, machine, settings_path, clock, sleep):
+        self.a, self.clock, self.sleep = a, clock, sleep
+        self.program = os.path.join(machine.server_tools, "server-run")
+        if not os.access(self.program, os.X_OK):
+            raise RelayError(f"server-tools' server-run is not in {machine.server_tools}; clone "
+                             f"server-tools there, or set SERVER_TOOLS in {settings_path} to the "
+                             "folder it is in.", 20)
+        self.base = [self.program, "--settings", machine.server_settings]
+        if machine.server:
+            self.base += ["--server", machine.server]
+
+    def wait_line(self):
+        return [*self.base, "--timeout", "15m", "--args", "sh", "-c", WAITER, "sh",
+                self.a.handover, str(self.a.wait_seconds)]
+
+    def write_line(self, k):
+        return [*self.base, "--stdin", "--args", "sh", "-c", WRITER, "sh",
+                f"{self.a.handover.rstrip('/')}/answer-{k}.json"]
+
+    def server_run(self, line, given=None):
+        """server-run's output, retried after a failure; six failures in a row end the relay."""
+        for tried in range(1, _FAILURES + 1):
+            done = subprocess.run(line, input=given, capture_output=True, text=True, check=False)
+            if done.returncode == 0:
+                return done.stdout
+            said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
+            if tried < _FAILURES:
+                self.sleep(30)
+        raise RelayError(f"server-run failed {_FAILURES} times in a row (exit {done.returncode}: "
+                         f"{said}); the relay stopped. Run it again when the server can be "
+                         "reached: the attempt waits, and asks again.", 23)
+
+
+def _log(path, **event):
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+def _request(text, k):
+    try:
+        body = json.loads(text)
+    except ValueError:
+        body = None
+    if not (isinstance(body, dict) and isinstance(body.get("messages"), list)
+            and isinstance(body.get("max_tokens"), int)):
+        return None, (f"request {k} is not a request the relay can read (JSON with model, "
+                      "max_tokens and messages)")
+    return body, None
+
+
+def _run(a, clock, sleep):
+    budget = _budget(a.budget)
+    prices = _prices(a)
+    home = os.path.expanduser("~")
+    settings_path = a.settings or os.path.join(home, ".model-bench-tools.conf")
+    try:
+        machine = read_machine(settings_path, home)
+    except RoundError as error:
+        raise RelayError(error.message, error.code) from None
+    spent = _spent(a.log)
+    key = None
+    try:
+        key = claude.key_from_environment()
+    except claude.ClaudeError as error:
+        raise RelayError(str(error), 5) from None
+    relay = _Relay(a, machine, settings_path, clock, sleep)
+    if a.dry_run:
+        print("claude-relay: would wait for each request with:")
+        print("  " + shlex.join(relay.wait_line()))
+        print(f"would ask {a.model} at effort {a.effort} at {a.api}/v1/messages, budget USD "
+              f"{_shown(budget)} (USD {spent:.2f} spent before), and write each answer with:")
+        print("  " + shlex.join(relay.write_line("K")))
+        print("claude-relay: dry run: nothing asked or written.")
+        return 0
+    _log(a.log, event="start", model=a.model, effort=a.effort, budget_usd=budget, api=a.api,
+         handover=a.handover, prices=prices)
+    print(f"claude-relay: {a.model} at effort {a.effort}, budget USD {_shown(budget)} (USD "
+          f"{spent:.2f} spent before); turns handed over in {a.handover} on the server",
+          flush=True)
+    while True:
+        out = relay.server_run(relay.wait_line())
+        head, _, rest = out.partition("\n")
+        if head == "ended":
+            _log(a.log, event="ended", spent_usd=round(spent, 6))
+            print(f"claude-relay: the attempt ended; USD {spent:.2f} spent in all")
+            return 0
+        if not head.startswith("request "):
+            sleep(1)
+            continue
+        k = head.split()[1]
+        body, problem = _request(rest, k)
+        if problem:
+            answer = {"error": problem}
+            _log(a.log, event="error", request=int(k), error=problem)
+            print(f"request {k}: error: {problem}", flush=True)
+        elif spent >= budget:
+            why = f"the budget of USD {_shown(budget)} is reached (USD {spent:.2f} spent)"
+            relay.server_run(relay.write_line(k), json.dumps({"stop": why}))
+            _log(a.log, event="stop", request=int(k), spent_usd=round(spent, 6))
+            print(f"request {k}: {why}: told the attempt to stop")
+            print("claude-relay: the attempt was told to stop at the budget; run the relay again "
+                  "with a higher --budget before resuming it")
+            return 0
+        else:
+            started = clock()
+            try:
+                reply = claude.ask(a.api, claude.request(body, a.model, a.effort), key)
+            except claude.ClaudeError as error:
+                answer = {"error": str(error)}
+                _log(a.log, event="error", request=int(k), error=str(error))
+                print(f"request {k}: error: {error}", flush=True)
+            else:
+                text, reasoning, usage, finish = claude.answer(reply)
+                cost = claude.cost(usage, prices)
+                spent += cost
+                answer = {"text": text, "reasoning": reasoning, "usage": usage, "finish": finish}
+                _log(a.log, event="turn", request=int(k), finish=finish, usage=usage,
+                     seconds=round(clock() - started, 1), cost_usd=round(cost, 6),
+                     spent_usd=round(spent, 6))
+                read = sum(usage.get(name) or 0 for name in (
+                    "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                print(f"request {k}: {finish}, {read} in / {usage.get('output_tokens') or 0} out, "
+                      f"USD {cost:.4f} (USD {spent:.2f} of {_shown(budget)} spent)", flush=True)
+        relay.server_run(relay.write_line(k), json.dumps(answer, ensure_ascii=False))
+
+
+def main(argv=None, clock=time.monotonic, sleep=time.sleep):
+    try:
+        arguments = _parser().parse_args(argv)
+    except SystemExit as leaving:
+        if leaving.code == 0:
+            raise
+        return leaving.code if isinstance(leaving.code, int) else 2
+    try:
+        return _run(arguments, clock, sleep)
+    except RelayError as error:
+        print(f"claude-relay: {error.message}", file=sys.stderr)
+        return error.code
