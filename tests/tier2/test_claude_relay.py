@@ -408,3 +408,21 @@ def test_help_says_what_the_relay_does(capsys):
         main(["--help"])
     assert leaving.value.code == 0
     assert "Answer an attempt's turns" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_ended_left_by_an_earlier_stop_does_not_end_a_new_relay(bench, api):
+    address, got, _, steps = api
+    put(bench, 1)
+    (server(bench) / "answer-1.json").write_text('{"stop": "the budget"}', encoding="utf-8")
+    ended(bench)
+
+    def sleep(seconds):
+        if (server(bench) / "ended").exists():
+            os.remove(server(bench) / "ended")
+            put(bench, 2)
+
+    steps.append(ended)
+    assert main(arguments(bench, address), clock=ticks(), sleep=sleep) == 0
+    assert len(got) == 1
+    assert answer(bench, 2)["finish"] == "stop"

@@ -606,3 +606,106 @@ def test_says_plainly_when_the_job_was_taken_off_with_card_stop(bench, capsys):
     assert capsys.readouterr().err.endswith(
         "round: alpha-7b's job was stopped with card stop (card exit 128), before or while it ran: "
         "nothing is lost; run round again when the card is free, to carry on.\n")
+
+
+# --- Claude as one more model (PLAN.md, "The Claude reference attempt", step 2c; Settled 30) ---
+
+CLAUDE_ROUND = ROUND.replace("MODELS=alpha-7b beta.q4", "MODELS=alpha-7b claude").replace(
+    "OPTIONS_beta.q4=--top-k 20\n", "") + (
+    "CLAUDE_MODEL=claude-opus-5-5\nCLAUDE_EFFORT=high\nCLAUDE_BUDGET=20\n")
+CLAUDE_SETTINGS = json.dumps({"model": "claude-opus-5-5", "effort": "high", "budget_usd": 20.0,
+                              "relay": "claude-relay"})
+CLAUDE_LINE = ["python3", "-I", "/data/work/model-bench-tools/current/attempt",
+               "--settings", f"{R}/attempt.conf", "--task", f"{R}/task.md", "--given",
+               f"{R}/given", "--dir", f"{R}/attempts/claude", "--log", f"{R}/logs/claude.jsonl",
+               "--model", "claude-opus-5-5", "--handover", f"{R}/handover", "--model-settings",
+               CLAUDE_SETTINGS, "--think", "on", "--minutes", "480", "--turns", "0",
+               "--command-seconds", "300", "--checkers", "--max-context", "1000000",
+               "--temperature", "1.0", "--top-p", "0.95", "--carry-on"]
+CLAUDE_CARD = ["run", "--who", "model-bench-tools", "--name", "round a1b2c3 claude", "--limit",
+               "9h", "--stoppable", "--keeps", "alpha-7b", "--keeps", "beta.q4", "--keeps",
+               "painter", "--", *CLAUDE_LINE]
+
+
+@pytest.fixture
+def with_claude(bench):
+    folder = bench / "bench" / "round één"
+    (folder / "round.conf").write_text(CLAUDE_ROUND, encoding="utf-8")
+    attempt = bench / "stub" / "attempts" / "claude-opus-5-5"
+    attempt.mkdir(parents=True)
+    (attempt / "greet").write_text("#!/bin/sh\necho claude\n", encoding="utf-8")
+    (attempt / "README.md").write_text("# claude\n", encoding="utf-8")
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write(f"CLAUDE_RELAY={os.path.join(STUBS, 'claude-relay')}\n")
+    return bench
+
+
+def relay_line(bench):
+    return [os.path.join(STUBS, "claude-relay"), "--handover", f"{R}/handover", "--log",
+            str(bench / "work" / "claude-relay.jsonl"), "--budget", "20", "--model",
+            "claude-opus-5-5", "--effort", "high", "--settings", str(bench / "machine.conf")]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_says_claudes_card_job_and_its_relay(with_claude, capsys):
+    assert run(with_claude, "--dry-run") == 0
+    out = capsys.readouterr().out
+    card = [tool(with_claude, "server-card"), "--settings", "/invented/servers.conf"]
+    assert ("would run claude on the card, its turns answered by claude-relay on this Mac:\n"
+            f"  {' '.join(map(shlex.quote, card + CLAUDE_CARD))}\n"
+            f"  {' '.join(map(shlex.quote, relay_line(with_claude)))}\n") in out
+    assert not (with_claude / "stub" / "relay.log").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_claude_runs_on_the_card_beside_its_relay_and_is_lettered_with_the_others(with_claude,
+                                                                                 capsys):
+    assert run(with_claude) == 0
+    assert (with_claude / "stub" / "relay.log").read_text().splitlines() == \
+        relay_line(with_claude)[1:]
+    card = [c for c in calls(with_claude) if c[0] == "server-card" and "run" in c]
+    assert card[-1][1:] == ["--settings", "/invented/servers.conf", *CLAUDE_CARD]
+    assert (with_claude / "work" / "claude" / "attempt" / "greet").exists()
+    assert "claude-relay: the stand-in started" in \
+        (with_claude / "work" / "claude-relay.out").read_text()
+    key = json.loads((with_claude / "keys" / "key-C-D.json").read_text())
+    assert sorted(key.values()) == ["alpha-7b", "claude"]
+    assert "claude: running on the card, its turns answered by claude-relay" in \
+        capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_relay_that_fails_is_named_with_its_output(with_claude, capsys):
+    (with_claude / "stub" / "relay-exit").write_text("23")
+    assert run(with_claude) == 0
+    assert (f"claude-relay ended with exit 23: see {with_claude / 'work' / 'claude-relay.out'}"
+            in capsys.readouterr().err)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_relay_still_running_after_the_job_is_stopped(with_claude, capsys, monkeypatch):
+    from modelbenchtools import round as round_module
+
+    monkeypatch.setattr(round_module, "RELAY_GRACE", 0.2)
+    (with_claude / "stub" / "relay-sleep").write_text("30")
+    assert run(with_claude) == 0
+    assert "claude-relay was still running two minutes after the job: stopped" in \
+        capsys.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("change, problem", [
+    (("CLAUDE_BUDGET=20\n", ""), "CLAUDE_BUDGET is missing (claude is in MODELS)"),
+    (("CLAUDE_EFFORT=high", "CLAUDE_EFFORT=extreme"),
+     "CLAUDE_EFFORT is 'extreme': give low, medium, high, xhigh or max"),
+    (("CLAUDE_BUDGET=20", "CLAUDE_BUDGET=lots"),
+     "CLAUDE_BUDGET is 'lots': give the most the attempt may cost, in US dollars, more than 0"),
+    (("MODELS=alpha-7b claude", "MODELS=alpha-7b beta.q4"),
+     "CLAUDE_MODEL is given, but claude is not in MODELS"),
+])
+def test_claudes_settings_are_checked(with_claude, capsys, change, problem):
+    folder = with_claude / "bench" / "round één"
+    (folder / "round.conf").write_text(CLAUDE_ROUND.replace(*change), encoding="utf-8")
+    assert run(with_claude, "--dry-run") == 2
+    assert capsys.readouterr().err == (f"round: {folder / 'round.conf'}: {problem}; fix the "
+                                       "round's settings and run again.\n")

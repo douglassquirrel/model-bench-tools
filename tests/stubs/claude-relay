@@ -1,0 +1,12 @@
+#!/bin/sh
+# A stand-in for claude-relay, for round's tests (PLAN.md, "The Claude reference attempt", step 2c). The
+# test's folder is ROUND_STUB. Its arguments go to "$ROUND_STUB/relay.log", one a line (a file of its own:
+# it runs beside the card job). With "$ROUND_STUB/relay-sleep" it sleeps that many seconds first; with
+# "$ROUND_STUB/relay-exit" it exits with the code it holds.
+stub=${ROUND_STUB:?ROUND_STUB is not set}
+: > "$stub/relay.log"
+for word in "$@"; do printf '%s\n' "$word" >> "$stub/relay.log"; done
+echo "claude-relay: the stand-in started"
+if [ -f "$stub/relay-sleep" ]; then sleep "$(cat "$stub/relay-sleep")"; fi
+if [ -f "$stub/relay-exit" ]; then exit "$(cat "$stub/relay-exit")"; fi
+exit 0
