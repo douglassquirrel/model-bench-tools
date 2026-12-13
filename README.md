@@ -517,8 +517,9 @@ attempt-report --help
 ```
 
 For lettered attempts, from each one's `attempt` log, it writes a new Markdown file saying for each
-letter, in the order given: how it ended (said done, stuck, the model stopped answering, or a limit
-reached) after how many answers and minutes; the one-command cut; how many of its command outputs
+letter, in the order given: how it ended (said done, stuck, the model stopped answering, stopped by
+the relay with its reason, as a Claude attempt is at its budget, or a limit reached; for an attempt
+carried on after a stop, how its last stretch ended) after how many answers and minutes; the one-command cut; how many of its command outputs
 hold a test run (`Ran N tests`) and the last as printed; whether the given files were unchanged; what
 changed from the start, for a mending round; and the harness's own counts (commands run empty, not
 run, cut at the limit, and answers cut at the length limit). It names no model and no log's path.
@@ -529,6 +530,7 @@ run, cut at the limit, and answers cut at the length limit). It names no model a
 - `--before LETTER=FILE...`: the last three lines of FILE that are not blank, shown as the run before
   (the whole suite on the program before it was mended).
 - `--dry-run`: read every log and check everything; write nothing.
+- A shortened flag (`--ou`, `--dry`) is refused (exit 2), never read as the full one.
 
 ```
 $ attempt-report M=log-1.jsonl N=log-2.jsonl --mends M=K N=L --out report.md
@@ -1030,6 +1032,9 @@ prompt.
   attempt through the same harness and sandbox, its turns answered by the new `claude-relay` on the Mac, which asks
   Claude's API with a capped key from a secret set. `attempt` gains `--handover`, `--model-settings` and `--carry-on`
   (nothing changes without them). Run such a round through `secrets run anthropic`; it costs money.
+- 13 December 2026: `attempt-report` says "stopped by the relay" and the reason for an attempt the relay stopped at its
+  budget (it said "a limit was reached" before); for one carried on after a stop, how its last stretch ended. It refuses
+  a shortened flag (`--ou` for `--out`), where before it read one as the full flag.
 
 ## Contributing
 

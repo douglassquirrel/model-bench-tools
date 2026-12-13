@@ -21,6 +21,11 @@ def _ending(events):
         return "said it was done"
     if "stuck" in kinds:
         return "stuck (nine answers in a row with no block)"
+    resumed = [i for i, kind in enumerate(kinds) if kind == "resume"]
+    last_stretch = events[resumed[-1] if resumed else 0:]
+    stops = [event for event in last_stretch if event["event"] == "stopped"]
+    if stops:
+        return f'stopped by the relay ("{stops[-1].get("why", "")}")'
     trailing = 0
     for kind in reversed(kinds):
         if kind == "error":
@@ -92,7 +97,7 @@ def section(letter, events, suite=(), mends=None, before=None):
 
 def _parser():
     parser = argparse.ArgumentParser(
-        prog="attempt-report",
+        prog="attempt-report", allow_abbrev=False,
         description="Say how each lettered attempt ended, from its attempt log, naming no model.")
     parser.add_argument("attempts", metavar="LETTER=LOG", nargs="+",
                         help="a lettered attempt and its attempt log")

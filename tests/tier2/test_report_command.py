@@ -105,7 +105,6 @@ def test_a_missing_option_is_bad_arguments_without_a_traceback(capsys):
     assert "the following arguments are required: --out" in err and "Traceback" not in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("shortened", ["--ou", "--dry", "--suit"])
 def test_a_shortened_flag_is_refused_never_read_as_another(tmp_path, logs, capsys, shortened):
     out = tmp_path / "report.md"
