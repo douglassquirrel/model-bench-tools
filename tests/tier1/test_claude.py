@@ -16,7 +16,6 @@ BODY = {"model": "claude", "messages": TALK, "max_tokens": 30000, "temperature":
         "top_p": 0.95, "chat_template_kwargs": {"enable_thinking": True}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_turn_becomes_one_messages_request_with_the_rules_as_the_system_prompt():
     talk = [dict(message) for message in TALK]
     assert claude.request(dict(BODY, messages=talk), "claude-opus-5-5", "high") == {
@@ -34,14 +33,12 @@ def test_a_turn_becomes_one_messages_request_with_the_rules_as_the_system_prompt
     assert talk == TALK
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_card_models_sampling_and_template_settings_are_not_sent():
     sent = claude.request(BODY, "claude-opus-5-5", "high")
     for name in ("temperature", "seed", "top_p", "chat_template_kwargs"):
         assert name not in sent
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_talk_with_no_system_message_is_sent_with_no_system_prompt():
     sent = claude.request(dict(BODY, messages=TALK[1:2]), "claude-opus-5-5", "medium")
     assert "system" not in sent
@@ -49,7 +46,6 @@ def test_a_talk_with_no_system_message_is_sent_with_no_system_prompt():
     assert sent["output_config"] == {"effort": "medium"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_reply_becomes_attempts_answer_text_no_reasoning_usage_and_finish():
     reply = {"type": "message", "stop_reason": "end_turn",
              "content": [{"type": "thinking", "thinking": "", "signature": "x"},
@@ -60,7 +56,6 @@ def test_the_reply_becomes_attempts_answer_text_no_reasoning_usage_and_finish():
                                     {"input_tokens": 120, "output_tokens": 40}, "stop")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("stop, finish", [("end_turn", "stop"), ("max_tokens", "length"),
                                           ("refusal", "refusal"), ("stop_sequence", "stop_sequence"),
                                           (None, "unknown")])
@@ -69,12 +64,10 @@ def test_each_stop_reason_has_its_finish(stop, finish):
     assert claude.answer(reply)[3] == finish
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_reply_with_no_text_is_an_empty_answer():
     assert claude.answer({"content": [], "stop_reason": "refusal", "usage": {}})[0] == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_turns_cost_counts_reading_writing_and_the_cache_at_the_models_prices():
     usage = {"input_tokens": 1_000_000, "output_tokens": 1_000_000,
              "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 1_000_000}
@@ -83,7 +76,6 @@ def test_a_turns_cost_counts_reading_writing_and_the_cache_at_the_models_prices(
                        claude.PRICES["claude-opus-5-5"]) == pytest.approx(0.018)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_usage_missing_a_count_costs_nothing_for_it():
     assert claude.cost({}, claude.PRICES["claude-opus-5-5"]) == 0
     assert claude.cost({"output_tokens": None}, claude.PRICES["claude-opus-5-5"]) == 0

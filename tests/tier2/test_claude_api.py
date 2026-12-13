@@ -27,7 +27,8 @@ def api():
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
             body = self.rfile.read(int(self.headers["Content-Length"]))
-            got.append((self.path, dict(self.headers), json.loads(body)))
+            got.append((self.path, {name.lower(): value for name, value in self.headers.items()},
+                        json.loads(body)))
             reply = json.dumps(answer["body"]).encode()
             self.send_response(answer["status"])
             self.send_header("Content-Type", "application/json")
@@ -46,7 +47,6 @@ def api():
     server.server_close()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_turn_is_posted_to_the_messages_address_with_the_key_and_the_version(api, monkeypatch):
     address, got, _ = api
     reached = []
@@ -63,11 +63,10 @@ def test_a_turn_is_posted_to_the_messages_address_with_the_key_and_the_version(a
     assert body == SENT
     assert headers["x-api-key"] == KEY
     assert headers["anthropic-version"] == "2026-10-21"
-    assert headers["Content-Type"] == "application/json"
+    assert headers["content-type"] == "application/json"
     assert reached == [("127.0.0.1", int(address.rsplit(":", 1)[1]))]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_refusal_by_the_api_is_a_plain_message_naming_the_status_never_the_key(api):
     address, _, answer = api
     answer.update(status=400, body={"type": "error", "error": {
@@ -79,7 +78,6 @@ def test_a_refusal_by_the_api_is_a_plain_message_naming_the_status_never_the_key
     assert KEY not in str(raised.value)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_error_body_that_is_not_json_is_still_a_plain_message(api, monkeypatch):
     address, _, answer = api
     answer.update(status=529, body="overloaded")
@@ -88,7 +86,6 @@ def test_an_error_body_that_is_not_json_is_still_a_plain_message(api, monkeypatc
     assert str(raised.value) == "Claude's API refused the turn (HTTP 529): overloaded"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_api_that_cannot_be_reached_is_a_plain_message():
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
@@ -99,7 +96,6 @@ def test_an_api_that_cannot_be_reached_is_a_plain_message():
                                         "reached (")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_key_comes_from_the_environment_and_its_absence_says_how_to_give_it(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
     assert claude.key_from_environment() == KEY
