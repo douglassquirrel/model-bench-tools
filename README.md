@@ -22,7 +22,7 @@ its answers' write, edit and run blocks is carried out, its commands only inside
 a Linux server that has bubblewrap and the model being served.
 
 Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`,
-`letter`, `attempt`, `attempt-report`, `round`, `mark` and `yardstick`.
+`letter`, `attempt`, `attempt-report`, `round` (with Claude as one more model), `claude-relay`, `mark` and `yardstick`.
 
 ## Requirements
 
@@ -486,6 +486,13 @@ are set), or after nine answers in a row with no block in them ("stuck").
   `--max-tokens N` (a turn's allowance; 30,000 with thinking, 16,000 without).
 - `--keep-reasoning`: each earlier answer goes back to the model with its reasoning.
 - `--resume`: carry on from the log, in the folder as it was left; the time already used counts.
+  `--carry-on`: `--resume` when the log is there, else start (for a job its queue may start again).
+- `--handover FOLDER`, in place of `--endpoint`: each turn's request is written whole to
+  `FOLDER/request-K.json` and the answer read from `answer-K.json` (waiting at most
+  `--handover-seconds`, 3600), for `claude-relay` to answer. An `{"error": ...}` answer is logged and
+  asked again; a `{"stop": ...}` answer ends the attempt cleanly (a `stopped` event; `--resume` carries
+  on). `FOLDER/ended` is written at the end. FOLDER must be outside `--dir`, which the model's commands
+  can read. `--model-settings JSON` records a relay's settings in the start event.
 - `--dry-run`: make every check and say what would run; ask and run nothing.
 
 The log is one JSON object a line, each with `t` (seconds since the start) and `event`: `start`,
@@ -598,6 +605,50 @@ same arguments to carry on:** a model that has ended is skipped, a job cut short
 The round's folder on the server is `SERVER_FOLDER/rounds/ID` (ID: the time and six random figures),
 removed once the attempts are lettered. Each model's job is named `round <6 figures> <service>` on the
 card. round never prints which model got which letter.
+
+**Claude as one more model** (the reference): put `claude` in MODELS, with a letter as for the others,
+and three more keys:
+
+```
+MODELS=q27-fp8 flash-nvfp4 claude
+LETTERS=K L M
+CLAUDE_MODEL=claude-opus-5-5      # Claude's model id
+CLAUDE_EFFORT=high                # low, medium, high, xhigh or max
+CLAUDE_BUDGET=20                  # the most Claude's attempt may cost, in US dollars
+```
+
+Claude's job runs the same `attempt` in the same sandbox, but as a card job that can be stopped and
+keeps every card service loaded (it needs no GPU, and unloads nothing), with `--handover` in place of
+an endpoint, `--max-context 1000000` and `--carry-on`. Meanwhile round runs `claude-relay` (below) on
+this Mac, which answers each turn by asking Claude's API; its log is `WORK/claude-relay.jsonl` and its
+output `WORK/claude-relay.out`. Run round through the key's secret set, so the relay has the key:
+
+```bash
+~/projects/code/lobster-tools-code/lobster-tools/secrets run anthropic --need ANTHROPIC_API_KEY -- ~/projects/code/model-bench-tools-code/model-bench-tools/round ROUND-FOLDER --work WORK --out OUT --key KEY
+```
+
+The Mac must stay awake while Claude's attempt runs. `CLAUDE_RELAY` in `--settings` names the relay
+(default: `claude-relay` in this checkout). OPTIONS for every model are given to Claude's attempt too,
+which records them; the relay sends none of them (Claude refuses sampling settings).
+
+### `claude-relay`: answer an attempt's turns by asking Claude
+
+```
+claude-relay --handover REMOTE_FOLDER --log FILE --budget USD [--model NAME] [--effort LEVEL]
+             [--prices R,W,CR,CW] [--api URL] [--settings FILE] [--wait-seconds N] [--dry-run]
+```
+
+Run on the Mac, usually by `round`. It waits for each request `attempt --handover` writes on the
+server, with one `server-run` (a small `sh` waiter, given as arguments: nothing is installed), asks
+Claude's Messages API, and writes the answer whole with another `server-run`. What Claude is sent:
+the rules as its system prompt and the talk so far, adaptive thinking at the effort given, automatic
+caching, and nothing of the card models' settings. The key comes only from `ANTHROPIC_API_KEY` (a
+secret set, through `secrets run`) and never leaves the Mac. Each turn's usage and cost (at the
+model's prices: known for `claude-opus-5-5`, else `--prices`) go to `--log`, JSON lines, only added; a
+new start reads it, so the budget counts what was spent before. At the budget the attempt is told to
+stop (it ends cleanly, to be resumed) and the relay ends; raise `--budget` and run both again. A
+Claude error is handed back as an error (the attempt asks again); `server-run` is retried, and six
+failures in a row end the relay. It ends when the attempt does.
 
 ### `mark`: blind marking of answers
 
@@ -769,6 +820,18 @@ again with the same arguments: it carries on from where it got.
 | 27 | a model's job did not end its attempt: the card could not start its service, the job was taken off with `card stop`, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end | read the messages above; run again to carry on |
 | 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
 
+`claude-relay`'s failures are one line on stderr starting `claude-relay:`.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | the attempt ended, or was told to stop at the budget (or, with `--dry-run`, every check passed) | at the budget: raise `--budget`, then run the relay and resume the attempt |
+| 2 | bad arguments: `--budget` not more than 0, `--prices` not four numbers, no prices known for the model, `--log` a folder, the machine settings refused | fix what the message names |
+| 4 | `--log` holds a line that is not the relay's | give its own log, or a new file |
+| 5 | `ANTHROPIC_API_KEY` is not set | run it through the key's secret set (`secrets run anthropic --need ANTHROPIC_API_KEY -- ...`) |
+| 20 | server-tools' `server-run` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
+| 23 | `server-run` failed six times in a row | run it again when the server can be reached: the attempt waits, and asks again |
+
+
 `mark`'s failures are one line on stderr starting `mark:`.
 
 | Code | Meaning | What to do |
@@ -795,8 +858,8 @@ has passed.
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 620 tests; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 614 that start no real program
+.venv/bin/pytest            # 704 tests; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 698 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -963,6 +1026,10 @@ prompt.
   in `lmt-batch`'s or `yardstick`'s form). With `--by`, every item line without the id or the field, and every marked item
   in no group, is named on stderr; a `--by` that finds no group at all is now refused (exit 2), where before it wrote a
   tally with no groups and said nothing.
+- 13 December 2026: `round` takes `claude` in MODELS (with `CLAUDE_MODEL`, `CLAUDE_EFFORT` and `CLAUDE_BUDGET`): Claude's
+  attempt through the same harness and sandbox, its turns answered by the new `claude-relay` on the Mac, which asks
+  Claude's API with a capped key from a secret set. `attempt` gains `--handover`, `--model-settings` and `--carry-on`
+  (nothing changes without them). Run such a round through `secrets run anthropic`; it costs money.
 
 ## Contributing
 
