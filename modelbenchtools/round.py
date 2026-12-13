@@ -15,10 +15,19 @@ import sys
 import tempfile
 
 from modelbenchtools import letter
-from modelbenchtools.roundconf import RoundError, allowance, job_name, read_machine, read_round
+from modelbenchtools.roundconf import (
+    CLAUDE,
+    RoundError,
+    allowance,
+    job_name,
+    read_machine,
+    read_round,
+)
 
 _REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152)}
 _UNREACHABLE = {"server-card": 143, "server-copy": 153}
+# How long round waits for claude-relay to end after Claude's job, before stopping it (seconds).
+RELAY_GRACE = 120
 
 
 def _parser():
@@ -56,8 +65,8 @@ class _Round:
 
     def __init__(self, a, now, rand, home):
         self.a = a
-        self.machine = read_machine(a.settings or os.path.join(home, ".model-bench-tools.conf"),
-                                    home)
+        self.machine_path = a.settings or os.path.join(home, ".model-bench-tools.conf")
+        self.machine = read_machine(self.machine_path, home)
         self.folder = a.round
         self.settings = read_round(os.path.join(self.folder, "round.conf"))
         self.given = os.path.join(self.folder, "given")
@@ -151,7 +160,12 @@ class _Round:
             raise RoundError("server-card services --json gave no list of services that round "
                              "can read; check server-tools' version.", 25) from None
         chosen = {}
+        # Claude's job keeps every card service loaded, so that it unloads nothing.
+        self.kept = [service["name"] for service in found["services"]]
         for model in self.settings.models:
+            if model == CLAUDE:
+                chosen[model] = {}
+                continue
             if model in unusable:
                 problem = f"{model} cannot be used: {unusable[model]}"
             elif model not in usable:
@@ -181,6 +195,58 @@ class _Round:
     def put_line(self):
         return self.tool("server-copy", "put", f"TEMP/{self.id}",
                          f"{self.machine.server_folder}/rounds")
+
+    def claude_line(self):
+        """Claude's job: a card job that can be stopped and keeps every service loaded, its
+        attempt handed over to claude-relay on this Mac (PLAN.md, "The Claude reference
+        attempt", 2c)."""
+        s, r, c = self.settings, self.remote, self.settings.claude
+        chosen = {"model": c["model"], "effort": c["effort"], "budget_usd": c["budget_usd"],
+                  "relay": "claude-relay"}
+        line = ["python3", "-I", f"{self.machine.server_folder}/current/attempt",
+                "--settings", f"{r}/attempt.conf", "--task", f"{r}/task.md"]
+        if self.has_given:
+            line += ["--given", f"{r}/given"]
+        line += ["--dir", f"{r}/attempts/{CLAUDE}", "--log", f"{r}/logs/{CLAUDE}.jsonl",
+                 "--model", c["model"], "--handover", f"{r}/handover",
+                 "--model-settings", json.dumps(chosen), "--think", s.think,
+                 "--minutes", str(s.minutes), "--turns", str(s.turns),
+                 "--command-seconds", str(s.command_seconds)]
+        if s.checkers:
+            line.append("--checkers")
+        line += ["--max-context", "1000000", *s.options[CLAUDE], "--carry-on"]
+        keeps = [word for name in self.kept for word in ("--keeps", name)]
+        return self.tool("server-card", "run", "--who", self.project,
+                         "--name", job_name(self.id, CLAUDE), "--limit", s.limit, "--stoppable",
+                         *keeps, "--", *line)
+
+    def relay_line(self):
+        c = self.settings.claude
+        return [self.machine.claude_relay, "--handover", f"{self.remote}/handover", "--log",
+                os.path.join(self.a.work, "claude-relay.jsonl"), "--budget", c["budget"],
+                "--model", c["model"], "--effort", c["effort"], "--settings", self.machine_path]
+
+    def _run_claude(self):
+        """Claude's job on the card, claude-relay beside it on this Mac; the job's exit code."""
+        os.makedirs(self.a.work, exist_ok=True)
+        out = os.path.join(self.a.work, "claude-relay.out")
+        with open(out, "a", encoding="utf-8") as handle:
+            relay = subprocess.Popen(self.relay_line(), stdin=subprocess.DEVNULL, stdout=handle,
+                                     stderr=subprocess.STDOUT)
+            code = subprocess.run(self.claude_line(), stdin=subprocess.DEVNULL,
+                                  check=False).returncode
+            try:
+                ended = relay.wait(timeout=RELAY_GRACE)
+            except subprocess.TimeoutExpired:
+                relay.terminate()
+                relay.wait()
+                print("round: claude-relay was still running two minutes after the job: stopped "
+                      f"(its output is in {out})", file=sys.stderr, flush=True)
+            else:
+                if ended:
+                    print(f"round: claude-relay ended with exit {ended}: see {out}",
+                          file=sys.stderr, flush=True)
+        return code
 
     def card_line(self, model, service, resume=False):
         s, r = self.settings, self.remote
@@ -216,6 +282,12 @@ class _Round:
             if self.ended_at_home(model):
                 print(f"{model} ended already: skipped")
                 continue
+            if model == CLAUDE:
+                print(f"would run {model} on the card, its turns answered by claude-relay on this "
+                      "Mac:")
+                print("  " + _quoted(self.claude_line()))
+                print("  " + _quoted(self.relay_line()))
+                continue
             print(f"would run {model} on the card:")
             print("  " + _quoted(self.card_line(model, services[model])))
         print(f"would then fetch each attempt into {self.a.work}, letter "
@@ -241,10 +313,15 @@ class _Round:
                           flush=True)
                     continue
                 resume = True
-            print(f"{model}: carrying on on the card from where it got (--resume)" if resume
-                  else f"{model}: running on the card", flush=True)
-            code = subprocess.run(self.card_line(model, services[model], resume),
-                                  stdin=subprocess.DEVNULL, check=False).returncode
+            if model == CLAUDE:
+                print(f"{model}: running on the card, its turns answered by claude-relay (its log "
+                      f"{os.path.join(self.a.work, 'claude-relay.jsonl')})", flush=True)
+                code = self._run_claude()
+            else:
+                print(f"{model}: carrying on on the card from where it got (--resume)" if resume
+                      else f"{model}: running on the card", flush=True)
+                code = subprocess.run(self.card_line(model, services[model], resume),
+                                      stdin=subprocess.DEVNULL, check=False).returncode
             if code:
                 self._job_failed(model, code)
             self._fetch(model)

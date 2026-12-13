@@ -122,6 +122,9 @@ def _parser():
                         help="make every check and say what would run; ask and run nothing")
     parser.add_argument("--resume", action="store_true",
                         help="carry on from the log, in the folder as it was left")
+    parser.add_argument("--carry-on", action="store_true",
+                        help="--resume when the log is there, else start: for a job its queue may "
+                        "start again from the beginning")
     parser.add_argument("--checkers", action="store_true",
                         help="put the settings' CHECKERS folder first on the sandbox's PATH")
     return parser
@@ -571,6 +574,8 @@ def main(argv=None, ask=_ask_over_http, clock=time.monotonic, sleep=time.sleep,
     except SystemExit as leaving:
         return leaving.code if isinstance(leaving.code, int) else 2
     try:
+        if arguments.carry_on:
+            arguments.resume = os.path.isfile(arguments.log)
         settings = _read_settings(arguments.settings)
         _check(arguments, settings)
         if arguments.dry_run:

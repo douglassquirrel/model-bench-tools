@@ -203,10 +203,11 @@ def _run(a, clock, sleep):
     print(f"claude-relay: {a.model} at effort {a.effort}, budget USD {_shown(budget)} (USD "
           f"{spent:.2f} spent before); turns handed over in {a.handover} on the server",
           flush=True)
+    answered = False
     while True:
         out = relay.server_run(relay.wait_line())
         head, _, rest = out.partition("\n")
-        if head == "ended":
+        if head == "ended" and answered:
             _log(a.log, event="ended", spent_usd=round(spent, 6))
             print(f"claude-relay: the attempt ended; USD {spent:.2f} spent in all")
             return 0
@@ -248,6 +249,7 @@ def _run(a, clock, sleep):
                 print(f"request {k}: {finish}, {read} in / {usage.get('output_tokens') or 0} out, "
                       f"USD {cost:.4f} (USD {spent:.2f} of {_shown(budget)} spent)", flush=True)
         relay.server_run(relay.write_line(k), json.dumps(answer, ensure_ascii=False))
+        answered = True
 
 
 def main(argv=None, clock=time.monotonic, sleep=time.sleep):

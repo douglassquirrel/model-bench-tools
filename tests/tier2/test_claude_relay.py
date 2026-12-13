@@ -410,7 +410,6 @@ def test_help_says_what_the_relay_does(capsys):
     assert "Answer an attempt's turns" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ended_left_by_an_earlier_stop_does_not_end_a_new_relay(bench, api):
     address, got, _, steps = api
     put(bench, 1)

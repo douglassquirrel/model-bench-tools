@@ -208,14 +208,12 @@ def test_the_dry_run_names_the_handover_folder(setup, capsys):
     assert not (setup / "handover").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_carry_on_starts_an_attempt_when_there_is_no_log(setup):
     code, _ = run(setup, [said("<done/>")], "--carry-on")
     assert code == 0
     assert [e["event"] for e in events(setup)] == ["start", "answer", "done", "end"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_carry_on_resumes_an_attempt_when_its_log_is_there(setup):
     run(setup, [said("<run>true</run>"), {"stop": "the budget is reached"}])
     code, _ = run(setup, [said("<done/>")], "--carry-on")

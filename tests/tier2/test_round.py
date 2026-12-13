@@ -646,7 +646,6 @@ def relay_line(bench):
             "claude-opus-5-5", "--effort", "high", "--settings", str(bench / "machine.conf")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_claudes_card_job_and_its_relay(with_claude, capsys):
     assert run(with_claude, "--dry-run") == 0
     out = capsys.readouterr().out
@@ -657,7 +656,6 @@ def test_a_dry_run_says_claudes_card_job_and_its_relay(with_claude, capsys):
     assert not (with_claude / "stub" / "relay.log").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claude_runs_on_the_card_beside_its_relay_and_is_lettered_with_the_others(with_claude,
                                                                                  capsys):
     assert run(with_claude) == 0
@@ -669,12 +667,12 @@ def test_claude_runs_on_the_card_beside_its_relay_and_is_lettered_with_the_other
     assert "claude-relay: the stand-in started" in \
         (with_claude / "work" / "claude-relay.out").read_text()
     key = json.loads((with_claude / "keys" / "key-C-D.json").read_text())
-    assert sorted(key.values()) == ["alpha-7b", "claude"]
+    assert sorted(os.path.basename(os.path.dirname(path)) for path in key.values()) == [
+        "alpha-7b", "claude"]
     assert "claude: running on the card, its turns answered by claude-relay" in \
         capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_relay_that_fails_is_named_with_its_output(with_claude, capsys):
     (with_claude / "stub" / "relay-exit").write_text("23")
     assert run(with_claude) == 0
@@ -682,7 +680,6 @@ def test_a_relay_that_fails_is_named_with_its_output(with_claude, capsys):
             in capsys.readouterr().err)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_relay_still_running_after_the_job_is_stopped(with_claude, capsys, monkeypatch):
     from modelbenchtools import round as round_module
 
@@ -693,7 +690,6 @@ def test_a_relay_still_running_after_the_job_is_stopped(with_claude, capsys, mon
         capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("change, problem", [
     (("CLAUDE_BUDGET=20\n", ""), "CLAUDE_BUDGET is missing (claude is in MODELS)"),
     (("CLAUDE_EFFORT=high", "CLAUDE_EFFORT=extreme"),
@@ -709,3 +705,16 @@ def test_claudes_settings_are_checked(with_claude, capsys, change, problem):
     assert run(with_claude, "--dry-run") == 2
     assert capsys.readouterr().err == (f"round: {folder / 'round.conf'}: {problem}; fix the "
                                        "round's settings and run again.\n")
+
+
+def test_claudes_job_has_no_given_or_checkers_when_the_round_has_none(with_claude, capsys):
+    folder = with_claude / "bench" / "round één"
+    for name in os.listdir(folder / "given"):
+        os.remove(folder / "given" / name)
+    os.rmdir(folder / "given")
+    (folder / "round.conf").write_text(CLAUDE_ROUND.replace("CHECKERS=yes", "CHECKERS=no"),
+                                       encoding="utf-8")
+    assert run(with_claude, "--dry-run") == 0
+    line = next(line for line in capsys.readouterr().out.splitlines() if "--handover" in line
+            and "server-card" in line)
+    assert "--given" not in line and "--checkers" not in line

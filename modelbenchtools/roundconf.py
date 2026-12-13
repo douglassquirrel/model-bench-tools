@@ -1,6 +1,7 @@
 """Reading a round's round.conf and this machine's settings for round (PLAN.md, "round in detail").
 Both are KEY=value lines, read and never run."""
 
+import os
 import re
 import shlex
 from dataclasses import dataclass
@@ -17,6 +18,10 @@ _SERVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _LETTER = re.compile(r"[A-Z]{1,2}")
 _WHOLE = re.compile(r"[0-9]+")
 _DURATION = re.compile(r"[0-9]+(\.[0-9]+)?[smh]")
+CLAUDE = "claude"
+CLAUDE_KEYS = ("CLAUDE_MODEL", "CLAUDE_EFFORT", "CLAUDE_BUDGET")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+_RELAY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "claude-relay")
 
 
 class RoundError(Exception):
@@ -40,6 +45,7 @@ class Round:
     limit: str
     checkers: bool
     options: dict
+    claude: dict = None
 
 
 @dataclass
@@ -51,6 +57,7 @@ class Machine:
     bwrap: str
     checkers_folder: str
     python_said: str
+    claude_relay: str = ""
 
 
 def _parse(text, refuse, known=None):
@@ -84,8 +91,8 @@ def read_round(path):
     except FileNotFoundError:
         raise RoundError(f"no round.conf at {path}; write the round's settings there (README, "
                          "\"round\").", 2) from None
-    values = _parse(text, refuse, lambda key: key in NEEDED or key == "OPTIONS"
-                    or key.startswith("OPTIONS_"))
+    values = _parse(text, refuse, lambda key: key in NEEDED or key in CLAUDE_KEYS
+                    or key == "OPTIONS" or key.startswith("OPTIONS_"))
     for key in NEEDED:
         if key not in values:
             refuse(f"{key} is missing")
@@ -128,7 +135,32 @@ def read_round(path):
     return Round(models=models, letters=letters, files=files, think=values["THINK"],
                  minutes=int(values["MINUTES"]), turns=int(values["TURNS"]),
                  command_seconds=int(values["COMMAND_SECONDS"]), limit=values["LIMIT"],
-                 checkers=values["CHECKERS"] == "yes", options=options)
+                 checkers=values["CHECKERS"] == "yes", options=options,
+                 claude=_claude(values, models, refuse))
+
+
+def _claude(values, models, refuse):
+    """Claude's settings, when claude is in MODELS (PLAN.md, "The Claude reference attempt")."""
+    given = [key for key in CLAUDE_KEYS if key in values]
+    if CLAUDE not in models:
+        if given:
+            refuse(f"{given[0]} is given, but claude is not in MODELS")
+        return None
+    for key in CLAUDE_KEYS:
+        if key not in values:
+            refuse(f"{key} is missing (claude is in MODELS)")
+    if values["CLAUDE_EFFORT"] not in EFFORTS:
+        refuse(f"CLAUDE_EFFORT is {values['CLAUDE_EFFORT']!r}: give {', '.join(EFFORTS[:-1])} or "
+               f"{EFFORTS[-1]}")
+    try:
+        budget = float(values["CLAUDE_BUDGET"])
+    except ValueError:
+        budget = 0
+    if budget <= 0:
+        refuse(f"CLAUDE_BUDGET is {values['CLAUDE_BUDGET']!r}: give the most the attempt may "
+               "cost, in US dollars, more than 0")
+    return {"model": values["CLAUDE_MODEL"], "effort": values["CLAUDE_EFFORT"],
+            "budget": values["CLAUDE_BUDGET"], "budget_usd": budget}
 
 
 def _names(value, key, refuse):
@@ -189,7 +221,8 @@ def read_machine(path, home):
         server_folder=values.get("SERVER_FOLDER", "/data/work/model-bench-tools"),
         bwrap=values.get("BWRAP", "/usr/bin/bwrap"),
         checkers_folder=values.get("CHECKERS_FOLDER", "/usr/local/lib/code-checkers/bin"),
-        python_said=values.get("PYTHON_SAID", "3.14"))
+        python_said=values.get("PYTHON_SAID", "3.14"),
+        claude_relay=values.get("CLAUDE_RELAY", _RELAY))
     if not found.server_folder.startswith("/"):
         refuse(f"SERVER_FOLDER is {found.server_folder!r}: give the folder's whole path on the "
                "server, starting /")
