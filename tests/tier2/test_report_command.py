@@ -103,3 +103,18 @@ def test_a_missing_option_is_bad_arguments_without_a_traceback(capsys):
     assert main(["M=x.jsonl"]) == 2
     err = capsys.readouterr().err
     assert "the following arguments are required: --out" in err and "Traceback" not in err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("shortened", ["--ou", "--dry", "--suit"])
+def test_a_shortened_flag_is_refused_never_read_as_another(tmp_path, logs, capsys, shortened):
+    out = tmp_path / "report.md"
+    argv = [f"M={logs[0]}", "--out", str(out), shortened]
+    if shortened == "--ou":
+        argv = [f"M={logs[0]}", "--ou", str(out)]
+    elif shortened == "--suit":
+        argv += ["unittest"]
+    assert main(argv) == 2
+    err = capsys.readouterr().err
+    assert f"unrecognized arguments: {shortened}" in err or "required: --out" in err
+    assert "Traceback" not in err and not out.exists()

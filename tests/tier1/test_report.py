@@ -1,6 +1,8 @@
 """Tier 1: the part of the report for one attempt, from its log's events (PLAN.md, "Step 2",
 attempt-report). The events are invented."""
 
+import pytest
+
 from modelbenchtools.report import section
 
 SUITE_OK = ("[ran: python3 -m unittest -v test_prog test_new]\nexit 0\ntest_a ... ok\n"
@@ -101,3 +103,27 @@ def test_a_model_that_never_answered_at_all():
     errors = [{"t": 1.0, "event": "error", "turn": 1, "error": "refused"}] * 6
     assert "- Ended: the model stopped answering after 12 answers, 37.5 min." in section(
         "H", log(*errors))
+
+
+BUDGET = "the budget of USD 5 is reached (USD 5.01 spent)"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_attempt_the_relay_stopped_says_so_and_why():
+    stopped = {"t": 3.0, "event": "stopped", "turn": 1, "why": BUDGET}
+    assert (f'- Ended: stopped by the relay ("{BUDGET}") after 12 answers, 37.5 min.'
+            in section("C", log(answer(1), results(1, "x"), stopped)))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stopped_attempt_carried_on_ends_as_its_last_stretch_did():
+    stopped = {"t": 3.0, "event": "stopped", "turn": 1, "why": "first stop"}
+    middle_end = {"t": 3.5, "event": "end", "turn": 1, "minutes": 0.1}
+    resume = {"t": 4.0, "event": "resume", "turn": 1, "used_minutes": 0.1}
+    carried_on = [answer(1), results(1, "x"), stopped, middle_end, resume, answer(2),
+                  results(2, "y")]
+    assert "- Ended: did not say done (a limit was reached) after 12 answers, 37.5 min." in section(
+        "C", log(*carried_on))
+    again = {"t": 5.0, "event": "stopped", "turn": 2, "why": BUDGET}
+    assert (f'- Ended: stopped by the relay ("{BUDGET}") after 12 answers, 37.5 min.'
+            in section("C", log(*carried_on, again)))
