@@ -1,0 +1,33 @@
+#!/bin/sh
+# A stand-in for server-tools' server-run --args, for claude-relay's tests (PLAN.md, "The Claude reference
+# attempt", step 2b). The test's folder is ROUND_STUB: a server path P is "$ROUND_STUB/server$P", so each
+# argument after --args that starts with / is run as that path. Each call's arguments go to
+# "$ROUND_STUB/calls.log", one a line, after a line "--- server-run". While "$ROUND_STUB/server-run-fails"
+# holds a number above 0, a call fails as ssh does (exit 255), counting it down. Standard input is passed on
+# only with --stdin, as server-run does.
+stub=${ROUND_STUB:?ROUND_STUB is not set}
+echo "--- server-run" >> "$stub/calls.log"
+for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
+stdin=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --settings|--server|--timeout) shift 2 ;;
+    --stdin) stdin=1; shift ;;
+    --args) shift; break ;;
+    *) echo "server-run: the stand-in takes only --args" >&2; exit 2 ;;
+  esac
+done
+if [ -f "$stub/server-run-fails" ] && [ "$(cat "$stub/server-run-fails")" -gt 0 ]; then
+  echo $(( $(cat "$stub/server-run-fails") - 1 )) > "$stub/server-run-fails"
+  echo "ssh: connect to host 203.0.113.7 port 22: Operation timed out" >&2
+  exit 255
+fi
+first=1
+for word in "$@"; do
+  if [ -n "$first" ]; then set --; first=; fi
+  case $word in
+    /*) set -- "$@" "$stub/server$word" ;;
+    *) set -- "$@" "$word" ;;
+  esac
+done
+if [ -n "$stdin" ]; then exec "$@"; else exec "$@" < /dev/null; fi
