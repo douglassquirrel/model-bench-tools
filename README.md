@@ -607,7 +607,7 @@ mark sheets --items FILE --sets NAME=FILE... --out FOLDER --key FILE [--context 
 mark run    --brief FILE --sheet FILE --out FILE [--pairs] [--images FILE...] [--model NAME]
             [--budget USD] [--claude PROGRAM]
 mark tally  --key FILE --marks FILE... --scheme FILE --out FILE [--sheets FILE... --again FILE]
-            [--items FILE --by FIELD] [--group-pattern=REGEX] [--item-prefix TEXT]
+            [--items FILE --by FIELD [--id FIELD]] [--group-pattern=REGEX] [--item-prefix TEXT]
             [--earlier-key FILE --earlier-marks FILE...] [--pairs [--item-from-name=REGEX]]
 ```
 
@@ -635,7 +635,9 @@ For answers that are not code (answers to questions, notes, readings), marked si
   twice** (neither counted); an answer with no mark is **missing**. Each is listed, and nothing is
   filled in. For each set: the answers marked, the count of each mark, for each `lists` field the
   answers with any entry and the entries in all, and for each `means` field its mean. By group too:
-  `--items` and `--by FIELD`, or `--group-pattern=REGEX` (the first group of a pattern on the item's
+  `--items` and `--by FIELD` (the items' id in `--id FIELD`, default `item`: give `--id id` for items in the form
+  `lmt-batch` and `yardstick` write; every `--items` line without the id or the `--by` field, and every marked item in no
+  group, is named on stderr, and no group at all is refused), or `--group-pattern=REGEX` (the first group of a pattern on the item's
   id; write it with `=` when it starts with `-`). `--item-prefix` reads a key whose items carry a
   prefix (`test/12-en-plain`), and expects only the key's items with it. `--earlier-key` and
   `--earlier-marks` say how often an earlier marking of the same answers gave the same mark.
@@ -772,7 +774,7 @@ again with the same arguments: it carries on from where it got.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done (for `run`, even with marks missing: the tally names them) | |
-| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, a file not there | fix what the message names |
+| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--by` finding no group (no `--items` line with both the id field and the `--by` field: see `--id`), `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, a file not there | fix what the message names |
 | 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again) | give a new name |
 | 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers` | look at the file the message names |
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
@@ -957,6 +959,10 @@ prompt.
 - 12 December 2026: new command `yardstick`: puts a jobs file in `lmt-batch`'s form, with its pictures,
   to a fresh Claude a question, and writes the answers in `lmt-batch`'s answer form for `mark sheets
   --id id` (README, "yardstick"). It costs money. Nothing in `mark` changed.
+- 13 December 2026: `mark tally --id FIELD` names the items' id field for `--by` (default `item`; give `--id id` for items
+  in `lmt-batch`'s or `yardstick`'s form). With `--by`, every item line without the id or the field, and every marked item
+  in no group, is named on stderr; a `--by` that finds no group at all is now refused (exit 2), where before it wrote a
+  tally with no groups and said nothing.
 
 ## Contributing
 

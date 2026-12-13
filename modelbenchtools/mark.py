@@ -69,6 +69,8 @@ def _parser():
                        help="a new sheet of the items to mark again (needs --sheets)")
     tally.add_argument("--items", metavar="FILE", help="JSON lines of items, for --by")
     tally.add_argument("--by", metavar="FIELD", help="tally by this field of each item too")
+    tally.add_argument("--id", metavar="FIELD", default="item",
+                       help="the id field of each line of --items (item)")
     tally.add_argument("--group-pattern", metavar="REGEX",
                        help="tally by the first group of this pattern on each item too")
     tally.add_argument("--item-prefix", metavar="TEXT", default="",
@@ -230,13 +232,45 @@ def _agreement(tally, earlier_key_path, earlier_paths):
     return "\n".join(lines) + "\n"
 
 
+def _first_five(names):
+    return ", ".join(names[:5]) + (", …" if len(names) > 5 else "")
+
+
+def _by(tally, a):
+    """{item: group} from --items and --by; every gap named on stderr; no group at all refused
+    (Request 09, Settled 28)."""
+    of, no_id, no_field = {}, [], []
+    for number, item in _jsonl(a.items):
+        if not isinstance(item, dict) or a.id not in item:
+            no_id.append(str(number))
+        elif a.by not in item:
+            no_field.append(str(item[a.id]))
+        else:
+            of[tally.prefix + str(item[a.id])] = str(item[a.by])
+    if not of:
+        raise MarkError(f"--by {a.by} found no group: no line of {a.items} has both the id field "
+                        f"{a.id} and {a.by}; if the items name their id otherwise, give --id "
+                        "FIELD.", 2)
+    if no_id:
+        many = len(no_id) != 1
+        print(f"mark: {a.items}: {len(no_id)} line{'s' if many else ''} with no {a.id} field "
+              f"(line{'s' if many else ''} {_first_five(no_id)}), in no group.", file=sys.stderr)
+    if no_field:
+        many = len(no_field) != 1
+        print(f"mark: {a.items}: {len(no_field)} item{'s' if many else ''} with no {a.by} field "
+              f"({_first_five(no_field)}), in no group.", file=sys.stderr)
+    alone = sorted({tally.shown(row["_item"]) for row in tally.rows if row["_item"] not in of})
+    if alone:
+        many = len(alone) != 1
+        print(f"mark: {len(alone)} marked item{'s' if many else ''} in no {a.by} group "
+              f"({_first_five(alone)}): counted under All answers only.", file=sys.stderr)
+    return of
+
+
 def _groups(tally, a):
     sections = []
     if a.by:
-        of = {}
-        for _, item in _jsonl(a.items):
-            if isinstance(item, dict) and "item" in item and a.by in item:
-                of[tally.prefix + str(item["item"])] = str(item[a.by])
+        of = _by(tally, a)
         for group in sorted(set(of.values())):
             rows = [row for row in tally.rows if of.get(row["_item"]) == group]
             sections.append(f"## {a.by}: {group}\n\n" + tally.table(rows))

@@ -49,7 +49,6 @@ PICTURE_SECTION = "## kind: picture\n\n" + HEAD + "| alpha | 2 | 1 | 1 |\n| beta
 TEXT_SECTION = "## kind: text\n\n" + HEAD + "| alpha | 1 | 1 | 0 |\n| beta | 1 | 1 | 0 |\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tally_groups_by_a_field_of_items_whose_id_is_named_by_id(marked, capsys):
     assert tally(marked, "--id", "id") == 0
     text = report(marked)
@@ -57,7 +56,6 @@ def test_tally_groups_by_a_field_of_items_whose_id_is_named_by_id(marked, capsys
     assert capsys.readouterr().err == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_groups_are_those_a_pattern_on_the_ids_gives(marked, capsys):
     key = {f"{item}-{kind}": KEY[item] for item, kind in PICTURE.items()}
     (marked / "key.json").write_text(json.dumps(key), encoding="utf-8")
@@ -73,11 +71,10 @@ def test_the_groups_are_those_a_pattern_on_the_ids_gives(marked, capsys):
                  "--out", str(marked / "tally.md"), "--group-pattern=-([a-z]+)$"]) == 0
     by_pattern = report(marked)
     for kind in ("picture", "text"):
-        table = by_pattern.split(f"## {kind}\n\n")[1].split("\n\n")[0]
+        table = by_pattern.split(f"## {kind}\n\n")[1].split("\n\n")[0].rstrip("\n")
         assert f"## kind: {kind}\n\n{table}\n" in by_field
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_id_the_items_give_no_group_and_it_is_refused_writing_nothing(marked, capsys):
     write_jsonl(marked / "sheet.jsonl", [{"item": "q1", "answers": {"A": "x", "B": "y"}}])
     assert tally(marked, "--sheets", str(marked / "sheet.jsonl"),
@@ -89,7 +86,6 @@ def test_without_id_the_items_give_no_group_and_it_is_refused_writing_nothing(ma
     assert not (marked / "again.jsonl").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_item_lacking_the_by_field_is_named_and_the_rest_still_tallied(marked, capsys):
     write_jsonl(marked / "items.jsonl", [{"id": "q1", "kind": "picture"}, {"id": "q2"},
                                          {"id": "q3", "kind": "picture"}])
@@ -101,7 +97,6 @@ def test_an_item_lacking_the_by_field_is_named_and_the_rest_still_tallied(marked
         "mark: 1 marked item in no kind group (q2): counted under All answers only.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_lines_lacking_the_id_field_are_named_by_line_number(marked, capsys):
     write_jsonl(marked / "items.jsonl", [{"id": "q1", "kind": "picture"}, {"kind": "text"},
                                          {"id": "q3", "kind": "picture"}, {"kind": "text"}])
@@ -111,7 +106,6 @@ def test_lines_lacking_the_id_field_are_named_by_line_number(marked, capsys):
         "mark: 1 marked item in no kind group (q2): counted under All answers only.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marked_item_not_in_the_items_at_all_is_named_as_in_no_group(marked, capsys):
     write_jsonl(marked / "items.jsonl", [{"id": "q1", "kind": "picture"},
                                          {"id": "q2", "kind": "text"}])
@@ -120,7 +114,6 @@ def test_a_marked_item_not_in_the_items_at_all_is_named_as_in_no_group(marked, c
         "mark: 1 marked item in no kind group (q3): counted under All answers only.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_the_first_five_are_named(marked, capsys):
     key = {f"q{n}": {"A": "alpha", "B": "beta"} for n in range(1, 9)}
     (marked / "key.json").write_text(json.dumps(key), encoding="utf-8")
@@ -136,7 +129,6 @@ def test_only_the_first_five_are_named(marked, capsys):
         "answers only.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_item_prefix_is_put_before_the_id_read_from_the_field_named(marked, capsys):
     key = {"test/" + item: letters for item, letters in KEY.items()}
     (marked / "key.json").write_text(json.dumps(key), encoding="utf-8")
