@@ -80,7 +80,6 @@ def run(tmp_path, answers, *more, clock=None):
     return code, relay
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_turn_is_handed_over_as_the_request_it_would_post_and_the_answer_read_back(setup):
     code, relay = run(setup, [said('<write path="hello.txt">\nhello\n</write>'), said("<done/>")])
     assert code == 0
@@ -96,14 +95,12 @@ def test_each_turn_is_handed_over_as_the_request_it_would_post_and_the_answer_re
     assert log[1]["usage"] == USAGE and log[1]["finish"] == "stop"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_requests_are_numbered_and_each_written_whole(setup):
     run(setup, [said("<run>true</run>"), said("<done/>")])
     names = sorted(os.listdir(setup / "handover"))
     assert names == ["answer-1.json", "answer-2.json", "ended", "request-1.json", "request-2.json"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_error_answer_is_logged_and_the_turn_asked_again(setup):
     code, relay = run(setup, [{"error": "Claude's API refused the turn (HTTP 529): overloaded"},
                               said("<done/>")])
@@ -114,7 +111,6 @@ def test_an_error_answer_is_logged_and_the_turn_asked_again(setup):
     assert relay.requests[0]["messages"] == relay.requests[1]["messages"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_that_is_not_the_relays_form_is_logged_as_an_error(setup):
     code, _ = run(setup, ["not json", {"text": "no finish"}, said("<done/>")])
     assert code == 0
@@ -126,7 +122,6 @@ def test_an_answer_that_is_not_the_relays_form_is_logged_as_an_error(setup):
         "...}, {\"error\": ...} or {\"stop\": ...})")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_answer_ends_the_attempt_cleanly_and_resume_carries_on(setup, capsys):
     code, _ = run(setup, [said("<run>true</run>"),
                           {"stop": "the budget of USD 1 is reached (USD 1.02 spent)"}])
@@ -145,7 +140,6 @@ def test_a_stop_answer_ends_the_attempt_cleanly_and_resume_carries_on(setup, cap
     assert [m["role"] for m in relay.requests[0]["messages"]][-2:] == ["assistant", "user"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_answer_in_the_time_given_is_an_error_and_six_in_a_row_end_the_attempt(setup, capsys):
     code, _ = run(setup, [None] * 6, "--handover-seconds", "5", clock=Clock(step=1.0))
     assert code == 6
@@ -156,7 +150,6 @@ def test_no_answer_in_the_time_given_is_an_error_and_six_in_a_row_end_the_attemp
     assert (setup / "handover" / "ended").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_model_settings_given_are_recorded_in_the_start(setup):
     run(setup, [said("<done/>")], "--model-settings",
         '{"model": "claude-opus-5-5", "effort": "high", "budget_usd": 20}')
@@ -164,7 +157,6 @@ def test_the_model_settings_given_are_recorded_in_the_start(setup):
         "model": "claude-opus-5-5", "effort": "high", "budget_usd": 20}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more, message", [
     (["--model-settings", "[1]"], ("--model-settings [1]: give a JSON object, such as "
                                   "'{\"effort\": \"high\"}'.\n")),
@@ -181,7 +173,6 @@ def test_refusals_with_handover(setup, capsys, more, message):
     assert not (setup / "log.jsonl").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_neither_an_endpoint_nor_a_handover_folder_is_refused(setup, capsys):
     argv = arguments(setup)
     at = argv.index("--handover")
@@ -192,7 +183,6 @@ def test_neither_an_endpoint_nor_a_handover_folder_is_refused(setup, capsys):
         "over in with --handover FOLDER.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_handover_folder_inside_the_attempts_folder_is_refused(setup, capsys):
     argv = arguments(setup, handover="work/handover")
     assert main(argv, clock=Clock(), sleep=None) == 2
@@ -201,7 +191,6 @@ def test_a_handover_folder_inside_the_attempts_folder_is_refused(setup, capsys):
         "which the model's commands can read; give a folder outside it.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_new_attempt_refuses_a_handover_folder_holding_an_earlier_attempts_requests(setup,
                                                                                     capsys):
     (setup / "handover").mkdir()
@@ -212,7 +201,6 @@ def test_a_new_attempt_refuses_a_handover_folder_holding_an_earlier_attempts_req
         "folder, or --resume to carry on.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dry_run_names_the_handover_folder(setup, capsys):
     assert main(arguments(setup, "--dry-run"), clock=Clock(), sleep=None) == 0
     out = capsys.readouterr().out

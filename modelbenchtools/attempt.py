@@ -6,6 +6,7 @@ import argparse
 import difflib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,52 @@ KEYS = ("BWRAP", "CHECKERS", "PYTHON_SAID")
 _ERRORS_BEFORE_GIVING_UP = 5
 _EMPTY_BEFORE_STUCK = 8
 _SAMPLING = ("top_p", "top_k", "min_p", "presence_penalty")
+_REQUEST = re.compile(r"request-(\d+)\.json")
+_NOT_THE_FORM = ("is not an answer the relay writes ({\"text\": ...}, {\"error\": ...} or "
+                 "{\"stop\": ...})")
+
+
+class _RelayError(Exception):
+    """The relay gave no usable answer: logged and asked again, as an HTTP failure is."""
+
+
+class _Stopped(Exception):
+    """The relay said to stop (its budget reached): the attempt ends cleanly, to be resumed."""
+
+
+class _Handover:
+    """Each turn handed over in files (PLAN.md, "The Claude reference attempt", step 2a): the
+    request written whole to FOLDER/request-K.json, the relay's answer read from answer-K.json."""
+
+    def __init__(self, folder, sleep, clock, seconds):
+        self.folder, self.sleep, self.clock, self.seconds = folder, sleep, clock, seconds
+
+    def ask(self, _endpoint, body):
+        os.makedirs(self.folder, exist_ok=True)
+        k = 1 + max((int(found.group(1)) for found in map(_REQUEST.fullmatch,
+                                                           os.listdir(self.folder)) if found),
+                    default=0)
+        request = os.path.join(self.folder, f"request-{k}.json")
+        with open(request + ".tmp", "w", encoding="utf-8") as handle:
+            json.dump(body, handle, ensure_ascii=False)
+        os.replace(request + ".tmp", request)
+        answer, start = os.path.join(self.folder, f"answer-{k}.json"), self.clock()
+        while not os.path.exists(answer):
+            if self.clock() - start >= self.seconds:
+                raise _RelayError(f"no answer from the relay in {self.seconds} s ({answer})")
+            self.sleep(1)
+        try:
+            with open(answer, encoding="utf-8") as handle:
+                said = json.load(handle)
+        except ValueError:
+            said = None
+        if isinstance(said, dict) and isinstance(said.get("stop"), str):
+            raise _Stopped(said["stop"])
+        if isinstance(said, dict) and isinstance(said.get("error"), str):
+            raise _RelayError("the relay: " + said["error"])
+        if not (isinstance(said, dict) and isinstance(said.get("text"), str) and "finish" in said):
+            raise _RelayError(f"{answer} {_NOT_THE_FORM}")
+        return said["text"], said.get("reasoning") or "", said.get("usage") or {}, said["finish"]
 
 
 def _parser():
@@ -38,8 +85,16 @@ def _parser():
                         help="the attempt's folder, new or empty (unless --resume)")
     parser.add_argument("--log", metavar="FILE", required=True, help="the log, JSON lines")
     parser.add_argument("--model", metavar="NAME", required=True)
-    parser.add_argument("--endpoint", metavar="URL", required=True,
+    parser.add_argument("--endpoint", metavar="URL",
                         help="the model's chat completions address, the only one reached")
+    parser.add_argument("--handover", metavar="FOLDER",
+                        help="in place of --endpoint: each turn handed over in files there, for "
+                        "a relay to answer (claude-relay)")
+    parser.add_argument("--handover-seconds", type=int, default=3600, metavar="N",
+                        help="the longest wait for the relay's answer to one turn (3600)")
+    parser.add_argument("--model-settings", metavar="JSON",
+                        help="a JSON object recorded in the start event: the settings a relay "
+                        "sends for the model")
     parser.add_argument("--think", choices=("on", "off"), required=True)
     parser.add_argument("--minutes", type=float, default=120, help="0: no limit (120)")
     parser.add_argument("--turns", type=int, default=200, help="answers; 0: no limit (200)")
@@ -102,9 +157,31 @@ def _check(a, settings):
         if a.window <= answer + 4000:
             raise AttemptError(f"--window {a.window}: give the served window, more than "
                                f"--max-tokens ({answer}) and 4000 tokens.", 2)
-    if not a.endpoint.startswith(("http://", "https://")):
+    if a.endpoint and a.handover:
+        raise AttemptError("give --endpoint or --handover, not both.", 2)
+    if not (a.endpoint or a.handover):
+        raise AttemptError("give the model's address with --endpoint URL, or a folder to hand each "
+                           "turn over in with --handover FOLDER.", 2)
+    if a.endpoint and not a.endpoint.startswith(("http://", "https://")):
         raise AttemptError(f"--endpoint {a.endpoint}: give the model's http:// or https:// "
                            "address.", 2)
+    if a.handover:
+        if a.window is not None:
+            raise AttemptError("--window counts the talk at the endpoint's /tokenize, so it is not "
+                               "given with --handover; give --max-context instead.", 2)
+        inner, outer = os.path.abspath(a.handover), os.path.abspath(a.dir)
+        if os.path.commonpath([inner, outer]) == outer:
+            raise AttemptError(f"--handover {a.handover} is inside --dir {a.dir}, which the model's "
+                               "commands can read; give a folder outside it.", 2)
+    if a.model_settings is not None:
+        given = a.model_settings
+        try:
+            a.model_settings = json.loads(given)
+        except ValueError:
+            a.model_settings = None
+        if not isinstance(a.model_settings, dict):
+            raise AttemptError(f"--model-settings {given}: give a JSON object, such as "
+                               "'{\"effort\": \"high\"}'.", 2)
     if not os.path.isfile(a.task):
         raise AttemptError(f"no task file at {a.task}; give the task to send.", 2)
     try:
@@ -133,6 +210,10 @@ def _check(a, settings):
     if os.path.exists(a.log):
         raise AttemptError(f"{a.log} is there already; give a new log, or --resume to carry on "
                            "from it.", 3)
+    if a.handover and os.path.isdir(a.handover) and any(
+            _REQUEST.fullmatch(name) for name in os.listdir(a.handover)):
+        raise AttemptError(f"{a.handover} holds the requests of an earlier attempt; give a new "
+                           "folder, or --resume to carry on.", 3)
     if os.path.isdir(a.dir) and os.listdir(a.dir):
         raise AttemptError(f"{a.dir} is not empty; give a new folder, or --resume to carry on.",
                            3)
@@ -327,7 +408,9 @@ class _Run:
         return {"temperature": self.a.temperature, **{field: getattr(self.a, field)
                                                       for field in _SAMPLING},
                 "max_tokens": self.max_tokens(), "chat_template_kwargs": self.template_options(),
-                "keep_reasoning": self.a.keep_reasoning, "window": self.a.window}
+                "keep_reasoning": self.a.keep_reasoning, "window": self.a.window,
+                **({"model_settings": self.a.model_settings}
+                   if self.a.model_settings is not None else {})}
 
     def body(self, messages):
         body = {"model": self.a.model, "messages": messages, "max_tokens": self.max_tokens(),
@@ -367,6 +450,8 @@ class _Run:
         turn = 0
         if a.resume:
             turn = self.resume(messages)
+            if a.handover and os.path.exists(os.path.join(a.handover, "ended")):
+                os.remove(os.path.join(a.handover, "ended"))
         with open(a.log, "a", encoding="utf-8") as self.log_file:
             return self._carry_on(messages, turn, sleep)
 
@@ -380,13 +465,18 @@ class _Run:
         else:
             self.log(event="start", model=a.model, think=self.think,
                      command_seconds=a.command_seconds, settings=self.settings_logged())
-        gave_up = False
+        gave_up, stopped = False, None
         while ((not a.turns or turn < a.turns)
                and (not a.minutes or self.clock() - self.start < a.minutes * 60)):
             turn += 1
             messages = self.shorten(messages)
             try:
                 text, reasoning, usage, finish = self.ask(a.endpoint, self.body(messages))
+            except _Stopped as stop:
+                turn -= 1
+                stopped = str(stop)
+                self.log(event="stopped", turn=turn, why=stopped)
+                break
             except Exception as error:  # noqa: BLE001 - any failure to answer is logged alike
                 self.log(event="error", turn=turn, error=str(error)[:300])
                 sleep(5)
@@ -429,6 +519,16 @@ class _Run:
         minutes = round((self.clock() - self.start) / 60, 1)
         self.log(event="end", turn=turn, minutes=minutes)
         print(f"ended after {turn} answers, {minutes} min")
+        if a.handover:
+            os.makedirs(a.handover, exist_ok=True)
+            with open(os.path.join(a.handover, "ended"), "w", encoding="utf-8"):
+                pass
+        if stopped:
+            print(f"stopped: {stopped}; run again with --resume to carry on")
+        if gave_up and a.handover:
+            raise AttemptError(f"the relay did not answer six times in a row in {a.handover}; the "
+                               f"attempt ended (see the errors in {a.log}). Check that claude-relay "
+                               "is running, then run again with --resume.", 6)
         if gave_up:
             raise AttemptError(f"the model did not answer six times in a row at {a.endpoint}; "
                                f"the attempt ended (see the errors in {a.log}). Check that the "
@@ -459,7 +559,8 @@ def _say_dry_run(a):
     limits = (f"{a.turns} answers" if a.turns else "no answer limit") + ", " + (
         f"{a.minutes:g} minutes" if a.minutes else "no time limit")
     print(f"would run {a.model} (reasoning {a.think}) on {a.task} in {a.dir}, logging to "
-          f"{a.log}; limits: {limits}, {a.command_seconds} s a command; endpoint {a.endpoint}")
+          f"{a.log}; limits: {limits}, {a.command_seconds} s a command; "
+          + (f"turns handed over in {a.handover}" if a.handover else f"endpoint {a.endpoint}"))
     return 0
 
 
@@ -474,6 +575,8 @@ def main(argv=None, ask=_ask_over_http, clock=time.monotonic, sleep=time.sleep,
         _check(arguments, settings)
         if arguments.dry_run:
             return _say_dry_run(arguments)
+        if arguments.handover:
+            ask = _Handover(arguments.handover, sleep, clock, arguments.handover_seconds).ask
         return _Run(arguments, settings, ask, clock, count).run(sleep)
     except AttemptError as error:
         print(f"attempt: {error.message}", file=sys.stderr)
