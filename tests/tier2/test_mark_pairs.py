@@ -99,10 +99,7 @@ def test_files_of_one_object_each_take_their_item_from_their_name(paired):
     assert "| claude | 2 | 8 | 3.00 | 1 | 2 | 1 |\n" in text
 
 
-def test_pairs_refuse_an_earlier_marking_and_a_scheme_with_nothing_to_count(paired, capsys):
-    assert tally(paired, "--earlier-key", str(paired / "key.json"),
-                 "--earlier-marks", str(paired / "marks.jsonl")) == 2
-    assert capsys.readouterr().err == "mark: --earlier-key is not yet read with --pairs.\n"
+def test_pairs_refuse_a_scheme_with_nothing_to_count(paired, capsys):
     (paired / "scheme.json").write_text('{"pairs": true}', encoding="utf-8")
     assert tally(paired) == 4
     assert capsys.readouterr().err == (
@@ -192,3 +189,72 @@ def test_a_file_whose_name_gives_no_item_is_malformed(paired):
     (paired / "other.json").write_text(json.dumps(body), encoding="utf-8")
     assert tally(paired, "--item-from-name", r"marks-0*([0-9]+)\.json", marks=("other.json",)) == 0
     assert f"- ?: it has no item ({paired / 'other.json'}, line 1)\n" in report(paired)
+
+
+EARLIER_KEY = {"s1": {"A": "claude", "B": "miao"}, "s2": {"A": "miao", "B": "claude"},
+               "s3": {"A": "miao", "B": "claude"}}
+EARLIER = [{"item": "s1", "A": {}, "B": {}, "preferred": "A"},
+           {"item": "s2", "A": {}, "B": {}, "preferred": "B"},
+           {"item": "s3", "A": {}, "B": {}, "preferred": "B"}]
+
+
+@pytest.fixture
+def earlier(paired):
+    (paired / "earlier-key.json").write_text(json.dumps(EARLIER_KEY), encoding="utf-8")
+    write_jsonl(paired / "earlier.jsonl", EARLIER)
+    return ("--earlier-key", str(paired / "earlier-key.json"), "--earlier-marks",
+            str(paired / "earlier.jsonl"))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_pair_agreement_compares_what_was_preferred_through_each_markings_own_key(
+        paired, earlier, capsys):
+    assert tally(paired, *earlier) == 0
+    text = report(paired)
+    assert ("## Agreement with the earlier marking\n\n"
+            "- Same preference both times: 1 of 3 items (33%).\n"
+            "- s2: earlier claude, now equal\n"
+            "- s3: earlier claude, now miao\n"
+            "- claude: preferred both times 1, in the earlier only 2, in the later only 0\n"
+            "- miao: preferred both times 0, in the earlier only 0, in the later only 1\n") in text
+    assert "Not compared" not in text
+    assert capsys.readouterr().out.endswith(f"tally written to {paired / 'tally.md'}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_item_counted_in_only_one_marking_is_named_and_not_compared(paired, earlier):
+    write_jsonl(paired / "earlier.jsonl", EARLIER[:2] + [dict(EARLIER[2], preferred="C")])
+    assert tally(paired, *earlier) == 0
+    text = report(paired)
+    assert "- Same preference both times: 1 of 2 items (50%).\n" in text
+    assert "- Not compared (counted in only one of the two markings): s3\n" in text
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_two_markings_that_agree_throughout_agree_on_every_item(paired):
+    (paired / "earlier-key.json").write_text(json.dumps(KEY), encoding="utf-8")
+    write_jsonl(paired / "earlier.jsonl", PAIRS)
+    assert tally(paired, "--earlier-key", str(paired / "earlier-key.json"),
+                 "--earlier-marks", str(paired / "earlier.jsonl")) == 0
+    assert "- Same preference both times: 3 of 3 items (100%).\n" in report(paired)
+    assert "earlier miao" not in report(paired) and "earlier claude" not in report(paired)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("which", [1, 3])
+def test_one_of_the_two_earlier_options_alone_is_refused_with_pairs(paired, earlier, capsys,
+                                                                    which):
+    assert tally(paired, earlier[which - 1], earlier[which]) == 2
+    assert capsys.readouterr().err == "mark: --earlier-key and --earlier-marks go together.\n"
+    assert not (paired / "tally.md").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_pair_agreement_needs_a_preferred_field_in_the_scheme(paired, earlier, capsys):
+    (paired / "scheme.json").write_text(json.dumps({"pairs": True, "sums": ["accuracy"]}),
+                                        encoding="utf-8")
+    assert tally(paired, *earlier) == 2
+    assert capsys.readouterr().err == (
+        "mark: --earlier-key with --pairs compares what was preferred: give a \"preferred\" field "
+        "in the scheme.\n")
+    assert not (paired / "tally.md").exists()
