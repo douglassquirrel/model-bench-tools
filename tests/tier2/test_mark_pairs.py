@@ -196,17 +196,19 @@ EARLIER_KEY = {"s1": {"A": "claude", "B": "miao"}, "s2": {"A": "miao", "B": "cla
 EARLIER = [{"item": "s1", "A": {}, "B": {}, "preferred": "A"},
            {"item": "s2", "A": {}, "B": {}, "preferred": "B"},
            {"item": "s3", "A": {}, "B": {}, "preferred": "B"}]
+# The later marking with its third pair whole: the shared PAIRS leaves B out of it, so it is not counted.
+WHOLE = PAIRS[:2] + [dict(PAIRS[2], B={"accuracy": 1})]
 
 
 @pytest.fixture
 def earlier(paired):
+    write_jsonl(paired / "marks.jsonl", WHOLE)
     (paired / "earlier-key.json").write_text(json.dumps(EARLIER_KEY), encoding="utf-8")
     write_jsonl(paired / "earlier.jsonl", EARLIER)
     return ("--earlier-key", str(paired / "earlier-key.json"), "--earlier-marks",
             str(paired / "earlier.jsonl"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_pair_agreement_compares_what_was_preferred_through_each_markings_own_key(
         paired, earlier, capsys):
     assert tally(paired, *earlier) == 0
@@ -221,7 +223,6 @@ def test_pair_agreement_compares_what_was_preferred_through_each_markings_own_ke
     assert capsys.readouterr().out.endswith(f"tally written to {paired / 'tally.md'}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_item_counted_in_only_one_marking_is_named_and_not_compared(paired, earlier):
     write_jsonl(paired / "earlier.jsonl", EARLIER[:2] + [dict(EARLIER[2], preferred="C")])
     assert tally(paired, *earlier) == 0
@@ -230,17 +231,16 @@ def test_an_item_counted_in_only_one_marking_is_named_and_not_compared(paired, e
     assert "- Not compared (counted in only one of the two markings): s3\n" in text
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_markings_that_agree_throughout_agree_on_every_item(paired):
     (paired / "earlier-key.json").write_text(json.dumps(KEY), encoding="utf-8")
-    write_jsonl(paired / "earlier.jsonl", PAIRS)
+    write_jsonl(paired / "earlier.jsonl", WHOLE)
+    write_jsonl(paired / "marks.jsonl", WHOLE)
     assert tally(paired, "--earlier-key", str(paired / "earlier-key.json"),
                  "--earlier-marks", str(paired / "earlier.jsonl")) == 0
     assert "- Same preference both times: 3 of 3 items (100%).\n" in report(paired)
     assert "earlier miao" not in report(paired) and "earlier claude" not in report(paired)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("which", [1, 3])
 def test_one_of_the_two_earlier_options_alone_is_refused_with_pairs(paired, earlier, capsys,
                                                                     which):
@@ -249,7 +249,6 @@ def test_one_of_the_two_earlier_options_alone_is_refused_with_pairs(paired, earl
     assert not (paired / "tally.md").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_pair_agreement_needs_a_preferred_field_in_the_scheme(paired, earlier, capsys):
     (paired / "scheme.json").write_text(json.dumps({"pairs": True, "sums": ["accuracy"]}),
                                         encoding="utf-8")
@@ -260,7 +259,6 @@ def test_pair_agreement_needs_a_preferred_field_in_the_scheme(paired, earlier, c
     assert not (paired / "tally.md").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_agreement_with_nothing_counted_in_both_markings_says_so_without_a_percentage(
         paired, earlier):
     write_jsonl(paired / "earlier.jsonl", [dict(row, preferred="C") for row in EARLIER])

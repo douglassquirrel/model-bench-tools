@@ -437,10 +437,47 @@ class _PairTally(_Tally):
         return "\n".join(lines) + "\n"
 
 
+def _chosen(tally):
+    """{item: the set that was preferred, or "equal"} for the pairs counted."""
+    field = tally.scheme["preferred"]
+    chosen = {}
+    for pair in tally.pairs:
+        item = tally.prefix + str(pair["item"])
+        chosen[item] = "equal" if pair[field] == "equal" else tally.key[item][pair[field]]
+    return chosen
+
+
+def _pairs_agreement(tally, a):
+    earlier = _PairTally(_key(a.earlier_key), tally.scheme, tally.prefix)
+    earlier.read(a.earlier_marks, a.item_from_name)
+    before, now = _chosen(earlier), _chosen(tally)
+    both = sorted(item for item in now if item in before)
+    only_one = sorted(set(now) ^ set(before))
+    same = sum(1 for item in both if before[item] == now[item])
+    shown = f" ({same / len(both):.0%})" if both else ""
+    lines = ["## Agreement with the earlier marking", "",
+             f"- Same preference both times: {same} of {len(both)} items{shown}."]
+    lines += [f"- {tally.shown(item)}: earlier {before[item]}, now {now[item]}"
+              for item in both if before[item] != now[item]]
+    for name in tally.sets:
+        in_both = sum(1 for item in both if before[item] == name == now[item])
+        in_earlier = sum(1 for item in both if before[item] == name != now[item])
+        in_later = sum(1 for item in both if now[item] == name != before[item])
+        lines.append(f"- {name}: preferred both times {in_both}, in the earlier only "
+                     f"{in_earlier}, in the later only {in_later}")
+    if only_one:
+        lines.append("- Not compared (counted in only one of the two markings): "
+                     + _first_five([tally.shown(item) for item in only_one]))
+    return "\n".join(lines) + "\n"
+
+
 def _tally_pairs(a):
-    if a.earlier_key:
-        raise MarkError("--earlier-key is not yet read with --pairs.", 2)
+    if bool(a.earlier_key) != bool(a.earlier_marks):
+        raise MarkError("--earlier-key and --earlier-marks go together.", 2)
     tally = _PairTally(_key(a.key), _pairs_scheme(a.scheme), a.item_prefix)
+    if a.earlier_key and not tally.scheme.get("preferred"):
+        raise MarkError("--earlier-key with --pairs compares what was preferred: give a "
+                        "\"preferred\" field in the scheme.", 2)
     tally.read(a.marks, a.item_from_name)
     expected = len(tally.key)
     counts = (len(tally.malformed), len(tally.twice), len(tally.missing))
@@ -450,6 +487,8 @@ def _tally_pairs(a):
         equal = sum(1 for pair in tally.pairs if pair.get(field) == "equal")
         first += f"\nJudged equal: {equal} of {len(tally.pairs)} items.\n"
     sections = [first, *_groups(tally, a)]
+    if a.earlier_key:
+        sections.append(_pairs_agreement(tally, a))
     if tally.malformed:
         sections.append("## Malformed (not counted)\n\n" + "".join(
             f"- {item}: {why} ({where})\n" for item, _, why, where in tally.malformed))
