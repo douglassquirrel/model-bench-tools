@@ -25,10 +25,10 @@ class MarkError(Exception):
 
 
 def _parser():
-    parser = argparse.ArgumentParser(prog="mark", description="Blind marking of answers: make "
+    parser = argparse.ArgumentParser(prog="mark", allow_abbrev=False, description="Blind marking of answers: make "
                                      "lettered sheets, run a headless marker, tally the marks.")
     verbs = parser.add_subparsers(dest="verb", required=True, metavar="VERB")
-    sheets = verbs.add_parser("sheets", help="letter each item's answers afresh into sheets")
+    sheets = verbs.add_parser("sheets", allow_abbrev=False, help="letter each item's answers afresh into sheets")
     sheets.add_argument("--items", metavar="FILE", required=True,
                         help="JSON lines, one an item: its id and any context fields")
     sheets.add_argument("--sets", metavar="NAME=FILE", nargs="+", required=True,
@@ -43,7 +43,7 @@ def _parser():
     sheets.add_argument("--answer", metavar="FIELD", default="answer",
                         help="the answer field in each set (answer)")
     sheets.add_argument("--dry-run", action="store_true")
-    run = verbs.add_parser("run", help="one fresh headless marker marks one sheet")
+    run = verbs.add_parser("run", allow_abbrev=False, help="one fresh headless marker marks one sheet")
     run.add_argument("--brief", metavar="FILE", required=True, help="what the marker is told")
     run.add_argument("--sheet", metavar="FILE", required=True, help="the sheet it marks")
     run.add_argument("--out", metavar="FILE", required=True,
@@ -57,15 +57,15 @@ def _parser():
                      help="the marker answers one object an item, for all its letters")
     run.add_argument("--images", metavar="FILE", nargs="+",
                      help="pictures sent beside the sheet, each after a line naming its file")
-    desk = verbs.add_parser("desk", help="write a page for a person to mark a sheet at a desk")
+    desk = verbs.add_parser("desk", allow_abbrev=False, help="write a page for a person to mark a sheet at a desk")
     desk.add_argument("--sheet", metavar="FILE", required=True, help="a sheet made by mark sheets")
     desk.add_argument("--out", metavar="FILE", required=True, help="a new Markdown page")
-    read = verbs.add_parser("read", help="read a filled-in desk page back as pair marks")
+    read = verbs.add_parser("read", allow_abbrev=False, help="read a filled-in desk page back as pair marks")
     read.add_argument("--page", metavar="FILE", required=True, help="the page, filled in")
     read.add_argument("--sheet", metavar="FILE", required=True, help="the sheet the page is of")
     read.add_argument("--out", metavar="FILE", required=True,
                       help="a new file of pair marks, for mark tally --pairs")
-    tally = verbs.add_parser("tally", help="unblind the marks and count them for each set")
+    tally = verbs.add_parser("tally", allow_abbrev=False, help="unblind the marks and count them for each set")
     tally.add_argument("--key", metavar="FILE", required=True, help="{item: {letter: set}}")
     tally.add_argument("--marks", metavar="FILE", nargs="+", required=True,
                        help="the markers' JSON lines")

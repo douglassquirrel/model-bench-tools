@@ -662,6 +662,8 @@ mark run    --brief FILE --sheet FILE --out FILE [--pairs] [--images FILE...] [-
 mark tally  --key FILE --marks FILE... --scheme FILE --out FILE [--sheets FILE... --again FILE]
             [--items FILE --by FIELD [--id FIELD]] [--group-pattern=REGEX] [--item-prefix TEXT]
             [--earlier-key FILE --earlier-marks FILE...] [--pairs [--item-from-name=REGEX]]
+mark desk   --sheet FILE --out FILE
+mark read   --page FILE --sheet FILE --out FILE
 ```
 
 For answers that are not code (answers to questions, notes, readings), marked side by side and blind.
@@ -706,7 +708,23 @@ For answers that are not code (answers to questions, notes, readings), marked si
   its letters, or with a preference that is not a letter or `equal`, is malformed; an item marked twice
   is counted neither time; each is listed, with the items missing. `--item-from-name=REGEX` reads marks
   files that each hold one object without an item, the item being the first group of the pattern on
-  the file's name (`marks-03.json`). `--earlier-key` is not yet read with `--pairs`.
+  the file's name (`marks-03.json`). With `--earlier-key` and `--earlier-marks` (given together, and with
+  a `preferred` field in the scheme) it also says how often an earlier marking of the same pairs preferred the
+  same set: each marking is read through its own key, so the two may letter the answers differently. It
+  names each item where they differ ("s2: earlier claude, now equal"), how often each set was preferred in
+  both, in the earlier only and in the later only, and the items counted in only one marking.
+- **A person marks at a desk** (pairs only): `mark desk --sheet FILE --out FILE` writes a Markdown page of a
+  sheet `mark sheets` made: for each item its context fields, the lettered answers, then two lines for you,
+  `Preferred:` and `Why:`. Open it in any editor, write the letter you prefer (`A`, `B`, ..., either case) or
+  `equal` after `Preferred:`, and save. The question and the answers are quoted (each line starts with `>`), so
+  change only your two lines. The page holds nothing but the sheet: no key, no set's name. `mark read --page
+  FILE --sheet FILE --out FILE` turns the filled page into pair marks, one a line, for `mark tally --pairs`.
+  An item with nothing after `Preferred:` is named on stderr (`mark: not marked: s1`) and left out, so `tally`
+  lists it missing; a value that is not a letter of the item or `equal`, a line given twice, an item missing
+  from the page or one that is not on the sheet, is refused (exit 4) and nothing is written. No pictures on
+  the page yet: an answer that refers to pictures names their files, which you open yourself. Agreement
+  between your marks and a Claude marker's: `mark tally --pairs` with `--earlier-key` and `--earlier-marks`
+  (above).
 - **Pictures** (`mark run --images FILE...`): the pictures go to the marker beside the brief and the
   sheet, each after a line naming its file (`Picture A.png:`), so name them by letter, never by maker.
   PNG, JPEG, GIF and WebP only (known by their first bytes), 5 MB each at most. With pictures the raw
@@ -840,7 +858,7 @@ again with the same arguments: it carries on from where it got.
 |---|---|---|
 | 0 | done (for `run`, even with marks missing: the tally names them) | |
 | 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--by` finding no group (no `--items` line with both the id field and the `--by` field: see `--id`), `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, a file not there | fix what the message names |
-| 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again) | give a new name |
+| 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again, a desk page or the marks read from one) | give a new name |
 | 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers` | look at the file the message names |
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
 | 6 | `run`: `claude` failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written | read the raw reply |
@@ -1024,6 +1042,10 @@ prompt.
 - 12 December 2026: new command `yardstick`: puts a jobs file in `lmt-batch`'s form, with its pictures,
   to a fresh Claude a question, and writes the answers in `lmt-batch`'s answer form for `mark sheets
   --id id` (README, "yardstick"). It costs money. Nothing in `mark` changed.
+- 16 December 2026: `mark desk` and `mark read` (a page for a person to mark pairs at a desk, and its reading back as
+  marks), and `mark tally --pairs` now reads `--earlier-key` with `--earlier-marks` (it refused them before): the
+  agreement between two markings on what was preferred. `mark` also refuses a flag given by its first letters
+  (`--sh` for `--sheet`), where before it read one as the full flag. README, "mark".
 - 13 December 2026: `mark tally --id FIELD` names the items' id field for `--by` (default `item`; give `--id id` for items
   in `lmt-batch`'s or `yardstick`'s form). With `--by`, every item line without the id or the field, and every marked item
   in no group, is named on stderr; a `--by` that finds no group at all is now refused (exit 2), where before it wrote a

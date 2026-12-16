@@ -7,7 +7,6 @@ from modelbenchtools.mark import main
 FILES = ["--key", "k.json", "--marks", "m.jsonl", "--scheme", "s.json"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("argv", [
     ["desk", "--sheet", "s.jsonl", "--ou", "p.md"],
     ["desk", "--sh", "s.jsonl", "--out", "p.md"],
