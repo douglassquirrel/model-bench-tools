@@ -563,15 +563,15 @@ round --help
 ```
 
 Run on the Mac by whoever runs the round (model-bench). For each model in turn, `attempt` works on
-the task on the server's card, through the model's card service; its attempt is brought home; and
+the task on virtual Miao's card, through the model's card service; its attempt is brought home; and
 when every model has finished, the attempts are lettered with `letter` for blind marking. It reaches
-the server only through server-tools' `server-card` and `server-copy`, and runs the `attempt`
+virtual Miao only through server-tools' `server-card` and `server-copy`, and runs the `attempt`
 installed there by `server-card install` (`SERVER_FOLDER/current/attempt`). **Run it again with the
 same arguments to carry on:** a model that has ended is skipped, a job cut short is carried on with
 `attempt --resume`, and one that ended while round was away is brought home without running again.
 
 - **ROUND-FOLDER** (read only): `round.conf`, `task.md`, and `given/` if files are given (plain files
-  only, read-only to the model). Only `task.md` and `given/` are sent to the server; nothing else in
+  only, read-only to the model). Only `task.md` and `given/` are sent to virtual Miao; nothing else in
   the folder is read.
 - **`round.conf`**, KEY=value lines, `#` comments, optional quotes; every key but the options is needed:
 
@@ -598,13 +598,13 @@ same arguments to carry on:** a model that has ended is skipped, a job cut short
   (`/data/work/model-bench-tools`), and the server's `BWRAP` (`/usr/bin/bwrap`), `CHECKERS_FOLDER`
   (`/usr/local/lib/code-checkers/bin`) and `PYTHON_SAID` (`3.14`), for the round's `attempt.conf`.
 - **`--work FOLDER`**: new, or the one an earlier run of this round used. It holds `round.json` (the
-  round's id and folder on the server) and, for each model, `SERVICE/attempt/` and `SERVICE/log.jsonl`.
+  round's id and folder on virtual Miao) and, for each model, `SERVICE/attempt/` and `SERVICE/log.jsonl`.
   It names the models: keep it, like the key, from whoever marks.
 - **`--out FOLDER`, `--key FILE`**: as `letter`'s. The sums go to `OUT/SUMS-K-L.txt`.
 - **`--dry-run`**: every check, the services read, and the exact server-tools command lines it would
   run; nothing is sent, run or written.
 
-The round's folder on the server is `SERVER_FOLDER/rounds/ID` (ID: the time and six random figures),
+The round's folder on virtual Miao is `SERVER_FOLDER/rounds/ID` (ID: the time and six random figures),
 removed once the attempts are lettered. Each model's job is named `round <6 figures> <service>` on the
 card. round never prints which model got which letter.
 
@@ -640,8 +640,8 @@ claude-relay --handover REMOTE_FOLDER --log FILE --budget USD [--model NAME] [--
              [--prices R,W,CR,CW] [--api URL] [--settings FILE] [--wait-seconds N] [--dry-run]
 ```
 
-Run on the Mac, usually by `round`. It waits for each request `attempt --handover` writes on the
-server, with one `server-run` (a small `sh` waiter, given as arguments: nothing is installed), asks
+Run on the Mac, usually by `round`. It waits for each request `attempt --handover` writes on
+virtual Miao, with one `server-run` (a small `sh` waiter, given as arguments: nothing is installed), asks
 Claude's Messages API, and writes the answer whole with another `server-run`. What Claude is sent:
 the rules as its system prompt and the talk so far, adaptive thinking at the effort given, automatic
 caching, and nothing of the card models' settings. The key comes only from `ANTHROPIC_API_KEY` (a
@@ -793,7 +793,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 0 | the attempt ran and ended: said done, a limit reached, or stuck (the log's last events say which) | read the log |
 | 2 | bad arguments or settings: a setting missing or unknown, a limit below its least, an endpoint that is not `http://` or `https://`, a task that is missing or not UTF-8, a `--window` too small for an answer and 4,000 tokens, a `--given` or `--start-from` that is not a folder, or a given folder holding anything but plain files | fix what the message names |
 | 3 | the folder is not empty or the log is there already (without `--resume`); with `--resume`, no log to carry on from | give a new folder and log, or `--resume` |
-| 5 | `BWRAP` is not a program that can be run | run on the server, where it is `/usr/bin/bwrap` |
+| 5 | `BWRAP` is not a program that can be run | run on virtual Miao, where it is `/usr/bin/bwrap` |
 | 6 | the model did not answer six times in a row; the end events are logged | check that the model is served, then `--resume` |
 
 `attempt-report`'s failures are one line on stderr starting `attempt-report:`.
@@ -815,7 +815,7 @@ again with the same arguments: it carries on from where it got.
 | 3 | the key, a letter's folder in OUT or the sums file is there already | give new names, or a new OUT |
 | 20 | server-tools' `server-card` or `server-copy` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 22 | server-tools refused the server or its settings; the card's status could not be read | read server-tools' message; check `SERVER_SETTINGS` |
-| 23 | the server cannot be reached | it may be stopped: round never starts it |
+| 23 | virtual Miao cannot be reached | it may be stopped: round never starts it |
 | 24 | a copy to or from the server failed | read server-copy's message; run again |
 | 25 | a model is not a usable card service, or its service file gives no `ENDPOINT` or `MODEL`; the services could not be read | ask model-manager-tools, or leave the model out |
 | 26 | a job of this round is still queued or running on the card | `server-card wait N`, then run again |
@@ -831,7 +831,7 @@ again with the same arguments: it carries on from where it got.
 | 4 | `--log` holds a line that is not the relay's | give its own log, or a new file |
 | 5 | `ANTHROPIC_API_KEY` is not set | run it through the key's secret set (`secrets run anthropic --need ANTHROPIC_API_KEY -- ...`) |
 | 20 | server-tools' `server-run` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
-| 23 | `server-run` failed six times in a row | run it again when the server can be reached: the attempt waits, and asks again |
+| 23 | `server-run` failed six times in a row | run it again when virtual Miao can be reached: the attempt waits, and asks again |
 
 
 `mark`'s failures are one line on stderr starting `mark:`.
@@ -906,8 +906,8 @@ F with `--fixed --mends C D`, a given file checked against C and D, a new given 
 listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list. The output is in
 "Usage".
 
-Tier 3 for `attempt`, on the server (11 December 2026): `tests/tier3/check_attempt_on_server.py`,
-run there from the installed release with the server's own Python 3.14 and the real bubblewrap
+Tier 3 for `attempt`, on virtual Miao (11 December 2026): `tests/tier3/check_attempt_on_server.py`,
+run there from the installed release with virtual Miao's own Python 3.14 and the real bubblewrap
 0.11.1, and a stand-in model server on 127.0.0.1 that the script starts itself:
 
 ```
@@ -928,7 +928,7 @@ Tier 3 for `round`, with a real model (11 December 2026): an invented round (a `
 its README, with a given `test_greet.py`) on the card service `q27-fp8`, from the Mac. The dry run
 printed the expected server-tools lines; the real run sent the task, queued job 806, the card loaded
 the model in 3 minutes, `attempt` ended after 4 answers (35 s), and the attempt came home, was
-lettered X, and the round's folder on the server was removed. In the log: the model's write to the
+lettered X, and the round's folder on virtual Miao was removed. In the log: the model's write to the
 given test was refused, the given test passed in the sandbox, and `given-check` was unchanged. Two
 earlier tries stopped as they should: the service's START failing (card exit 130), and the job
 taken off the queue by `card stop` (exit 128); each time, the same command carried on.
@@ -966,7 +966,7 @@ prompt.
   another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
   `REFUSED_PROGRAMS`.
 - `attempt` runs only where bubblewrap is (Linux); on the Mac it is tested against a stand-in. It
-  has not yet been run on the server: that waits for a standard way to put this checkout there.
+  has not yet been run on virtual Miao: that waits for a standard way to put this checkout there.
   `round` (a command to test models on a task) is not built yet.
 - `letter` copies files at the top of each attempt's folder only (a NAME has no `/`). It does not
   write a mending round's report (how each attempt ended, from the harness's log): that comes with
