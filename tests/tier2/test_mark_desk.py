@@ -43,7 +43,6 @@ def fill(tmp_path, answers):
     (tmp_path / "page.md").write_text(text, encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_desk_writes_the_page_of_a_sheet_and_says_so(sheet, capsys):
     assert desk(sheet) == 0
     text = (sheet / "page.md").read_text(encoding="utf-8")
@@ -52,7 +51,6 @@ def test_desk_writes_the_page_of_a_sheet_and_says_so(sheet, capsys):
     assert capsys.readouterr().out == f"page of 2 items written to {sheet / 'page.md'}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_desk_never_writes_over_a_page(sheet, capsys):
     (sheet / "page.md").write_text("mine\n", encoding="utf-8")
     assert desk(sheet) == 3
@@ -60,7 +58,6 @@ def test_desk_never_writes_over_a_page(sheet, capsys):
     assert (sheet / "page.md").read_text(encoding="utf-8") == "mine\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("content, code, message", [
     (None, 2, "cannot read {sheet}: it is not there."),
     ('{"item": "s1"}\n', 4, ("{sheet}, line 1, is not a sheet's line: give each line an item and "
@@ -77,7 +74,6 @@ def test_desk_refuses_a_sheet_that_is_missing_or_not_a_sheet(tmp_path, capsys, c
     assert not (tmp_path / "page.md").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_writes_the_marks_of_a_filled_page_and_counts_them(sheet, capsys):
     assert desk(sheet) == 0
     fill(sheet, {"s1": "b", "s2": "equal"})
@@ -89,7 +85,6 @@ def test_read_writes_the_marks_of_a_filled_page_and_counts_them(sheet, capsys):
     assert capsys.readouterr().out == f"2 of 2 items marked; marks written to {sheet / 'marks.jsonl'}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_names_the_items_not_marked_and_leaves_them_out(sheet, capsys):
     assert desk(sheet) == 0
     fill(sheet, {"s2": "A"})
@@ -101,7 +96,6 @@ def test_read_names_the_items_not_marked_and_leaves_them_out(sheet, capsys):
     assert len((sheet / "marks.jsonl").read_text().splitlines()) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_refuses_a_wrong_value_and_writes_nothing(sheet, capsys):
     assert desk(sheet) == 0
     fill(sheet, {"s1": "C", "s2": "A"})
@@ -112,7 +106,6 @@ def test_read_refuses_a_wrong_value_and_writes_nothing(sheet, capsys):
     assert not (sheet / "marks.jsonl").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_never_writes_over_marks_and_needs_the_page(sheet, capsys):
     assert desk(sheet) == 0
     (sheet / "marks.jsonl").write_text("mine\n", encoding="utf-8")
@@ -124,7 +117,6 @@ def test_read_never_writes_over_marks_and_needs_the_page(sheet, capsys):
     assert capsys.readouterr().err == f"mark: cannot read {sheet / 'page.md'}: it is not there.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_page_holds_no_key_and_no_set_name_and_the_whole_path_tallies(tmp_path, capsys):
     items, key = tmp_path / "items.jsonl", tmp_path / "key.json"
     write_jsonl(items, [{"item": "q1", "question": "Two and two?"},

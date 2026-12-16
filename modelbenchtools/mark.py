@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from modelbenchtools import pictures
+from modelbenchtools import desk, pictures
 
 
 class MarkError(Exception):
@@ -57,6 +57,14 @@ def _parser():
                      help="the marker answers one object an item, for all its letters")
     run.add_argument("--images", metavar="FILE", nargs="+",
                      help="pictures sent beside the sheet, each after a line naming its file")
+    desk = verbs.add_parser("desk", help="write a page for a person to mark a sheet at a desk")
+    desk.add_argument("--sheet", metavar="FILE", required=True, help="a sheet made by mark sheets")
+    desk.add_argument("--out", metavar="FILE", required=True, help="a new Markdown page")
+    read = verbs.add_parser("read", help="read a filled-in desk page back as pair marks")
+    read.add_argument("--page", metavar="FILE", required=True, help="the page, filled in")
+    read.add_argument("--sheet", metavar="FILE", required=True, help="the sheet the page is of")
+    read.add_argument("--out", metavar="FILE", required=True,
+                      help="a new file of pair marks, for mark tally --pairs")
     tally = verbs.add_parser("tally", help="unblind the marks and count them for each set")
     tally.add_argument("--key", metavar="FILE", required=True, help="{item: {letter: set}}")
     tally.add_argument("--marks", metavar="FILE", nargs="+", required=True,
@@ -623,6 +631,44 @@ def _sheets(a, shuffle):
     return 0
 
 
+def _sheet_lines(path):
+    """The lines of a sheet, each checked to be a sheet's line."""
+    _expected(path)
+    lines = [line for _, line in _jsonl(path)]
+    if not lines:
+        raise MarkError(f"{path} has no items: give a sheet that mark sheets made.", 4)
+    return lines
+
+
+def _new(path):
+    if os.path.lexists(path):
+        raise MarkError(f"{path} is there already; give a new file.", 3)
+
+
+def _desk(a):
+    _new(a.out)
+    lines = _sheet_lines(a.sheet)
+    with open(a.out, "x", encoding="utf-8") as handle:
+        handle.write(desk.page(os.path.basename(a.sheet), lines))
+    print(f"page of {len(lines)} items written to {a.out}")
+    return 0
+
+
+def _read_page(a):
+    _new(a.out)
+    lines = _sheet_lines(a.sheet)
+    try:
+        marks, unmarked = desk.read_page(_read(a.page), lines)
+    except desk.DeskError as error:
+        raise MarkError(str(error), 4) from None
+    if unmarked:
+        print(f"mark: not marked: {_first_five(unmarked)}", file=sys.stderr)
+    with open(a.out, "x", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(mark, ensure_ascii=False) + "\n" for mark in marks)
+    print(f"{len(marks)} of {len(lines)} items marked; marks written to {a.out}")
+    return 0
+
+
 def _expected(path):
     """The item-and-letter pairs a sheet asks to be marked, in its order."""
     pairs, items = [], 0
@@ -767,6 +813,10 @@ def main(argv=None, shuffle=None):
             return _sheets(arguments, shuffle or random.SystemRandom().shuffle)
         if arguments.verb == "run":
             return _run(arguments)
+        if arguments.verb == "desk":
+            return _desk(arguments)
+        if arguments.verb == "read":
+            return _read_page(arguments)
         return _tally(arguments)
     except MarkError as error:
         print(f"mark: {error.message}", file=sys.stderr)
