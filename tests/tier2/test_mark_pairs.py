@@ -258,3 +258,13 @@ def test_pair_agreement_needs_a_preferred_field_in_the_scheme(paired, earlier, c
         "mark: --earlier-key with --pairs compares what was preferred: give a \"preferred\" field "
         "in the scheme.\n")
     assert not (paired / "tally.md").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_agreement_with_nothing_counted_in_both_markings_says_so_without_a_percentage(
+        paired, earlier):
+    write_jsonl(paired / "earlier.jsonl", [dict(row, preferred="C") for row in EARLIER])
+    assert tally(paired, *earlier) == 0
+    text = report(paired)
+    assert "- Same preference both times: 0 of 0 items.\n" in text
+    assert "- Not compared (counted in only one of the two markings): s1, s2, s3\n" in text
