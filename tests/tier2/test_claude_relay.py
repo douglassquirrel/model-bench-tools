@@ -427,7 +427,6 @@ def test_an_ended_left_by_an_earlier_stop_does_not_end_a_new_relay(bench, api):
     assert answer(bench, 2)["finish"] == "stop"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_server_run_is_run_as_the_account_the_settings_name(bench, api):
     address, _, _, _ = api
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:

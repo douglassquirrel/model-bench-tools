@@ -150,17 +150,12 @@ def test_a_jobs_name_is_the_round_its_service_and_at_most_40_characters():
     assert len(job_name("20261211-140000-a1b2c3", "m" * 60)) == 40
 
 
-XFAIL = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
-@XFAIL
 def test_this_machines_settings_run_as_nobody_in_particular_unless_run_as_is_given(tmp_path):
     assert read_machine(str(tmp_path / "none.conf"), "/Users/invented").run_as == ""
     path = write(tmp_path, "RUN_AS=miao\n", "machine.conf")
     assert read_machine(path, "/Users/invented").run_as == "miao"
 
 
-@XFAIL
 @pytest.mark.parametrize("name", ["mi ao", "-miao", "mi$ao", "miao;id", "Miao", "mi'ao"])
 def test_this_machines_settings_refuse_a_run_as_that_is_not_an_account_name(tmp_path, name):
     path = write(tmp_path, f'RUN_AS="{name}"\n', "machine.conf")

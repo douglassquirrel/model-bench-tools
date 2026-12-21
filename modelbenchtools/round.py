@@ -122,6 +122,8 @@ class _Round:
                 "--settings", self.machine.server_settings]
         if self.machine.server:
             line += ["--server", self.machine.server]
+        if program == "server-copy" and self.machine.run_as:
+            line += ["--run-as", self.machine.run_as]
         return line + list(arguments)
 
     def check_tools(self):

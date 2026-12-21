@@ -58,6 +58,7 @@ class Machine:
     checkers_folder: str
     python_said: str
     claude_relay: str = ""
+    run_as: str = ""
 
 
 def _parse(text, refuse, known=None):
@@ -222,7 +223,11 @@ def read_machine(path, home):
         bwrap=values.get("BWRAP", "/usr/bin/bwrap"),
         checkers_folder=values.get("CHECKERS_FOLDER", "/usr/local/lib/code-checkers/bin"),
         python_said=values.get("PYTHON_SAID", "3.14"),
-        claude_relay=values.get("CLAUDE_RELAY", _RELAY))
+        claude_relay=values.get("CLAUDE_RELAY", _RELAY),
+        run_as=values.get("RUN_AS", ""))
+    if found.run_as and not re.fullmatch(r"[a-z_][a-z0-9_-]*", found.run_as):
+        refuse(f"RUN_AS is {found.run_as!r}: give the name of an account on the server (lower-case "
+               "letters, digits, - and _, beginning with a letter)")
     if not found.server_folder.startswith("/"):
         refuse(f"SERVER_FOLDER is {found.server_folder!r}: give the folder's whole path on the "
                "server, starting /")

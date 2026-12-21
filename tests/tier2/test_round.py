@@ -723,7 +723,6 @@ def test_claudes_job_has_no_given_or_checkers_when_the_round_has_none(with_claud
 RUN_AS = ["--settings", "/invented/servers.conf", "--run-as", "miao"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_run_as_every_server_copy_is_run_as_that_account_and_no_card_call_is(bench):
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("RUN_AS=miao\n")
@@ -739,7 +738,6 @@ def test_with_run_as_every_server_copy_is_run_as_that_account_and_no_card_call_i
     assert all("--run-as" not in call for call in found if call[0] == "server-card")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_with_run_as_says_the_copy_is_run_as_that_account(bench, capsys):
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("RUN_AS=miao\nSERVER=aws\n")

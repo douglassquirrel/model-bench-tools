@@ -134,6 +134,8 @@ class _Relay:
         self.base = [self.program, "--settings", machine.server_settings]
         if machine.server:
             self.base += ["--server", machine.server]
+        if machine.run_as:
+            self.base += ["--run-as", machine.run_as]
 
     def wait_line(self):
         return [*self.base, "--timeout", "15m", "--args", "sh", "-c", WAITER, "sh",

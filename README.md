@@ -597,6 +597,10 @@ same arguments to carry on:** a model that has ended is skipped, a job cut short
   (`~/projects/servers/servers.conf`), `SERVER` (the only one there), `SERVER_FOLDER`
   (`/data/work/model-bench-tools`), and the server's `BWRAP` (`/usr/bin/bwrap`), `CHECKERS_FOLDER`
   (`/usr/local/lib/code-checkers/bin`) and `PYTHON_SAID` (`3.14`), for the round's `attempt.conf`.
+  `RUN_AS` (none) is an account name on the server, such as `miao`: every `server-copy` of `round`, and every
+  `server-run` of `claude-relay`, is then sent with `--run-as ACCOUNT`, so the round's files on the server
+  belong to the account the card's jobs run as. Calls to `server-card` are unchanged. A name that is not
+  lower-case letters, digits, `-` and `_`, beginning with a letter, is refused (exit 2).
 - **`--work FOLDER`**: new, or the one an earlier run of this round used. It holds `round.json` (the
   round's id and folder on virtual Miao) and, for each model, `SERVICE/attempt/` and `SERVICE/log.jsonl`.
   It names the models: keep it, like the key, from whoever marks.
@@ -1057,6 +1061,9 @@ prompt.
 - 13 December 2026: `attempt-report` says "stopped by the relay" and the reason for an attempt the relay stopped at its
   budget (it said "a limit was reached" before); for one carried on after a stop, how its last stretch ended. It refuses
   a shortened flag (`--ou` for `--out`), where before it read one as the full flag.
+- 21 December 2026: new machine setting `RUN_AS` for `round` (and `claude-relay`): an account on the server, such as
+  `miao`; every `server-copy` of round and `server-run` of the relay is then sent with `--run-as ACCOUNT`, so the
+  round's files on the server belong to the account the card's jobs now run as. Not set: nothing changes.
 
 ## Contributing
 
