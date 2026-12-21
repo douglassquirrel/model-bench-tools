@@ -425,3 +425,16 @@ def test_an_ended_left_by_an_earlier_stop_does_not_end_a_new_relay(bench, api):
     assert main(arguments(bench, address), clock=ticks(), sleep=sleep) == 0
     assert len(got) == 1
     assert answer(bench, 2)["finish"] == "stop"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_server_run_is_run_as_the_account_the_settings_name(bench, api):
+    address, _, _, _ = api
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\n")
+    put(bench, 1)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    calls = (bench / "stub" / "calls.log").read_text().split("--- server-run\n")[1:]
+    for call in calls:
+        assert call.splitlines()[:5] == ["--settings", "/invented/servers.conf", "--server", "gex",
+                                         "--run-as"] and call.splitlines()[5] == "miao"

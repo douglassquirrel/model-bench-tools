@@ -9,7 +9,7 @@ for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
 replace= json=
 while [ $# -gt 0 ]; do
   case $1 in
-    --settings|--server|--who) shift 2 ;;
+    --settings|--server|--who|--run-as) shift 2 ;;
     --replace) replace=1; shift ;;
     --json) json=1; shift ;;
     --remove|--dry-run) shift ;;

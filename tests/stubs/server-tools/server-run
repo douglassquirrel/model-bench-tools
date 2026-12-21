@@ -11,7 +11,7 @@ for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
 stdin=
 while [ $# -gt 0 ]; do
   case $1 in
-    --settings|--server|--timeout) shift 2 ;;
+    --settings|--server|--timeout|--run-as) shift 2 ;;
     --stdin) stdin=1; shift ;;
     --args) shift; break ;;
     *) echo "server-run: the stand-in takes only --args" >&2; exit 2 ;;

@@ -718,3 +718,36 @@ def test_claudes_job_has_no_given_or_checkers_when_the_round_has_none(with_claud
     line = next(line for line in capsys.readouterr().out.splitlines() if "--handover" in line
             and "server-card" in line)
     assert "--given" not in line and "--checkers" not in line
+
+
+RUN_AS = ["--settings", "/invented/servers.conf", "--run-as", "miao"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_run_as_every_server_copy_is_run_as_that_account_and_no_card_call_is(bench):
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\n")
+    assert run(bench) == 0
+    found = calls(bench)
+    assert [call for call in found if call[0] == "server-copy"] == [
+        ["server-copy", *RUN_AS, "put", EndsWith("/" + ID), "/data/work/model-bench-tools/rounds"],
+        ["server-copy", *RUN_AS, "--json", "ls", f"{R}/logs"],
+        ["server-copy", *RUN_AS, "get", f"{R}/attempts/alpha-7b", f"{R}/logs/alpha-7b.jsonl", SCRATCH],
+        ["server-copy", *RUN_AS, "--json", "ls", f"{R}/logs"],
+        ["server-copy", *RUN_AS, "get", f"{R}/attempts/beta.q4", f"{R}/logs/beta.q4.jsonl", SCRATCH],
+        ["server-copy", *RUN_AS, "--who", "model-bench-tools", "rm", R]]
+    assert all("--run-as" not in call for call in found if call[0] == "server-card")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_with_run_as_says_the_copy_is_run_as_that_account(bench, capsys):
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\nSERVER=aws\n")
+    assert run(bench, "--dry-run") == 0
+    out = capsys.readouterr().out
+    copy = " ".join(shlex.quote(word) for word in [
+        tool(bench, "server-copy"), "--settings", "/invented/servers.conf", "--server", "aws",
+        "--run-as", "miao", "put", "TEMP/" + ID, "/data/work/model-bench-tools/rounds"])
+    assert f"  {copy}\n" in out
+    assert "--run-as" not in [word for line in out.splitlines() if "server-card" in line
+                              for word in shlex.split(line)]
