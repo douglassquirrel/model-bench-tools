@@ -22,7 +22,9 @@ done
 verb=$1; shift
 # A file "$ROUND_STUB/require-run-as" makes run and status refuse a call without --run-as, as card does
 # for root against a queue that belongs to another account (server-tools, exit 134).
-if [ -f "$stub/require-run-as" ] && [ -z "$run_as" ] && { [ "$verb" = run ] || [ "$verb" = status ]; }; then
+refused=run\ status
+[ -s "$stub/require-run-as" ] && refused=$(cat "$stub/require-run-as")
+if [ -f "$stub/require-run-as" ] && [ -z "$run_as" ] && case " $refused " in *" $verb "*) true ;; *) false ;; esac; then
   echo "card: card was started by root, but the queue belongs to miao: a job started by root runs as root. Nothing was queued." >&2
   exit 134
 fi

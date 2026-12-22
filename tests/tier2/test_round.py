@@ -797,3 +797,16 @@ def test_a_round_stopped_by_card_exit_134_is_carried_on_with_run_as_in_the_same_
         handle.write("RUN_AS=miao\n")
     assert run(bench) == 0
     assert len(list((bench / "out").glob("SUMS-*.txt"))) == 1
+
+
+def test_a_job_card_refused_at_run_is_queued_afresh_not_resumed_when_the_round_is_run_again_with_run_as(bench, capsys):
+    (bench / "stub" / "require-run-as").write_text("run\n", encoding="utf-8")
+    assert run(bench) != 0
+    assert "(exit 134)" in capsys.readouterr().err
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\n")
+    assert run(bench) == 0
+    runs = [call for call in calls(bench) if call[0] == "server-card" and "run" in call]
+    assert [call for call in runs if "--resume" in call] == []
+    assert [call[1:call.index("run")] for call in runs[1:]] == [RUN_AS] * 2
+    assert len(list((bench / "out").glob("SUMS-*.txt"))) == 1
