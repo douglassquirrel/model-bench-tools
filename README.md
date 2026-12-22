@@ -599,8 +599,11 @@ same arguments to carry on:** a model that has ended is skipped, a job cut short
   (`/usr/local/lib/code-checkers/bin`) and `PYTHON_SAID` (`3.14`), for the round's `attempt.conf`.
   `RUN_AS` (none) is an account name on the server, such as `miao`: every `server-copy` of `round`, and every
   `server-run` of `claude-relay`, is then sent with `--run-as ACCOUNT`, so the round's files on the server
-  belong to the account the card's jobs run as. Calls to `server-card` are unchanged. A name that is not
-  lower-case letters, digits, `-` and `_`, beginning with a letter, is refused (exit 2).
+  belong to the account the card's jobs run as. The `server-card` calls that touch the queue or a job, `run` and
+  `status`, are sent with `--run-as ACCOUNT` too (before the verb), as `card run` as root against that account's
+  queue is refused (exit 134, nothing queued); `server-card services` is unchanged. `--dry-run` shows the flag on
+  the card line. A name that is not lower-case letters, digits, `-` and `_`, beginning with a letter, is refused
+  (exit 2).
 - **`--work FOLDER`**: new, or the one an earlier run of this round used. It holds `round.json` (the
   round's id and folder on virtual Miao) and, for each model, `SERVICE/attempt/` and `SERVICE/log.jsonl`.
   It names the models: keep it, like the key, from whoever marks.
@@ -1064,6 +1067,11 @@ prompt.
 - 21 December 2026: new machine setting `RUN_AS` for `round` (and `claude-relay`): an account on the server, such as
   `miao`; every `server-copy` of round and `server-run` of the relay is then sent with `--run-as ACCOUNT`, so the
   round's files on the server belong to the account the card's jobs now run as. Not set: nothing changes.
+- 22 December 2026 (model-bench's Request 11): with `RUN_AS` set, `round` also sends `--run-as ACCOUNT` to its
+  `server-card run` and `server-card status` (not `services`). Without it, since server-tools' change of 22 December,
+  `card run` as root was refused (exit 134, "nothing was queued") against the account's queue, so no round could run.
+  A round that stopped on that is carried on with the same arguments and `RUN_AS` set: nothing was queued, so each
+  model's job is queued afresh in the same round folder.
 
 ## Contributing
 
