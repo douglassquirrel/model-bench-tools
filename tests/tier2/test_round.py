@@ -732,7 +732,6 @@ def card_verb(call):
     return words[at]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_run_as_every_server_copy_and_every_card_run_and_status_is_run_as_that_account(bench):
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("RUN_AS=miao\n")
@@ -752,7 +751,6 @@ def test_with_run_as_every_server_copy_and_every_card_run_and_status_is_run_as_t
     assert all("--run-as" not in call for call in card if card_verb(call) == "services")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_with_run_as_says_the_copy_and_the_card_run_are_run_as_that_account(bench, capsys):
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("RUN_AS=miao\nSERVER=aws\n")
@@ -782,7 +780,6 @@ def test_services_is_the_one_card_call_that_is_not_run_as_that_account(bench):
         ["server-card", *S, "services", "--json"]]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_refusing_a_call_not_run_as_the_account_lets_a_round_with_run_as_through(bench):
     (bench / "stub" / "require-run-as").write_text("", encoding="utf-8")
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
@@ -791,7 +788,6 @@ def test_card_refusing_a_call_not_run_as_the_account_lets_a_round_with_run_as_th
     assert len(list((bench / "out").glob("SUMS-*.txt"))) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_round_stopped_by_card_exit_134_is_carried_on_with_run_as_in_the_same_work_folder(bench, capsys):
     (bench / "stub" / "require-run-as").write_text("", encoding="utf-8")
     assert run(bench) != 0

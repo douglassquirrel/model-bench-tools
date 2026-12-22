@@ -26,6 +26,8 @@ from modelbenchtools.roundconf import (
 
 _REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152)}
 _UNREACHABLE = {"server-card": 143, "server-copy": 153}
+# The server-card verbs that touch the queue or a job: with RUN_AS they are run as that account (Request 11).
+_QUEUE_VERBS = ("run", "status")
 # How long round waits for claude-relay to end after Claude's job, before stopping it (seconds).
 RELAY_GRACE = 120
 
@@ -122,7 +124,8 @@ class _Round:
                 "--settings", self.machine.server_settings]
         if self.machine.server:
             line += ["--server", self.machine.server]
-        if program == "server-copy" and self.machine.run_as:
+        if self.machine.run_as and (program == "server-copy" or (
+                program == "server-card" and arguments[0] in _QUEUE_VERBS)):
             line += ["--run-as", self.machine.run_as]
         return line + list(arguments)
 
