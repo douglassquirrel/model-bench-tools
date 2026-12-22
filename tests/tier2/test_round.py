@@ -723,7 +723,17 @@ def test_claudes_job_has_no_given_or_checkers_when_the_round_has_none(with_claud
 RUN_AS = ["--settings", "/invented/servers.conf", "--run-as", "miao"]
 
 
-def test_with_run_as_every_server_copy_is_run_as_that_account_and_no_card_call_is(bench):
+def card_verb(call):
+    """The verb of a server-card call: the first word after the flags (each a flag and its value)."""
+    words = call[1:]
+    at = 0
+    while words[at].startswith("--"):
+        at += 2
+    return words[at]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_run_as_every_server_copy_and_every_card_run_and_status_is_run_as_that_account(bench):
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("RUN_AS=miao\n")
     assert run(bench) == 0
@@ -735,10 +745,15 @@ def test_with_run_as_every_server_copy_is_run_as_that_account_and_no_card_call_i
         ["server-copy", *RUN_AS, "--json", "ls", f"{R}/logs"],
         ["server-copy", *RUN_AS, "get", f"{R}/attempts/beta.q4", f"{R}/logs/beta.q4.jsonl", SCRATCH],
         ["server-copy", *RUN_AS, "--who", "model-bench-tools", "rm", R]]
-    assert all("--run-as" not in call for call in found if call[0] == "server-card")
+    card = [call for call in found if call[0] == "server-card"]
+    heads = [call[1:call.index(verb)] for call in card for verb in [card_verb(call)]
+             if verb in ("run", "status")]
+    assert len(heads) >= 4 and all(head == RUN_AS for head in heads)
+    assert all("--run-as" not in call for call in card if card_verb(call) == "services")
 
 
-def test_a_dry_run_with_run_as_says_the_copy_is_run_as_that_account(bench, capsys):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_with_run_as_says_the_copy_and_the_card_run_are_run_as_that_account(bench, capsys):
     with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("RUN_AS=miao\nSERVER=aws\n")
     assert run(bench, "--dry-run") == 0
@@ -747,5 +762,42 @@ def test_a_dry_run_with_run_as_says_the_copy_is_run_as_that_account(bench, capsy
         tool(bench, "server-copy"), "--settings", "/invented/servers.conf", "--server", "aws",
         "--run-as", "miao", "put", "TEMP/" + ID, "/data/work/model-bench-tools/rounds"])
     assert f"  {copy}\n" in out
-    assert "--run-as" not in [word for line in out.splitlines() if "server-card" in line
-                              for word in shlex.split(line)]
+    card = [shlex.split(line) for line in out.splitlines() if "server-card" in line]
+    runs = [words for words in card if "run" in words]
+    assert runs and all(words[words.index("run") - 2:words.index("run")] == ["--run-as", "miao"]
+                        for words in runs)
+    assert all("--run-as" not in words for words in card if "run" not in words)
+
+
+def test_without_run_as_no_card_call_and_no_copy_has_a_run_as(bench):
+    assert run(bench) == 0
+    assert all("--run-as" not in call for call in calls(bench))
+
+
+def test_services_is_the_one_card_call_that_is_not_run_as_that_account(bench):
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\n")
+    assert run(bench) == 0
+    assert [call for call in calls(bench) if call[0] == "server-card" and call[3] == "services"] == [
+        ["server-card", *S, "services", "--json"]]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_card_refusing_a_call_not_run_as_the_account_lets_a_round_with_run_as_through(bench):
+    (bench / "stub" / "require-run-as").write_text("", encoding="utf-8")
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\n")
+    assert run(bench) == 0
+    assert len(list((bench / "out").glob("SUMS-*.txt"))) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_round_stopped_by_card_exit_134_is_carried_on_with_run_as_in_the_same_work_folder(bench, capsys):
+    (bench / "stub" / "require-run-as").write_text("", encoding="utf-8")
+    assert run(bench) != 0
+    assert "(exit 134)" in capsys.readouterr().err
+    assert not list((bench / "out").glob("SUMS-*.txt"))
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\n")
+    assert run(bench) == 0
+    assert len(list((bench / "out").glob("SUMS-*.txt"))) == 1
