@@ -732,6 +732,21 @@ For answers that are not code (answers to questions, notes, readings), marked si
   the page yet: an answer that refers to pictures names their files, which you open yourself. Agreement
   between your marks and a Claude marker's: `mark tally --pairs` with `--earlier-key` and `--earlier-marks`
   (above).
+- **Marking away from the box** (a machine with no network, or none where Claude can be reached): the sheets
+  and the marks are plain files, so they can be carried. Nothing new is needed; `mark` does not decide whether
+  the material is anonymised enough to leave, which is settled before it is carried out.
+  1. On the box: `mkdir sheets`, then `mark sheets --items ITEMS --sets ... --out sheets --key key.json`.
+     The key stays on the box.
+  2. Carry out only the `sheets/` folder, the brief and any pictures: never the key, the sets or the items file.
+  3. Where Claude is: `mark run --brief brief.md --sheet sheets/sheet-1.jsonl --out marks-1.jsonl`, one
+     run for each sheet.
+  4. Carry back the `marks-N.jsonl` files (the `.raw.json` beside each may stay or come too).
+  5. On the box: `mark tally --key key.json --marks marks-*.jsonl --scheme scheme.json --out tally.md`.
+     Every mark is checked against the key there, so a file damaged on the way shows as malformed or missing.
+
+  `mark tally` needs only Python 3, so step 5 runs on the box. Tried by hand on invented items, against the
+  tests' stand-in for `claude`: the tally of marks carried back was the same as the tally of the same marks
+  made in one place.
 - **Pictures** (`mark run --images FILE...`): the pictures go to the marker beside the brief and the
   sheet, each after a line naming its file (`Picture A.png:`), so name them by letter, never by maker.
   PNG, JPEG, GIF and WebP only (known by their first bytes), 5 MB each at most. With pictures the raw
@@ -1072,6 +1087,8 @@ prompt.
   `card run` as root was refused (exit 134, "nothing was queued") against the account's queue, so no round could run.
   A round that stopped on that is carried on with the same arguments and `RUN_AS` set: nothing was queued, so each
   model's job is queued afresh in the same round folder.
+- 23 December 2026: new recipe under `mark`, "Marking away from the box": how to carry sheets out to be marked
+  by Claude elsewhere and carry the marks back to be tallied beside the key. Nothing in `mark` changed.
 
 ## Contributing
 
