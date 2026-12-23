@@ -57,6 +57,15 @@ def _parser():
                      help="the marker answers one object an item, for all its letters")
     run.add_argument("--images", metavar="FILE", nargs="+",
                      help="pictures sent beside the sheet, each after a line naming its file")
+    jobs = verbs.add_parser("jobs", allow_abbrev=False,
+                            help="write sheets' marking as questions for lmt-batch, one a sheet")
+    jobs.add_argument("--brief", metavar="FILE", required=True, help="what the marker is told")
+    jobs.add_argument("--sheet", metavar="FILE", nargs="+", required=True, help="the sheets it marks")
+    jobs.add_argument("--out", metavar="FILE", required=True, help="a new jobs file, in lmt-batch's form")
+    jobs.add_argument("--images", metavar="FILE", nargs="+",
+                      help="pictures beside one sheet, each after a line naming its file")
+    jobs.add_argument("--max-tokens", metavar="N", type=int,
+                      help="the room each answer is given (lmt-batch's own default without it)")
     desk = verbs.add_parser("desk", allow_abbrev=False, help="write a page for a person to mark a sheet at a desk")
     desk.add_argument("--sheet", metavar="FILE", required=True, help="a sheet made by mark sheets")
     desk.add_argument("--out", metavar="FILE", required=True, help="a new Markdown page")
@@ -699,26 +708,77 @@ def _marks_in(text):
     return marks, others
 
 
+def _picture(path):
+    """A picture's bytes and media type, refused unless it is a picture of at most 5 MB."""
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read()
+    except FileNotFoundError:
+        raise MarkError(f"cannot read {path}: it is not there.", 2) from None
+    media = pictures.media(data)
+    if not media:
+        raise MarkError(f"{path} is not a PNG, JPEG, GIF or WebP picture; give pictures "
+                        "only.", 2)
+    if len(data) > pictures.LARGEST:
+        raise MarkError(f"{path} is {len(data)} bytes, over the 5 MB a picture may be; make "
+                        "it smaller.", 2)
+    return data, media
+
+
 def _with_pictures(text, paths):
     """One stream-json line: a user message of the brief and sheet, then each picture after a line
     naming its file."""
     content = [{"type": "text", "text": text}]
     for path in paths:
-        try:
-            with open(path, "rb") as handle:
-                data = handle.read()
-        except FileNotFoundError:
-            raise MarkError(f"cannot read {path}: it is not there.", 2) from None
-        media = pictures.media(data)
-        if not media:
-            raise MarkError(f"{path} is not a PNG, JPEG, GIF or WebP picture; give pictures "
-                            "only.", 2)
-        if len(data) > pictures.LARGEST:
-            raise MarkError(f"{path} is {len(data)} bytes, over the 5 MB a picture may be; make "
-                            "it smaller.", 2)
+        data, media = _picture(path)
         content += [{"type": "text", "text": f"Picture {os.path.basename(path)}:"},
                     pictures.block(data, media)]
     return json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
+
+
+def _sheet_id(path):
+    return os.path.basename(path).removesuffix(".jsonl")
+
+
+def _jobs(a):
+    """Each sheet's marking as one question in lmt-batch's jobs form (PLAN.md, "A local marker
+    through lmt-batch"). Rule L1: the brief, the sheet and the pictures' paths, nothing else."""
+    _new(a.out)
+    if a.max_tokens is not None and a.max_tokens < 1:
+        raise MarkError(f"--max-tokens {a.max_tokens}: give at least 1.", 2)
+    if a.images and len(a.sheet) > 1:
+        raise MarkError("--images goes with one sheet only: the pictures belong to one sheet's "
+                        "answers.", 2)
+    ids = [_sheet_id(path) for path in a.sheet]
+    doubled = sorted({name for name in ids if ids.count(name) > 1})
+    if doubled:
+        raise MarkError(f"two sheets are named {doubled[0]}: each question's id is its sheet's "
+                        "name, so give sheets with different names.", 2)
+    brief = _read(a.brief)
+    folder = os.path.dirname(os.path.abspath(a.out))
+    for path in a.images or []:
+        _picture(path)
+    questions, items = [], 0
+    for name, path in zip(ids, a.sheet):
+        items += _expected(path)[1]
+        text = brief + "\n" + _read(path)
+        content = text
+        if a.images:
+            content = [{"type": "text", "text": text}]
+            for picture in a.images:
+                where = os.path.relpath(os.path.abspath(picture), folder).replace(os.sep, "/")
+                content += [{"type": "text", "text": f"Picture {os.path.basename(picture)}:"},
+                            {"type": "image", "path": where}]
+        question = {"id": name, "messages": [{"role": "user", "content": content}]}
+        if a.max_tokens is not None:
+            question["max_tokens"] = a.max_tokens
+        questions.append(question)
+    with open(a.out, "x", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(q, ensure_ascii=False) + "\n" for q in questions)
+    many = len(questions) != 1
+    print(f"{len(questions)} question{'s' if many else ''} ({len(questions)} sheet{'s' if many else ''}, "
+          f"{items} item{'' if items == 1 else 's'}) written to {a.out}")
+    return 0
 
 
 def _result_line(stream, raw):
@@ -813,6 +873,8 @@ def main(argv=None, shuffle=None):
             return _sheets(arguments, shuffle or random.SystemRandom().shuffle)
         if arguments.verb == "run":
             return _run(arguments)
+        if arguments.verb == "jobs":
+            return _jobs(arguments)
         if arguments.verb == "desk":
             return _desk(arguments)
         if arguments.verb == "read":

@@ -8,8 +8,6 @@ import pytest
 
 from modelbenchtools.mark import main
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 BRIEF = "Mark each lettered answer right, partly or wrong.\nOne JSON line each: item, letter, mark.\n"
 SHEET_1 = [
     {"item": "q1", "question": "What is 2 + 2? \"Say\" it, $HOME.", "answers": {"A": "Four.", "B": "Fünf."}},
