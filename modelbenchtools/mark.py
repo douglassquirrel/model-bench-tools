@@ -66,6 +66,13 @@ def _parser():
                       help="pictures beside one sheet, each after a line naming its file")
     jobs.add_argument("--max-tokens", metavar="N", type=int,
                       help="the room each answer is given (lmt-batch's own default without it)")
+    take = verbs.add_parser("take", allow_abbrev=False,
+                            help="read lmt-batch's answers to mark jobs' questions back as marks")
+    take.add_argument("--answers", metavar="FILE", required=True, help="the answers file lmt-batch wrote")
+    take.add_argument("--sheet", metavar="FILE", nargs="+", required=True, help="the sheets that were asked")
+    take.add_argument("--out", metavar="FILE", required=True, help="a new file for all the sheets' marks")
+    take.add_argument("--pairs", action="store_true",
+                      help="the marker answers one object an item, for all its letters")
     desk = verbs.add_parser("desk", allow_abbrev=False, help="write a page for a person to mark a sheet at a desk")
     desk.add_argument("--sheet", metavar="FILE", required=True, help="a sheet made by mark sheets")
     desk.add_argument("--out", metavar="FILE", required=True, help="a new Markdown page")
@@ -781,6 +788,69 @@ def _jobs(a):
     return 0
 
 
+def _lmt_answers(path):
+    """{id: (line number, answer line)} from lmt-batch's answers file, the last line for an id
+    counting; nothing read past a line that is not lmt-batch's."""
+    answers = {}
+    for number, line in _jsonl(path):
+        if not isinstance(line, dict) or "id" not in line:
+            raise MarkError(f"{path}, line {number}, has no id: give the answers file lmt-batch "
+                            "wrote.", 4)
+        answers[str(line["id"])] = (number, line)
+    for name, (number, line) in answers.items():
+        if line.get("finish") in ("stop", "length") and not isinstance(line.get("answer"), str):
+            raise MarkError(f"{path}, line {number} ({name}), has an answer that is not text.", 4)
+    return answers
+
+
+def _take(a):
+    """A local marker's answers, one a sheet, read back as marks (PLAN.md, "A local marker through
+    lmt-batch")."""
+    _new(a.out)
+    sheets = [(_sheet_id(path), path, _expected(path)) for path in a.sheet]
+    answers = _lmt_answers(a.answers)
+    found, taken, failed = [], 0, False
+    for name, path, (expected, items) in sheets:
+        if name not in answers:
+            print(f"mark: {name}: no answer in {a.answers}; no marks from it.", file=sys.stderr)
+            failed = True
+            continue
+        line = answers[name][1]
+        if line.get("finish") not in ("stop", "length"):
+            print(f"mark: {name}: the answer failed ({line.get('error', line.get('finish'))}); no marks "
+                  "from it.", file=sys.stderr)
+            failed = True
+            continue
+        if line["finish"] == "length":
+            print(f"mark: {name}: the answer was cut at its max_tokens ({line.get('max_tokens', '?')}); its "
+                  "marks are kept, and tally lists the rest as missing.", file=sys.stderr)
+            failed = True
+        taken += 1
+        text = line["answer"]
+        if a.pairs:
+            letters = {str(item["item"]): list(item["answers"]) for _, item in _jsonl(path)}
+            marks = _pairs_in(text, letters)
+            have = {str(mark["item"]) for mark in marks}
+            missing = [item for item in letters if item not in have]
+            print(f"{name}: {len(marks)} pair marks of {len(letters)} expected; missing {len(missing)}"
+                  f"{': ' + ', '.join(missing[:6]) if missing else ''}")
+        else:
+            marks, others = _marks_in(text)
+            have = {(str(mark["item"]), mark["letter"]) for mark in marks}
+            missing = [pair for pair in expected if pair not in have]
+            shown = ", ".join(f"{item} {letter}" for item, letter in missing[:6])
+            print(f"{name}: {len(marks)} marks of {len(expected)} expected ({items} "
+                  f"item{'' if items == 1 else 's'}); missing {len(missing)}{': ' + shown if missing else ''}"
+                  f"{', …' if len(missing) > 6 else ''}; {others} other line{'' if others == 1 else 's'} "
+                  "in the answer")
+        found += marks
+    with open(a.out, "x", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(mark, ensure_ascii=False) + "\n" for mark in found)
+    sheets_said = (f"{taken} sheets" if taken == len(sheets) else f"{taken} of {len(sheets)} sheets")
+    print(f"{len(found)} {'pair marks' if a.pairs else 'marks'} from {sheets_said} written to {a.out}")
+    return 6 if failed else 0
+
+
 def _result_line(stream, raw):
     """The stream's result line, the last line whose type is result."""
     for line in reversed(stream.splitlines()):
@@ -875,6 +945,8 @@ def main(argv=None, shuffle=None):
             return _run(arguments)
         if arguments.verb == "jobs":
             return _jobs(arguments)
+        if arguments.verb == "take":
+            return _take(arguments)
         if arguments.verb == "desk":
             return _desk(arguments)
         if arguments.verb == "read":

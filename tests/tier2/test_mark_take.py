@@ -8,8 +8,6 @@ import pytest
 
 from modelbenchtools.mark import main
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 SHEET_1 = [
     {"item": "q1", "question": "What is 2 + 2?", "answers": {"A": "Four.", "B": "Fünf."}},
     {"item": "q2", "question": "Name a colour.", "answers": {"A": "Red.", "B": "Blue."}},
