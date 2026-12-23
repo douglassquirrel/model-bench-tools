@@ -671,6 +671,8 @@ mark tally  --key FILE --marks FILE... --scheme FILE --out FILE [--sheets FILE..
             [--earlier-key FILE --earlier-marks FILE...] [--pairs [--item-from-name=REGEX]]
 mark desk   --sheet FILE --out FILE
 mark read   --page FILE --sheet FILE --out FILE
+mark jobs   --brief FILE --sheet FILE... --out FILE [--images FILE...] [--max-tokens N]
+mark take   --answers FILE --sheet FILE... --out FILE [--pairs]
 ```
 
 For answers that are not code (answers to questions, notes, readings), marked side by side and blind.
@@ -732,6 +734,23 @@ For answers that are not code (answers to questions, notes, readings), marked si
   the page yet: an answer that refers to pictures names their files, which you open yourself. Agreement
   between your marks and a Claude marker's: `mark tally --pairs` with `--earlier-key` and `--earlier-marks`
   (above).
+- **A local marker** (a model on the card, through in-house-tools' `lmt-batch`, in Claude's place): `mark jobs`
+  writes the marking as questions, `lmt-batch` asks them, and `mark take` reads the answers back as marks.
+  `mark jobs --brief FILE --sheet FILE... --out FILE` writes a jobs file in `lmt-batch`'s form, one question a
+  sheet, its `id` the sheet's name (`sheet-1`), its content the brief, a line break and the sheet: exactly what
+  `mark run` gives Claude, and nothing else. `--images FILE...` (one sheet only) adds each picture after a line
+  naming it, by its path from the jobs file's folder, as `lmt-batch` reads it; the same checks as `mark run
+  --images`. `--max-tokens N` gives each answer that room (else `lmt-batch`'s default, 16,000; a marker that
+  reasons may need more). Then the jobs file is asked by `lmt-batch` (its README: `--server`, `--service`,
+  `--out`), on the server and service model-manager names (`q27-fp8` reads pictures), when the card's rules
+  allow it; it writes its answers to `OUT/jobs.jsonl` for a jobs file `jobs.jsonl`. `mark take --answers FILE
+  --sheet FILE... --out marks.jsonl [--pairs]` takes each sheet's answer (the last line for its id, as `lmt-batch` says), reads the part after the
+  model's reasoning for marks as `mark run` reads Claude's reply, and writes every sheet's marks to OUT for
+  `mark tally`. A line for each sheet, as `mark run`'s; a sheet with no answer or a failed one gives no marks,
+  and one cut at its `max_tokens` gives the marks it holds; each is named on stderr and the exit is 6, the
+  other sheets' marks still written. How often the local marker gives Claude's mark: `mark tally` with
+  `--earlier-key` and `--earlier-marks` of Claude's marking. model-manager's advice (23 December 2026): thinking
+  on, the makers' sampling, short sheets first, and never a model marking a sheet that holds its own answers.
 - **Marking away from the box** (a machine with no network, or none where Claude can be reached): the sheets
   and the marks are plain files, so they can be carried. Nothing new is needed; `mark` does not decide whether
   the material is anonymised enough to leave, which is settled before it is carried out.
@@ -879,11 +898,11 @@ again with the same arguments: it carries on from where it got.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done (for `run`, even with marks missing: the tally names them) | |
-| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--by` finding no group (no `--items` line with both the id field and the `--by` field: see `--id`), `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, a file not there | fix what the message names |
-| 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again, a desk page or the marks read from one) | give a new name |
-| 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers` | look at the file the message names |
+| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--by` finding no group (no `--items` line with both the id field and the `--by` field: see `--id`), `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, `jobs`: `--images` with more than one sheet, two sheets of the same name, `--max-tokens` below 1; a file not there | fix what the message names |
+| 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again, a desk page or the marks read from one, a jobs file) | give a new name |
+| 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers`; `take`: an answers line without `id`, or an answer that is not text | look at the file the message names |
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
-| 6 | `run`: `claude` failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written | read the raw reply |
+| 6 | `run`: `claude` failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written. `take`: a sheet with no answer, a failed one, or one cut at its `max_tokens`; the other sheets' marks are written | read the message; ask `lmt-batch` again for the sheets named |
 
 `yardstick`'s failures are one line on stderr starting `yardstick:`. Nothing is sent until every check
 has passed.
@@ -1089,6 +1108,9 @@ prompt.
   model's job is queued afresh in the same round folder.
 - 23 December 2026: new recipe under `mark`, "Marking away from the box": how to carry sheets out to be marked
   by Claude elsewhere and carry the marks back to be tallied beside the key. Nothing in `mark` changed.
+- 23 December 2026: new `mark jobs` and `mark take`, for a local marker on the card through `lmt-batch`: the
+  marking written as `lmt-batch` questions, and its answers read back as marks for `mark tally`. Nothing else in
+  `mark` changed; `mark run --images` gives the same messages as before.
 
 ## Contributing
 
