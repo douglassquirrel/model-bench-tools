@@ -295,3 +295,15 @@ def test_check_with_no_table_yet_has_nothing_to_check(test_folder, capsys):
     out = capsys.readouterr().out
     assert "no table yet" in out
     assert not (test_folder / "results" / "marks.md").exists()
+
+
+def test_results_that_say_where_they_were_made_are_read_as_those_that_do_not(test_folder, capsys):
+    where = {"where": {"machine": "invented", "system": "Linux 7 x86_64", "python": "3.14.4",
+                       "sandbox": "/usr/bin/bwrap"}}
+    complete(test_folder, "A", {**GOOD_RUN, **where}, {**GOOD_FAULTS, **where},
+             {**GOOD_MEASURE, **where})
+    complete(test_folder, "B", BAD_RUN, BAD_FAULTS, BAD_MEASURE)
+    assert table(test_folder) == 0
+    assert (test_folder / "results" / "marks.md").read_text() == TABLE_AB
+    assert main(["table", str(test_folder), "--check"]) == 0
+    assert "every figure of A, B matches its raw results" in capsys.readouterr().out

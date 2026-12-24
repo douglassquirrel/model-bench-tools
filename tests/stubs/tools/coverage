@@ -3,6 +3,7 @@
 # beside the link it was started by, and prints canned output. Shell built-ins only.
 here=${0%/*}
 name=${0##*/}
+if [ "$1" = --version ]; then printf 'Coverage.py, version 7.10.7 with C extension\nFull documentation is at https://coverage.readthedocs.io/en/7.10.7\n'; exit 0; fi
 for argument in "$@"; do printf '%s\n' "$argument" >> "$here/$name.log"; done
 printf -- '--end of call--\n' >> "$here/$name.log"
 # run: runs the program it is given (without measuring); json: writes canned totals to -o FILE.

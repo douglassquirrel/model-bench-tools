@@ -158,6 +158,7 @@ def test_refuses_a_letter_not_received(set_test, sandbox, tools, capsys):
     assert "exam: A refused: A was not received" in capsys.readouterr().err
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_program_goes_through_the_sandbox_and_received_files_are_unchanged(
         set_test, sandbox, tools, tmp_path):
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
@@ -168,8 +169,8 @@ def test_every_program_goes_through_the_sandbox_and_received_files_are_unchanged
              if p.is_file()}
     assert after == before
     # python --version, ruff, pylint, vulture, radon cc, radon raw, the kept-back tests,
-    # coverage combine, coverage json, --help
-    assert len(sandbox_calls(sandbox)) == 10
+    # coverage combine, coverage json, --help, and the five checkers' --version
+    assert len(sandbox_calls(sandbox)) == 15
 
 
 def swap(tools, name, stand_in):

@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 
+import pytest
 from conftest import (
     GREET,
     GREET_PY,
@@ -63,6 +64,7 @@ def record_started(monkeypatch, forbid_run=True):
     return started
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments(
         linux_test, bwrap, tmp_path, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -82,7 +84,8 @@ def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments
         assert call == [*FIXED, "--bind", scratch, scratch, "--remount-ro", "/", "--chdir",
                         scratch + "/work",
                         "/usr/bin/python3", scratch + "/exam-runner.py",
-                        "--out", scratch + "/outcomes.json", *tail]
+                        "--out", scratch + "/outcomes.json",
+                        "--about", scratch + "/about.json", *tail]
     assert len({call[len(FIXED) + 1] for call in calls}) == 4
 
 
@@ -188,6 +191,7 @@ def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, t
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_its_settings(
         linux_test, bwrap, tmp_path, monkeypatch):
     from modelbenchtools import sandboxes
@@ -203,7 +207,7 @@ def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_i
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET_PY})
     started = record_started(monkeypatch, forbid_run=False)
     assert exam("measure", linux_test, bwrap, "A") == 0
-    assert started == [str(bwrap)] * 10
+    assert started == [str(bwrap)] * 15
     shown = ["--ro-bind", str(settings_file), str(settings_file)]
     calls = bwrap_calls(bwrap)
     with_settings = [call for call in calls if "--config" in call]
