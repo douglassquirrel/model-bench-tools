@@ -10,6 +10,7 @@ from modelbenchtools.faults import assess, read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.run import new_results_folder, verify_received
 from modelbenchtools.suites import Suite, _copy_folder, check_can_run, run_suite, warn_launcher
+from modelbenchtools.where import where
 
 
 def _baseline_line(letter, result, passed):
@@ -28,7 +29,8 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
     baseline = run_suite(Suite("baseline", attempt, program, program_inside=True), settings,
                          test_folder, sandbox, results)
     summary = {"kind": "faults", "letter": letter,
-               "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "baseline": baseline.runs}
+               "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "baseline": baseline.runs,
+               "where": where(sandbox, baseline.python)}
     if baseline.problem:
         print(f"{letter} baseline: {baseline.problem}; no faults assessed")
         summary["problem"] = baseline.problem

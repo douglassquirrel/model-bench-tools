@@ -248,6 +248,11 @@ Lists are separated by spaces.
   (`test*.py` at its top, and in a first-level folder such as `tests/` even without `__init__.py`).
 - **Twice.** A test with the same outcome both times has that outcome. One whose outcomes differ,
   or that ran only once, is **unsteady** and counted neither way.
+- Every `summary.json` says where it was made, under `"where"`: the machine's name, the system, the
+  sandbox program and the Python's full version (as the test runner itself found it, before any test
+  was loaded); `measure` adds each checker's version, and keeps what each said in
+  `<checker>-version.txt`. A version that could not be read is `null`. `table` reads results with
+  or without this record. The machine's name is in those files: mind it before you publish them.
 - If any raw output holds the Xcode launcher's "couldn't create cache file" line, the verb ends with
   a warning naming the files: those results may be spoiled by the harness, not the attempt.
 - A run over `TIME_LIMIT` is killed and reported **hung**. A run that records no outcomes did not
@@ -1162,6 +1167,9 @@ prompt.
   macOS. On Linux `PYTHON` (and for `measure`, `TOOLS_FOLDER`) must be under `/usr`. Checked by
   hand on a Linux server with invented attempts the same day (see "Testing"); the command that
   marks on a server from a Mac is not built yet.
+- 24 December 2026: every `summary.json` written by `prove`, `run`, `faults` and `measure` now says
+  where it was made (`"where"`: machine, system, sandbox, Python, and for `measure` each checker's
+  version). `measure` starts each checker once more, to ask. Earlier results are read as before.
 
 ## Contributing
 

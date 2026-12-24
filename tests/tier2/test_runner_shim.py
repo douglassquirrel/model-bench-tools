@@ -6,8 +6,6 @@ import os
 import subprocess
 import sys
 
-import pytest
-
 SHIM = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                     "modelbenchtools", "runner_shim.py")
 
@@ -88,7 +86,6 @@ def test_finds_no_tests_and_says_so_with_an_empty_record(tmp_path):
     assert outcomes == {}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_which_python_it_runs_under_before_any_test_is_loaded(tmp_path):
     (tmp_path / "test_top.py").write_text(
         "import json\nimport unittest\n\nFOUND = json.load(open('about.json'))\n\n\n"

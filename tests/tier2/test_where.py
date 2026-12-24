@@ -19,8 +19,6 @@ from conftest import (
 
 from modelbenchtools.cli import main
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 STAMP = "20261206T173005Z"
 PYTHON = ".".join(str(part) for part in sys.version_info[:3])
 FAULT = {"number": 1, "replacements": [{"find": "hello, ", "replace": "hi, "}]}
@@ -63,7 +61,6 @@ def tools(set_test, tmp_path):
     return folder
 
 
-@WAITING
 def test_run_records_where_it_was_made_with_no_further_start(set_test, sandbox, tmp_path):
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN})
     assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
@@ -71,7 +68,6 @@ def test_run_records_where_it_was_made_with_no_further_start(set_test, sandbox, 
     assert len(sandbox_calls(sandbox)) == 4
 
 
-@WAITING
 def test_prove_and_faults_record_where_they_were_made(set_test, sandbox, tmp_path):
     (set_test / "faults").mkdir()
     for name in ("throwaway", "A"):
@@ -83,14 +79,12 @@ def test_prove_and_faults_record_where_they_were_made(set_test, sandbox, tmp_pat
     assert where(set_test, "A", "faults-" + STAMP) == expected(sandbox)
 
 
-@WAITING
 def test_on_linux_the_sandbox_recorded_is_bubblewrap(linux_test, bwrap, tmp_path):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET})
     assert main(["run", str(linux_test), "A"], now=fixed_now, bwrap=str(bwrap)) == 0
     assert where(linux_test, "A", STAMP)["sandbox"] == str(bwrap)
 
 
-@WAITING
 def test_a_run_that_hung_still_says_which_python(set_test, sandbox, tmp_path):
     set_setting(set_test, "TIME_LIMIT", "1")
     receive_attempt(main, set_test, tmp_path, "A", {
@@ -99,7 +93,6 @@ def test_a_run_that_hung_still_says_which_python(set_test, sandbox, tmp_path):
     assert where(set_test, "A", STAMP) == expected(sandbox)
 
 
-@WAITING
 def test_measure_records_each_checkers_version_and_keeps_what_each_said(set_test, sandbox, tools,
                                                                        tmp_path):
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET_PY})
@@ -112,7 +105,6 @@ def test_measure_records_each_checkers_version_and_keeps_what_each_said(set_test
     assert kept.read_text() == "pylint 3.3.9\nastroid 3.3.11\nPython 3.14.4 (main)\n"
 
 
-@WAITING
 def test_measure_leaves_out_a_missing_checker_and_records_null_for_a_version_it_cannot_read(
         set_test, sandbox, tools, tmp_path):
     for name in TOOLS:

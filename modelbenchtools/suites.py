@@ -47,6 +47,7 @@ class SuiteResult:
     counts: dict[str, int] = field(default_factory=dict)
     names: dict[str, list[str]] = field(default_factory=dict)
     problem: str = ""
+    python: str | None = None
 
 
 def _check_sandbox(sandbox):
@@ -282,8 +283,23 @@ def sandboxed(command, cwd, environment, scratch, sandbox, time_limit, stdout_pa
             return None
 
 
+def _read_json(path):
+    """What a run left at path, or None if it left nothing that can be read."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def _python_said(about):
+    said = _read_json(about)
+    return said.get("python") if isinstance(said, dict) else None
+
+
 def run_once(suite, settings, test_folder, sandbox, raw_path, after=None):
-    """One run: ("finished", outcomes), ("hung", None) or ("did not finish", None). after, if
+    """One run: ("finished", outcomes, python), ("hung", None, python) or ("did not finish", None,
+    python), python being the version it ran under, or None if it did not get so far. after, if
     given, is called with the scratch folder when the run finished, before it is removed."""
     scratch = new_scratch()
     try:
@@ -298,19 +314,18 @@ def run_once(suite, settings, test_folder, sandbox, raw_path, after=None):
         shim = os.path.join(scratch, "exam-runner.py")
         shutil.copyfile(SHIM, shim)
         outcomes = os.path.join(scratch, "outcomes.json")
-        command = [settings.python, shim, "--out", outcomes]
+        about = os.path.join(scratch, "about.json")
+        command = [settings.python, shim, "--out", outcomes, "--about", about]
         command += ["--modules", *suite.modules] if suite.modules else ["--discover"]
         if sandboxed(command, work, environment, scratch, sandbox, settings.time_limit,
                      raw_path, deny_exec=real_programs(settings)) is None:
-            return "hung", None
-        try:
-            with open(outcomes, encoding="utf-8") as handle:
-                found = json.load(handle)
-        except (OSError, ValueError):
-            return "did not finish", None
+            return "hung", None, _python_said(about)
+        found = _read_json(outcomes)
+        if found is None:
+            return "did not finish", None, _python_said(about)
         if after:
             after(scratch)
-        return "finished", found
+        return "finished", found, _python_said(about)
     finally:
         _remove(scratch)
 
@@ -321,8 +336,9 @@ def run_suite(suite, settings, test_folder, sandbox, results):
     found = []
     for number in (1, 2):
         raw_name = f"{suite.kind}-{number}.txt"
-        status, outcomes = run_once(suite, settings, test_folder, sandbox,
-                                    os.path.join(results, raw_name))
+        status, outcomes, python = run_once(suite, settings, test_folder, sandbox,
+                                            os.path.join(results, raw_name))
+        result.python = result.python or python
         result.runs.append(status)
         found.append(outcomes)
         if status == "hung" and not result.problem:

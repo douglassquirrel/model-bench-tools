@@ -7,6 +7,7 @@ import sys
 from modelbenchtools.receive import Refused, _files_under, _same_form
 from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused, warn_launcher
 from modelbenchtools.sums import sum_of
+from modelbenchtools.where import where
 
 LABELS = {"kept-back": "kept-back tests", "own": "own tests", "given": "given suite"}
 
@@ -71,13 +72,15 @@ def _run_letter(test_folder, letter, settings, now, sandbox):
         suites.append(Suite("own", attempt, program, program_inside=True))
     summary = {"letter": letter, "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"),
                "attempt": attempt}
-    finished = True
+    finished, python = True, None
     for suite in suites:
         result = run_suite(suite, settings, test_folder, sandbox, results)
         summary[suite.kind] = {"runs": result.runs, "problem": result.problem,
                                "counts": result.counts, "outcomes": result.outcomes}
         finished = finished and not result.problem
+        python = python or result.python
         print("\n".join(describe(letter, LABELS[suite.kind], result)))
+    summary["where"] = where(sandbox, python)
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
     warn_launcher(letter, results)

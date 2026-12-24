@@ -11,6 +11,7 @@ from modelbenchtools.errors import ExamError
 from modelbenchtools.faults import assess, read_faults
 from modelbenchtools.run import new_results_folder
 from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused, warn_launcher
+from modelbenchtools.where import where
 
 
 def _suite(kind, test_folder, settings, program):
@@ -91,8 +92,8 @@ def prove(test_folder, settings, now, sandbox):
     scratch = tempfile.mkdtemp(prefix="exam-prove-")
     try:
         _empty_result, empty_ok = _empty(test_folder, settings, sandbox, results, scratch)
-        _thrown, passed, throwaway_ok = _throwaway(test_folder, settings, sandbox, results,
-                                                   throwaway)
+        thrown, passed, throwaway_ok = _throwaway(test_folder, settings, sandbox, results,
+                                                  throwaway)
         reasons = []
         if not empty_ok:
             reasons.append("a test does not fail on the empty program")
@@ -110,7 +111,7 @@ def prove(test_folder, settings, now, sandbox):
         shutil.rmtree(scratch)
     summary = {"time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "proven": not reasons,
                "empty_program_fails": empty_ok, "throwaway_program_passes": throwaway_ok,
-               "faults": found, "reasons": reasons}
+               "faults": found, "reasons": reasons, "where": where(sandbox, thrown.python)}
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
     warn_launcher("prove", results)

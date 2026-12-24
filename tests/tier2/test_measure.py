@@ -158,7 +158,6 @@ def test_refuses_a_letter_not_received(set_test, sandbox, tools, capsys):
     assert "exam: A refused: A was not received" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_program_goes_through_the_sandbox_and_received_files_are_unchanged(
         set_test, sandbox, tools, tmp_path):
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})

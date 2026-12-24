@@ -31,6 +31,7 @@ from modelbenchtools.toolreports import (
     ruff_counts,
     vulture_findings,
 )
+from modelbenchtools.where import where
 
 DEFAULT_RUFF_RULES = "F,E,W,B,S,BLE,C90,PLR,PLW,SIM,RET,ARG,TRY"
 
@@ -77,13 +78,23 @@ class Measuring:
             return {"unreadable": str(reason), "exit": code, "raw": raw_name}
 
 
-def _python_version(measuring):
-    code, text = measuring.run([measuring.settings.python, "--version"], "python-version.txt")
-    found = re.search(r"Python (\d+)\.(\d+)", text)
-    return f"{found.group(1)}.{found.group(2)}" if code == 0 and found else None
+CHECKERS = ("ruff", "pylint", "vulture", "radon", "coverage")
 
 
-def _linters(measuring, name):
+def _version(measuring, program, raw_name):
+    """The first version number the program names when asked, or None."""
+    code, text = measuring.run([program, "--version"], raw_name)
+    found = re.search(r"\d+(\.\d+)+", text)
+    return found.group() if code == 0 and found else None
+
+
+def _checkers(measuring):
+    """Each checker there, with its version; what each said is kept."""
+    return {name: _version(measuring, measuring.tool(name), f"{name}-version.txt")
+            for name in CHECKERS if measuring.tool(name)}
+
+
+def _linters(measuring, name, python):
     summary = {}
     ruff = measuring.tool("ruff")
     if ruff:
@@ -95,8 +106,7 @@ def _linters(measuring, name):
             ruff_counts, read_only=own[:1])
     pylint = measuring.tool("pylint")
     if pylint:
-        version = _python_version(measuring)
-        flags = [f"--py-version={version}"] if version else []
+        flags = [f"--py-version={'.'.join(python.split('.')[:2])}"] if python else []
         summary["pylint"] = measuring.report(
             [pylint, "--output-format=json2", *flags, "--disable=duplicate-code",
              "--persistent=n", name], "pylint.txt", pylint_report)
@@ -140,7 +150,7 @@ def _coverage(measuring, program):
     settings = measuring.settings
     suite = Suite("coverage-tests", os.path.join(measuring.test_folder, "kept-back"), program,
                   modules=settings.kept_back_tests, coverage=coverage)
-    status, _outcomes = run_once(suite, settings, measuring.test_folder, measuring.sandbox,
+    status, _outcomes, _python = run_once(suite, settings, measuring.test_folder, measuring.sandbox,
                                  os.path.join(measuring.results, "coverage-tests.txt"),
                                  after=report)
     return found if status == "finished" else {status: "the kept-back tests under coverage"}
@@ -226,9 +236,11 @@ def _letter(test_folder, letter, settings, now, sandbox):
         measuring = Measuring(test_folder, settings, sandbox, results, scratch)
         name = settings.program + ".py"
         shutil.copyfile(program, os.path.join(measuring.lint, name))
-        summary.update(_linters(measuring, name))
+        python = _version(measuring, settings.python, "python-version.txt")
+        summary.update(_linters(measuring, name, python))
         summary["coverage"] = _coverage(measuring, program)
         summary["help"] = _help(measuring, program)
+        summary["where"] = where(sandbox, python, _checkers(measuring))
     finally:
         _remove(scratch)
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:

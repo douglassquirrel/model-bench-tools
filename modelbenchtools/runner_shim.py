@@ -6,6 +6,8 @@ outcome (passed, failed, error, skipped) to a JSON file; the usual verbose outpu
     runner_shim.py --out FILE --discover            find test*.py here, and in any first-level
                                                     folder of tests with no __init__.py
 
+With --about FILE it first writes there, before any test is loaded, which Python it runs under.
+
 Standard library only. It must keep running under Python 3.9.
 """
 
@@ -68,6 +70,9 @@ def _discover(loader):
 
 def main(arguments):
     out = arguments[arguments.index("--out") + 1]
+    if "--about" in arguments:
+        with open(arguments[arguments.index("--about") + 1], "w", encoding="utf-8") as handle:
+            json.dump({"python": ".".join(str(part) for part in sys.version_info[:3])}, handle)
     sys.path.insert(0, os.getcwd())
     loader = unittest.TestLoader()
     if "--modules" in arguments:

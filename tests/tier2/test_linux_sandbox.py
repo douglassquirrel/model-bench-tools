@@ -7,7 +7,6 @@ import os
 import shutil
 import subprocess
 
-import pytest
 from conftest import (
     GREET,
     GREET_PY,
@@ -64,7 +63,6 @@ def record_started(monkeypatch, forbid_run=True):
     return started
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments(
         linux_test, bwrap, tmp_path, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -191,7 +189,6 @@ def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, t
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_its_settings(
         linux_test, bwrap, tmp_path, monkeypatch):
     from modelbenchtools import sandboxes

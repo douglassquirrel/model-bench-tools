@@ -4,7 +4,6 @@ it starts is the sandbox command."""
 import socket
 import subprocess
 
-import pytest
 from conftest import GREET, OWN_TESTS, fixed_now, receive_attempt
 
 from modelbenchtools.cli import main
@@ -36,7 +35,6 @@ def test_every_program_exam_starts_is_the_sandbox_command(set_test, sandbox, tmp
     assert started == [str(sandbox)] * 4
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_program_exam_measure_starts_is_the_sandbox_command(set_test, sandbox, tmp_path,
                                                                   monkeypatch):
     import os
