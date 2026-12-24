@@ -1022,7 +1022,7 @@ replay table WORK [--json]
 replay diffs WORK
 ```
 
-**Tried for real once** (24 December 2026: one invented task, a Claude and the coder, both right at their first answer); **no mend has been asked of a real model yet.** Every
+**Tried for real** on 24 December 2026, on two invented tasks, with a Claude and the coder: one both had right at the first answer, one made so that both had to mend, and did. Every
 maker answers every past task, each answer is marked on a server by `exam`, and the faults go back to the maker for at most two mends. A maker is a **coder** (a model on the server's card, through in-house-tools' `lmt-code`) or a **claude** (a headless
 Claude Code that can read and edit files in one folder and do nothing else).
 
@@ -1583,7 +1583,7 @@ repository's task has been tried yet.
   install this release on a server before using `exam on-server` with it.
 - 24 December 2026: `replay` is new: past coding tasks through several makers. It makes every check,
   asks every maker, marks each answer on a server, asks for the mends and carries on after a cut; `replay table` says what became of each task, and `replay diffs`
-  writes the answers for a blind reading. Tried for real once, on one invented task; no mend has been asked of a real model yet.
+  writes the answers for a blind reading. Tried for real on two invented tasks, a mend by each kind of maker among them.
 
 ## Contributing
 
