@@ -2,9 +2,6 @@
 
 import pytest
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-pytestmark = waiting
-
 
 def cut(source, *names):
     from modelbenchtools.replaycut import cut

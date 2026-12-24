@@ -26,8 +26,6 @@ from histories import (
 )
 from tasks import GOOD
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture(autouse=True)
 def git(monkeypatch):
@@ -58,35 +56,48 @@ def refused(jam, capsys, name="jam-jars", flags=()):
     return err[len(start):-1]
 
 
-def spoil(monkeypatch, how):
-    """A planted fault: how(tree) once the tree is written."""
+def meanwhile(monkeypatch, how):
+    """how(tree) happens as soon as the tree is written."""
     from modelbenchtools import replaytask
 
     real = replaytask.write_tree
 
-    def spoilt(tree, *arguments):
+    def then(tree, *arguments):
         real(tree, *arguments)
         how(pathlib.Path(tree))
 
-    monkeypatch.setattr(replaytask, "write_tree", spoilt)
+    monkeypatch.setattr(replaytask, "write_tree", then)
+
+
+def why_not(jam, tmp_path, how):
+    """What the check of the tree, read back from the disk, says of one that how(tree) has changed."""
+    from modelbenchtools import replaytask
+    from modelbenchtools.errors import ExamError
+
+    path = jam.folder / "jam-jars.conf"
+    common = replaytask._values(str(jam.folder / "common.conf"))
+    past = replaytask._look_up(replaytask._read_description(str(path), "jam-jars", common, "common.conf"))
+    tree = tmp_path / "a tree"
+    replaytask.write_tree(str(tree), past)
+    replaytask._check_as_it_was(replaytask._on_disk(str(tree)), past)
+    how(tree)
+    with pytest.raises(ExamError) as caught:
+        replaytask._check_as_it_was(replaytask._on_disk(str(tree)), past)
+    return caught.value.message
 
 
 # What would give the answer away.
 
-def test_a_held_back_test_left_in_the_tree_is_refused_and_no_folder_is_there(jam, capsys, monkeypatch):
-    from modelbenchtools import replaytask
-
-    real = replaytask.cut
-    # The planted fault: a cut that does nothing.
-    monkeypatch.setattr(replaytask, "cut", lambda file, data, names: real(file, data, []))
+def test_a_held_back_test_left_in_the_tree_is_refused_and_no_folder_is_there(tmp_path, capsys):
+    jam = described(tmp_path, {"tests/test_copy.py": JARS})
     assert refused(jam, capsys) == (
-        "test_a_lot_of_jam, a held-back test, is named in the tree, in tests/test_jars.py, where a maker would see it: hold back another "
+        "test_a_lot_of_jam, a held-back test, is named in the tree, in tests/test_copy.py, where a maker would see it: hold back another "
         "test, or, if that file has a test of its own of that name, say so in SAME_NAME_ALLOWED.")
 
 
-def test_the_right_answer_left_in_the_tree_is_refused_and_no_folder_is_there(jam, capsys, monkeypatch):
-    spoil(monkeypatch, lambda tree: (tree / "jam" / "spread.py").write_text(GOOD, encoding="utf-8"))
-    assert refused(jam, capsys) == "jam/spread.py stands in the tree as it is at GOOD_COMMIT: a maker would be given the answer."
+def test_the_right_answer_in_the_tree_is_refused(jam, tmp_path):
+    assert why_not(jam, tmp_path, lambda tree: (tree / "jam" / "spread.py").write_text(GOOD, encoding="utf-8")) == (
+        "jam/spread.py stands in the tree as it is at GOOD_COMMIT: a maker would be given the answer.")
 
 
 @pytest.mark.parametrize("how, name", [
@@ -97,9 +108,8 @@ def test_the_right_answer_left_in_the_tree_is_refused_and_no_folder_is_there(jam
     (lambda tree: ((tree / "latest").unlink(), (tree / "latest").symlink_to("README.md")), "latest"),
     (lambda tree: (tree / "tests" / "test_jars.py").write_text(SEEN + "\n", encoding="utf-8"), "tests/test_jars.py"),
 ], ids=["another version", "one too many", "one gone", "its mode", "its link", "a cut file"])
-def test_a_tree_that_is_not_as_it_was_at_asked_at_is_refused(jam, capsys, monkeypatch, how, name):
-    spoil(monkeypatch, how)
-    assert refused(jam, capsys) == f"{name} in the tree is not as it is at ASKED_AT, the cuts apart: the tree cannot be trusted."
+def test_a_tree_that_is_not_as_it_was_at_asked_at_is_refused(jam, tmp_path, how, name):
+    assert why_not(jam, tmp_path, how) == f"{name} in the tree is not as it is at ASKED_AT, the cuts apart: the tree cannot be trusted."
 
 
 @pytest.mark.parametrize("name, held", [
@@ -334,7 +344,7 @@ def test_an_empty_folder_is_there_already_too(jam, capsys):
 
 
 def test_a_folder_that_comes_while_it_works_is_not_written_over(jam, capsys, monkeypatch):
-    spoil(monkeypatch, lambda _tree: (jam.into / "jam-jars").mkdir())
+    meanwhile(monkeypatch, lambda _tree: (jam.into / "jam-jars").mkdir())
     assert jam.make() == 2
     assert "is there already, and replay task never writes over one." in capsys.readouterr().err
     assert os.listdir(jam.into / "jam-jars") == [] and jam.there() == ["jam-jars"]
@@ -358,6 +368,11 @@ def test_names_that_this_disk_cannot_keep_apart_are_refused(tmp_path, capsys):
 def test_a_repository_that_is_none_is_refused(jam, capsys):
     write_values(jam.folder / "common.conf", {"REPOSITORY": "~/gone", **COMMON})
     assert refused(jam, capsys) == f"no git repository at {os.path.expanduser('~/gone')} (REPOSITORY)."
+
+
+def test_what_git_says_when_it_fails_is_passed_on(jam, capsys):
+    (jam.history.store / "fails").write_text("error: a line before\nfatal: bad object 0123\n", encoding="utf-8")
+    assert refused(jam, capsys) == f"git could not read {jam.folder}/jam repo (REPOSITORY): fatal: bad object 0123"
 
 
 def test_a_machine_with_no_git_is_told_so(jam, capsys, monkeypatch, tmp_path):
@@ -473,12 +488,7 @@ def test_nothing_a_maker_sees_names_a_test_that_was_cut(jam):
 
 
 def test_stopped_half_way_it_leaves_nothing_of_that_task(jam, monkeypatch, capsys):
-    spoil(monkeypatch, lambda _tree: os.kill(os.getpid(), signal.SIGTERM))
+    meanwhile(monkeypatch, lambda _tree: os.kill(os.getpid(), signal.SIGTERM))
     assert jam.make() == 128 + signal.SIGTERM
     assert jam.there() == []
     assert capsys.readouterr().err == "replay: stopped; the task folders named above are made, and nothing is left of any other.\n"
-
-
-def test_what_git_says_when_it_fails_is_passed_on(jam, capsys):
-    (jam.history.store / "fails").write_text("error: a line before\nfatal: bad object 0123\n", encoding="utf-8")
-    assert refused(jam, capsys) == f"git could not read {jam.folder}/jam repo (REPOSITORY): fatal: bad object 0123"

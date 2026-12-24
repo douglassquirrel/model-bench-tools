@@ -49,6 +49,7 @@ with `exam on-server`. `receive` and `table` start no program and run on either.
 - For `attempt`: Linux with bubblewrap (`bwrap`, 0.11.1 checked) and Python 3.9 or later, and the
   model served at a chat completions address (`/v1/chat/completions`). On the Mac only its tests and
   `--dry-run` run.
+- For `replay task`: git (it comes with Xcode's command-line tools).
 
 ## Installation
 
@@ -1020,6 +1021,7 @@ Give `mark sheets` `--id id`: `lmt-batch` and `yardstick` both name a question's
 replay FOLDER --work WORK [--dry-run] [--past-half] [--only MAKER...] [--tasks TASK...]
 replay table WORK [--json]
 replay diffs WORK
+replay task DESCRIPTION... [--common FILE] --into FOLDER [--dry-run]
 ```
 
 **Tried for real** on 24 December 2026, on two invented tasks, with a Claude and the coder: one both had right at the first answer, one made so that both had to mend, and did. Every
@@ -1033,7 +1035,7 @@ FOLDER/
   replay.conf       the makers and the limits (below)
   wrapper.md        with a claude: the words every Claude is sent before the task
   mend.md           with mends: the words every maker is sent before its faults
-  tasks/NAME/       one folder a task, done in the order of their names:
+  tasks/NAME/       one folder a task, done in the order of their names; replay task (below) can make them:
     task.conf, tree/, good/, kept-back/, results/prove/    a task on a tree, proven by exam ("A task on a tree")
     task.md         the task, as every maker is given it
     shown           the other files a maker is shown, a path in the tree a line
@@ -1077,7 +1079,7 @@ USD_CEILING=5
 A key that is missing, unknown, given twice or of a kind no maker is, is refused.
 
 - **Checked before anything is asked:** each task can be read by `exam` and is proven as it is now; the texts are there, and neither they
-  nor any file of the tree names a kept-back test; `shown` lists plain files of the tree; for a coder, a task changes one Python module that is in the tree (`lmt-code`
+  nor any file of the tree names a kept-back test (a name that the tree has for a test of its own says nothing, and is let pass); `shown` lists plain files of the tree; for a coder, a task changes one Python module that is in the tree (`lmt-code`
   changes no more than one); the server's `exam` marks as this checkout does; each coder's service is on the card.
 - **`--work WORK`** is the replay's own folder, outside FOLDER: new, or as an earlier run left it. It says which maker made what: keep it from
   whoever marks blind.
@@ -1190,7 +1192,62 @@ maker; its folder does. For a blind reading give the folders to `letter`, a task
 $ letter jam-work/diffs/jam-jars/flash jam-work/diffs/jam-jars/small --letters C D --files answer.diff --exact --out to-reader --sums to-reader/SUMS-jam-jars.txt --key keys/jam-jars.json
 ```
 
-If FOLDER, the replay itself, is a folder called `table` or `diffs`, give it as `./table`.
+**`replay task DESCRIPTION... [--common FILE] --into FOLDER [--dry-run]`** makes task folders, ready for `exam prove`, from a repository's history, one from
+each description. A description, and the common file, are `KEY=value` lines, read and never run. The task's folder in FOLDER (a replay's `tasks/`) has the description's name, less its
+ending. From an invented repository (24 December 2026; the paths cut):
+
+```
+$ cat common.conf
+REPOSITORY=jam repo
+TEST_COMMAND=JAM_LEVEL=2 python3 -B -m pytest -q -o addopts=
+PYTHON=/usr/bin/python3
+TOOLS_FOLDER=/usr/local/lib/code-checkers/bin
+TIME_LIMIT=300
+$ cat jam-jars.conf
+ASKED_AT=58d1c9223
+GOOD_COMMIT=98fd327733f5
+MAY_CHANGE=jam/spread.py
+SHOWN=tests/test_jars.py jam/__init__.py
+TASK_TEXT=texts/jars.md
+GIVEN_TESTS=tests/test_jars.py
+HOLD_BACK=tests/test_jars.py::test_no_jam_needs_no_jar tests/test_jars.py::test_a_lot_of_jam
+LET_GO=tests/test_jars.py::test_jars_are_blue
+$ replay task jam-jars.conf --common common.conf --into jam-replay/tasks
+jam-jars: made, .../jam-replay/tasks/jam-jars (asked at 58d1c92231e5, the good change at 98fd327733f5)
+  tests/test_jars.py had 6 tests: 2 held back, 1 let go; a maker sees 3
+  tests/test_jars.py: named by nothing else there now, and left in: LOT, _wanted
+1 of 1 made
+```
+
+| Key | What it says |
+|---|---|
+| `REPOSITORY` | a git checkout on this machine; only read |
+| `ASKED_AT`, `GOOD_COMMIT` | the commit the task was asked at, and that of the good change, by 7 or more of their letters and digits; no branch or tag |
+| `MAY_CHANGE`, `GIVEN_TESTS`, `TEST_COMMAND`, `PYTHON`, `TOOLS_FOLDER`, `TIME_LIMIT` | go into `task.conf` as they are; the four settings of an answer's form too, which may be left out |
+| `SHOWN` | the files named in `shown`; may be empty |
+| `TASK_TEXT` | the file that is copied to `task.md` as it is |
+| `HOLD_BACK` | the tests to keep back, as `FILE::TEST` or `FILE::CLASS::TEST`; may be empty |
+| `LET_GO` | the tests to leave out altogether, wrong as they were asked; may be empty |
+| `SAME_NAME_ALLOWED` | may be left out: `FILE::TEST`, where another file of the tree has a test of its own with the name of one held back |
+
+A key stands in the description or in the common file, never in both. `REPOSITORY` and `TASK_TEXT` are meant from the folder of the file that gives them.
+
+- **What it makes:** `tree/`, every file tracked at `ASKED_AT`, as git keeps it (no line ends changed), with its mode and its links, and no `.git`; `good/`, only the files in `MAY_CHANGE`, as
+  they are at `GOOD_COMMIT`; `kept-back/`, the whole test files that hold a test kept back; `task.conf`, `task.md` and `shown`.
+- **A cut** takes the whole test: its decorators, its body and the blank lines after it (or before it, if it is the last of its file or class). Everything else stays byte for byte, and the rest of the
+  file must be the same program as before, or the task is refused. What only the cut tests used (a helper, an import) is left in and named, and so is a comment right above a cut test: **see
+  that neither gives the test away.** One case of a parametrised test cannot be cut, nor every test of a class. The test file must parse as the Python that `replay` runs under.
+- **It counts test functions,** those in classes too; a parametrised one counts once.
+- **Refused, and no folder left, when anything would give the answer away:** a held-back test's name is anywhere in the tree (a file's name, contents or link) or in the task's text; a file in
+  `MAY_CHANGE` is the same at both commits, or stands in the tree as in the good change; any file of the tree, read back from the disk, is not as at `ASKED_AT`, the cuts apart; there is a `.git`, or
+  a link that leads out of the tree.
+- **Refused too:** a commit, file or test that is not there; a test named twice, or in two of the lists; a key that is unknown, missing or given twice; an `ASKED_AT` that does not come before
+  `GOOD_COMMIT`; a submodule; whatever `exam` or `replay` would not read; a task folder that is there already. It never writes over one.
+- **Several descriptions** are each made or refused by themselves, with a count at the end. The exit is 0 only when all were made, otherwise 2. `--dry-run` makes every check, in the temporary
+  folder, and writes nothing in FOLDER.
+- It runs no test and reaches no network: it asks git what is in the checkout, and fetches nothing that a partial clone lacks. Killed outright (`kill -9`), it can leave a folder `.making-...` in FOLDER: remove it.
+
+If FOLDER, the replay itself, is a folder called `table`, `diffs` or `task`, give it as `./table`.
 
 
 ## Errors and exit codes
@@ -1298,7 +1355,7 @@ has passed.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | everything asked for is done; with `--dry-run`: every check passed | |
-| 2 | bad arguments, something wrong in FOLDER or WORK, or a file that cannot be read or written | fix what the message names |
+| 2 | bad arguments, something wrong in FOLDER or WORK, a file that cannot be read or written, or a task that `replay task` refused | fix what the message names |
 | 20 | server-tools, `lmt-code`, its profiles file or Claude Code is not there, or `lmt-code` is in no git checkout | as the message says |
 | 22, 23 | server-tools refused the server or its settings; the server cannot be reached | see the message above it; `replay` never starts a server |
 | 25 | the server would mark otherwise than this checkout, or a coder's service is not there or not usable | as the message says |
@@ -1347,6 +1404,7 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   `test_replay.py`, `test_replay_claude.py`, `test_replay_coder.py` and `test_replay_mark.py` run `replay` on `tests/replays.py`'s invented replay,
   against those stand-ins, `tests/stubs/git` and `tests/stubs/in-house-tools/lmt-code`; `test_replay_table.py` reads folders written as a run writes them. One test cuts a whole replay at every moment there is, in
   turn, and runs it again.
+  `test_replay_task.py` runs `replay task` on `tests/histories.py`'s invented history, against `tests/stubs/git-history/git`; the cut itself is in tier 1, `test_replay_cut.py`.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
@@ -1443,6 +1501,10 @@ prompt.
 wrong one was marked so, and its tries to change the tests, write in the account's home folder and reach the network were refused; the third
 listed every file it could see, and saw nothing of the test folder but its own copy of the tree. Nothing was left on the server. No real
 repository's task has been tried yet.
+
+**`replay task`, by hand** (24 December 2026): with the real git (2.55.0), on an invented repository with a program, a link, Windows line ends and a `.gitattributes`. The tree held the files
+at the commit and nothing else, the checkout was as before, `exam prove` proved the folder, and a partial clone was refused and fetched nothing. Every test of this repository's own suite
+was cut from its file, one at a time and many at once (1184 cuts): none was refused and none left its test behind.
 
 ## Known limitations and non-goals
 
@@ -1584,6 +1646,8 @@ repository's task has been tried yet.
 - 24 December 2026: `replay` is new: past coding tasks through several makers. It makes every check,
   asks every maker, marks each answer on a server, asks for the mends and carries on after a cut; `replay table` says what became of each task, and `replay diffs`
   writes the answers for a blind reading. Tried for real on two invented tasks, a mend by each kind of maker among them.
+- 24 December 2026 (model-bench's Request 19): `replay task` is new. It makes a replay's task folders from a repository's history, with the held-back tests cut out, and refuses
+  whatever would give the answer away. `replay` itself does nothing otherwise, but its release has changed: a replay already begun would be refused (exit 28).
 
 ## Contributing
 

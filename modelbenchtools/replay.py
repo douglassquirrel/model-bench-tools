@@ -19,9 +19,12 @@ from modelbenchtools.replayrun import CALL_SECONDS, only_run, run
 from modelbenchtools.replayserver import check_server, releases
 from modelbenchtools.replaysteps import BEGAN, LOCK, Record, begin, check_same, has_begun, in_order
 from modelbenchtools.replaytable import table
+from modelbenchtools.replaytask import make_tasks
 
 # What may stand in FOLDER's place, and then takes only a WORK.
 READERS = ("table", "diffs")
+# And this one, which makes a replay's tasks and has no WORK.
+MAKES_TASKS = "task"
 
 
 def _parser():
@@ -31,7 +34,7 @@ def _parser():
         "mark every answer on a server with exam, and give the faults back for at most two mends. Run again, "
         "it carries on.",
         epilog="replay table WORK [--json] prints what became of each task with each maker; replay diffs WORK writes each maker's last answer "
-        "as a diff, for letter. Each has its own --help.")
+        "as a diff, for letter; replay task DESCRIPTION... --into FOLDER makes task folders from a repository's history. Each has its own --help.")
     parser.add_argument("folder", metavar="FOLDER", help="replay.conf, tasks/, wrapper.md and mend.md (only read)")
     parser.add_argument("--work", metavar="WORK", required=True,
                         help="the replay's own folder: new, or as an earlier run left it. It names the makers")
@@ -201,16 +204,20 @@ def _utc_now():
 def main(argv=None, home=None, now=_utc_now, call_seconds=CALL_SECONDS):
     """home, now, call_seconds: the home folder, the clock, and the longest a Claude may take, for the tests."""
     words = sys.argv[1:] if argv is None else argv
+    stopped_says = "no maker was asked anything."
     try:
         with _stoppable():
             if words and words[0] in READERS:
                 return _read(words[0], words[1:])
+            if words and words[0] == MAKES_TASKS:
+                stopped_says = "the task folders named above are made, and nothing is left of any other."
+                return make_tasks(words[1:])
             arguments = _parser().parse_args(words)
             return _replay(arguments, home or os.path.expanduser("~"), now, call_seconds)
     except SystemExit as leaving:
         return leaving.code if isinstance(leaving.code, int) else 2
     except _Stopped as stopped:
-        print("replay: stopped; no maker was asked anything.", file=sys.stderr)
+        print(f"replay: stopped; {stopped_says}", file=sys.stderr)
         return stopped.code
     except ExamError as error:
         print(f"replay: {error.message}", file=sys.stderr)
