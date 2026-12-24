@@ -6,7 +6,12 @@
 # the code in "$CLAUDE_STUB/exit" (0 if there is none). It also numbers its runs (1, 2, ...) in "count" and
 # keeps each run's own copies as args-N.log, cwd-N.log, listing-N.log and stdin-N.txt; where reply-N.json or
 # exit-N is there, run N prints or exits with that instead.
+# Asked only for its --version, it says one, or exits with the code in "$CLAUDE_STUB/claude-version-exit", and counts no run.
 stub=${CLAUDE_STUB:?CLAUDE_STUB is not set}
+if [ "$*" = "--version" ]; then
+  [ -f "$stub/claude-version-exit" ] && exit "$(cat "$stub/claude-version-exit")"
+  echo "2.1.332 (Claude Code)"; exit 0
+fi
 n=$(( $(cat "$stub/count" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$stub/count"
 : > "$stub/args.log"

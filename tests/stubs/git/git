@@ -1,7 +1,8 @@
 #!/bin/sh
 # Stand-in for git: notes its arguments, one to a line, then says what the test wrote in git-status, or ends
-# with the exit code in git-exit.
+# with the exit code in git-exit. Asked for a commit (rev-parse), it says the one in git-head.
 printf '%s\n' "$@" > "$ROUND_STUB/git-call"
 [ -f "$ROUND_STUB/git-exit" ] && exit "$(cat "$ROUND_STUB/git-exit")"
+case " $* " in *" rev-parse "*) cat "$ROUND_STUB/git-head"; exit ;; esac
 [ -f "$ROUND_STUB/git-status" ] && cat "$ROUND_STUB/git-status"
 exit 0

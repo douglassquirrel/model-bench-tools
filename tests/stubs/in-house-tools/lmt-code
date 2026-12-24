@@ -1,0 +1,8 @@
+#!/bin/sh
+# A stand-in for in-house-tools' lmt-code, for replay's tests (PLAN.md, "replay"). It notes each call's arguments in
+# "$ROUND_STUB/lmt-code.log", one a line, after a line "--- lmt-code", and fails: nothing may ask it anything yet.
+stub=${ROUND_STUB:?ROUND_STUB is not set}
+echo "--- lmt-code" >> "$stub/lmt-code.log"
+for word in "$@"; do printf '%s\n' "$word" >> "$stub/lmt-code.log"; done
+echo "lmt-code: the stand-in was called" >&2
+exit 99
