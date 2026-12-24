@@ -1022,7 +1022,7 @@ replay table WORK [--json]
 replay diffs WORK
 ```
 
-**No real model has been asked through it yet: it is tested against stand-ins.** Every
+**Tried for real once** (24 December 2026: one invented task, a Claude and the coder, both right at their first answer); **no mend has been asked of a real model yet.** Every
 maker answers every past task, each answer is marked on a server by `exam`, and the faults go back to the maker for at most two mends. A maker is a **coder** (a model on the server's card, through in-house-tools' `lmt-code`) or a **claude** (a headless
 Claude Code that can read and edit files in one folder and do nothing else).
 
@@ -1116,7 +1116,8 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
   little, in its last turn.
 - **The card's time** is kept the same way, in `WORK/card.jsonl`, with `CARD_SECONDS_CEILING`. A job counts what the card ran for it, or what its answer took where `lmt-code`
   did not see the times. One whose connection was lost counts its whole `LIMIT_NAME`, though its answer is brought home by the next run. `lmt-code` may ask once more by
-  itself, so a call can take longer than its limit. `--past-half` is for both ceilings.
+  itself, so a call can take longer than its limit. `--past-half` is for both ceilings. The time the card takes to load a coder's service (some minutes) is in the
+  wait, not in these seconds, though nobody else has the card meanwhile.
 - `WORK/steps.jsonl` has a line for each answer and one for each marking. Of an answer: when, how long, how often asked, the command, and from the maker's own record the model, settings, tokens and
   cost, a coder's wait for the card apart from its running. The records are in `WORK/answers/MAKER/`. Of a marking: when, how long, whether it
   passes, the counts of the given and the kept-back tests, what broke, the form, and where the results are.
@@ -1582,7 +1583,7 @@ repository's task has been tried yet.
   install this release on a server before using `exam on-server` with it.
 - 24 December 2026: `replay` is new: past coding tasks through several makers. It makes every check,
   asks every maker, marks each answer on a server, asks for the mends and carries on after a cut; `replay table` says what became of each task, and `replay diffs`
-  writes the answers for a blind reading. No real model has been asked through it yet.
+  writes the answers for a blind reading. Tried for real once, on one invented task; no mend has been asked of a real model yet.
 
 ## Contributing
 
