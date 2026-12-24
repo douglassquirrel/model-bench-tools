@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 
+import pytest
 from conftest import (
     GREET,
     GREET_PY,
@@ -26,7 +27,7 @@ FIXED = [
     "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
     "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
     "--ro-bind", "/etc/alternatives", "/etc/alternatives", "--ro-bind", "/etc/passwd", "/etc/passwd",
-    "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    "--proc", "/proc", "--dev", "/dev"]
 
 FAULT = {"number": 1, "replacements": [{"find": "hello, ", "replace": "hi, "}]}
 
@@ -63,6 +64,7 @@ def record_started(monkeypatch, forbid_run=True):
     return started
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments(
         linux_test, bwrap, tmp_path, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -79,12 +81,14 @@ def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments
         scratch = call[len(FIXED) + 1]
         assert os.path.basename(scratch).startswith("exam-")
         assert not os.path.exists(scratch)
-        assert call == [*FIXED, "--bind", scratch, scratch, "--chdir", scratch + "/work",
+        assert call == [*FIXED, "--bind", scratch, scratch, "--remount-ro", "/", "--chdir",
+                        scratch + "/work",
                         "/usr/bin/python3", scratch + "/exam-runner.py",
                         "--out", scratch + "/outcomes.json", *tail]
     assert len({call[len(FIXED) + 1] for call in calls}) == 4
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_each_real_program_is_hidden_behind_an_empty_device_and_named_before_running(
         linux_test, bwrap, tmp_path, capsys):
     (linux_test / "stand-ins" / "ssh").write_text("#!/bin/sh\necho stand-in ssh\n")
@@ -103,7 +107,7 @@ def test_on_linux_each_real_program_is_hidden_behind_an_empty_device_and_named_b
     for call in calls:
         after_scratch = len(FIXED) + 3
         assert call[after_scratch:after_scratch + 7] == [
-            "--ro-bind", "/dev/null", ssh, "--ro-bind", "/dev/null", ls, "--chdir"]
+            "--ro-bind", "/dev/null", ssh, "--ro-bind", "/dev/null", ls, "--remount-ro"]
 
 
 def test_on_linux_refuses_with_exit_5_when_bubblewrap_is_not_there(linux_test, tmp_path, capsys):
@@ -148,6 +152,7 @@ def test_on_linux_measure_refuses_a_tools_folder_outside_usr_before_anything_run
     assert bwrap_calls(bwrap) == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_run_does_not_mind_a_tools_folder_outside_usr(linux_test, bwrap, tmp_path):
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -156,6 +161,7 @@ def test_on_linux_run_does_not_mind_a_tools_folder_outside_usr(linux_test, bwrap
     assert exam("run", linux_test, bwrap, "A") == 0
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_run_starts_is_bubblewrap(linux_test, bwrap, tmp_path,
                                                          monkeypatch):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -164,6 +170,7 @@ def test_on_linux_every_program_run_starts_is_bubblewrap(linux_test, bwrap, tmp_
     assert started == [str(bwrap)] * 4
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_prove_starts_is_bubblewrap(linux_test, bwrap, monkeypatch,
                                                            capsys):
     (linux_test / "faults").mkdir()
@@ -175,6 +182,7 @@ def test_on_linux_every_program_prove_starts_is_bubblewrap(linux_test, bwrap, mo
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, tmp_path,
                                                             monkeypatch, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN})
@@ -187,6 +195,7 @@ def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, t
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_its_settings(
         linux_test, bwrap, tmp_path, monkeypatch):
     from modelbenchtools import sandboxes
@@ -207,7 +216,7 @@ def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_i
     calls = bwrap_calls(bwrap)
     with_settings = [call for call in calls if "--config" in call]
     assert len(with_settings) == 1
-    assert with_settings[0][len(FIXED) + 3:len(FIXED) + 7] == [*shown, "--chdir"]
+    assert with_settings[0][len(FIXED) + 3:len(FIXED) + 7] == [*shown, "--remount-ro"]
     for call in calls:
         if "--config" not in call:
             assert str(settings_file) not in call

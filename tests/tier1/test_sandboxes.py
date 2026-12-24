@@ -12,7 +12,7 @@ BWRAP_FIXED = [
     "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
     "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
     "--ro-bind", "/etc/alternatives", "/etc/alternatives", "--ro-bind", "/etc/passwd", "/etc/passwd",
-    "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    "--proc", "/proc", "--dev", "/dev"]
 
 
 def test_macos_gets_sandbox_exec_and_linux_gets_bubblewrap_each_at_its_system_path():
@@ -57,14 +57,16 @@ def test_the_sandbox_exec_line_is_the_profile_the_scratch_folder_and_each_refuse
     assert "(deny network*)" in PROFILE and "(deny file-write*)" in PROFILE
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_bubblewrap_line_shows_only_usr_and_the_scratch_folder_and_ends_with_the_command():
     from modelbenchtools.sandboxes import Sandbox
 
     line = Sandbox("bwrap", "/x/bwrap").line(["/usr/bin/python3", "run.py"], "/s/work", "/s")
-    assert line == ["/x/bwrap", *BWRAP_FIXED, "--bind", "/s", "/s", "--chdir", "/s/work",
+    assert line == ["/x/bwrap", *BWRAP_FIXED, "--bind", "/s", "/s", "--remount-ro", "/", "--chdir", "/s/work",
                     "/usr/bin/python3", "run.py"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_bubblewrap_line_binds_a_file_to_read_and_hides_each_real_program_once(tmp_path):
     from modelbenchtools.sandboxes import Sandbox
 
@@ -81,16 +83,17 @@ def test_the_bubblewrap_line_binds_a_file_to_read_and_hides_each_real_program_on
     assert line == ["/x/bwrap", *BWRAP_FIXED, "--bind", "/s", "/s",
                     "--ro-bind", "/t/ruff.toml", "/t/ruff.toml",
                     "--ro-bind", "/dev/null", real, "--ro-bind", "/dev/null", other,
-                    "--chdir", "/s", "/usr/bin/python3"]
+                    "--remount-ro", "/", "--chdir", "/s", "/usr/bin/python3"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_quotes_newlines_dollars_and_other_scripts_reach_bubblewrap_as_single_arguments():
     from modelbenchtools.sandboxes import Sandbox
 
     scratch = "/tmp/it's a \"scratch\" $HOME\nfolder é"
     command = ["/usr/bin/python3", "--out", scratch + "/out $(id).json", "; rm -rf ~"]
     line = Sandbox("bwrap", "/x/bwrap").line(command, scratch + "/work", scratch)
-    assert line[len(BWRAP_FIXED) + 1:] == ["--bind", scratch, scratch, "--chdir",
+    assert line[len(BWRAP_FIXED) + 1:] == ["--bind", scratch, scratch, "--remount-ro", "/", "--chdir",
                                            scratch + "/work", *command]
 
 
