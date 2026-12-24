@@ -503,3 +503,19 @@ def test_each_question_gets_a_line_with_its_time_and_cost_to_four_places(yard, c
     assert capsys.readouterr().out.splitlines()[1:4] == [
         "q01: stop, 4 s, USD 0.0300", "q02: stop, 4 s, USD 0.0079",
         "3: claude ended with exit 1: claude: the stand-in was told to fail, 4 s, USD ?"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_question_that_claude_never_answers_is_an_error_and_the_next_is_asked(yard, capsys):
+    write_jsonl(yard / "set" / "checks.jsonl", JOBS[:2])
+    (yard / "stub" / "hang-1").touch()
+    ticks = itertools.count(0.0, 4.0)
+    line = [str(yard / "set" / "checks.jsonl"), "--out", str(yard / "answers")]
+    assert main(line, clock=lambda: next(ticks), call_seconds=0.5) == 6
+    first, second = lines(yard / "answers" / "checks.jsonl")
+    assert (first["id"], first["finish"], first["answer"], first["error"]) == (
+        "q01", "error", None, "claude gave no answer in 0.5 seconds, and was stopped")
+    assert (second["id"], second["finish"]) == ("q02", "stop")
+    assert runs(yard / "stub") == 2
+    with pytest.raises(ProcessLookupError):
+        os.kill(int((yard / "stub" / "pid-1.log").read_text(encoding="utf-8")), 0)

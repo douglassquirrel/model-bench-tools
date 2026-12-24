@@ -175,3 +175,34 @@ def test_help_says_what_mark_does(capsys):
         main(["--help"])
     assert leaving.value.code == 0
     assert "Blind marking of answers" in capsys.readouterr().out
+
+
+def is_gone(tmp_path, number=1):
+    pid = int((tmp_path / "stub" / f"pid-{number}.log").read_text(encoding="utf-8"))
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_claude_that_never_ends_is_stopped_and_no_marks_are_written(marker, capsys):
+    (marker / "stub" / "hang-1").touch()
+    line = ["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")]
+    assert main(line, call_seconds=0.5) == 6
+    assert capsys.readouterr().err == ("mark: claude gave no answer in 0.5 seconds, and was stopped; no marks written. Its connection may have died: "
+                                       "run the same command again.\n")
+    assert is_gone(marker)
+    # Nothing is left that would refuse the same command.
+    assert not list(marker.glob("marks.jsonl*"))
+    assert main(line, call_seconds=20) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker):
+    (marker / "stub" / "stop-me-1").write_text(f"{os.getpid()} TERM\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as stopped:
+        main(["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")], call_seconds=20)
+    assert stopped.value.code == 143
+    assert is_gone(marker) and not list(marker.glob("marks.jsonl*"))
