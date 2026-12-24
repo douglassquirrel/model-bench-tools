@@ -260,7 +260,7 @@ class _Server:
             problems.append("its Python could not be started inside the sandbox")
         elif not (python + ".").startswith(machine.python_said + "."):
             problems.append(f"its Python is {python}, not {machine.python_said} (PYTHON_SAID)")
-        for name, wanted in machine.checkers_said.items() if kind.minds_checkers(verb) else ():
+        for name, wanted in kind.checkers(verb, machine.checkers_said).items():
             if there.get(name) != wanted:
                 has = there.get(name, "not there") or "of a version it did not say"
                 problems.append(f"{name} is {has}, not {wanted} (CHECKERS_SAID)")
@@ -414,8 +414,9 @@ class ProgramFolder:
     def fill(self, target, verb, letters, python, tools_folder):
         fill(target, self.test_folder, verb, letters, self.settings, python, tools_folder)
 
-    def minds_checkers(self, verb):
-        return verb == "measure"
+    def checkers(self, verb, said):
+        """Those of the checkers named in CHECKERS_SAID that verb runs."""
+        return said if verb == "measure" else {}
 
     def not_new(self, verb):
         return ()

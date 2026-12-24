@@ -68,16 +68,22 @@ def tree_with(task, *layers):
         _remove(base)
 
 
-def _environment(task, scratch, outcomes):
-    for name in ("home", "tmp", "bin", "recorder"):
+def places(task, scratch, *folders):
+    """A run's own HOME, TMPDIR and python3 in scratch, and the environment that names them. folders: on PATH too."""
+    for name in ("home", "tmp", "bin"):
         os.mkdir(os.path.join(scratch, name))
     os.symlink(task.python, os.path.join(scratch, "bin", "python3"))
+    return {"LANG": "C.UTF-8", "COLUMNS": "200", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": os.pathsep.join([os.path.join(scratch, "bin"), *folders, "/usr/bin", "/bin"]),
+            "HOME": os.path.join(scratch, "home"), "TMPDIR": os.path.join(scratch, "tmp")}
+
+
+def _environment(task, scratch, outcomes):
+    own = places(task, scratch)
+    os.mkdir(os.path.join(scratch, "recorder"))
     shutil.copyfile(RECORDER, os.path.join(scratch, "recorder", "exam_recorder.py"))
     paths = [os.path.join(scratch, "recorder")] + [task.variables[name] for name in ("PYTHONPATH",) if name in task.variables]
-    return {"LANG": "C.UTF-8", "COLUMNS": "200", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
-            **task.variables,
-            "PATH": os.pathsep.join([os.path.join(scratch, "bin"), "/usr/bin", "/bin"]),
-            "HOME": os.path.join(scratch, "home"), "TMPDIR": os.path.join(scratch, "tmp"),
+    return {**own, **task.variables, **{name: own[name] for name in ("PATH", "HOME", "TMPDIR")},
             "PYTHONPATH": os.pathsep.join(paths), "EXAM_OUTCOMES": outcomes}
 
 

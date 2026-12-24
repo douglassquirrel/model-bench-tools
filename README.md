@@ -433,6 +433,10 @@ KEPT_BACK_TESTS=tests/test_hidden.py
 PYTHON=/usr/bin/python3
 TOOLS_FOLDER=/usr/local/lib/code-checkers/bin
 TIME_LIMIT=300
+LINT_COMMAND=ruff check --output-format concise
+FIX_COMMAND=ruff check --fix --output-format concise
+LINE_LENGTH=100
+FUNCTION_LENGTH=50
 ```
 
 - `MAY_CHANGE`: the files an answer may change, by their paths in the tree. A file that is not there yet may be named.
@@ -441,6 +445,7 @@ TIME_LIMIT=300
 - `GIVEN_TESTS`, `KEPT_BACK_TESTS`: test files, or single tests as `FILE::TEST`, or one case as `'FILE::TEST[CASE]'` (quote
   a name that has a space). `KEPT_BACK_TESTS` may be empty, and the results then say so.
 - `TIME_LIMIT`: seconds, for one run of the suite.
+- The last four are the form of an answer (below); each may be left out or empty, and is then not measured.
 
 **A kept-back test must not be in the tree,** where a maker would see it: `exam` refuses the folder (exit 2) and never cuts the
 test out itself. A single test to keep back from a file the maker is given is taken out of `tree/`'s copy of the file, and
@@ -501,6 +506,22 @@ In `results/LETTER/<time>/`:
 
 The exit code says whether the marking was done, not whether the answer is right: 0 marked, 3 a letter refused, 5 a run that
 did not come to its end (one that hangs, say; `passes` is then `false`, and the maker's file says so).
+
+**The form of an answer** is measured by `run` when `task.conf` asks for it, the same for every answer. It is recorded, in one
+printed line and in `summary.json`'s `form`; it is no part of `passes`, and is not in the maker's file:
+
+```
+A form: lint 5 findings (0 before), 2 left after its automatic fixes; 1 new line over 80; 1 new function over 10: jam/spread.py: unused (14 lines)
+```
+
+- `LINT_COMMAND`: the project's own linter, its program found in `TOOLS_FOLDER`, `/usr/bin` or `/bin` (`python3 -m …` runs a module
+  under `PYTHON`). `exam` adds the answer's changed files at its end, and counts the lines of its output that name a place,
+  `FILE:LINE:` (ruff: `--output-format concise`), in the files as they were and in the answer. An exit code other than 0 or 1 is
+  said as a linter that did not work, not as findings.
+- `FIX_COMMAND`: the linter's automatic fixes, run on a copy: `form-fixes.diff` holds what they change, `left` what the linter
+  still finds. The answer itself is not changed, and what is tested is the answer as it came.
+- `LINE_LENGTH`: lines longer than this that were not in the file before are named; `over` counts all of them.
+- `FUNCTION_LENGTH`: functions longer than this that were not there before; one that was there and has grown is said apart.
 
 **On a server:** `exam on-server prove TEST-FOLDER` and `exam on-server run TEST-FOLDER LETTER...`, as for a program (above); a
 model's code is never run on the Mac, so there `run` is always this one. `prove` there too, since a proof counts only under the
@@ -1346,7 +1367,8 @@ prompt.
   carries on. The exit code is still 23.
 - 24 December 2026 (model-bench's Request 17, first part): a second kind of test folder, for a task on a copy of a repository
   with pytest tests: `task.conf` in place of `exam.conf`, taken by `prove`, `receive`, `run` and `on-server`. Install this
-  release on a server before marking a task there; for a folder with an `exam.conf` the installed one still serves.
+  release on a server before marking a task there; the form of an answer (lint, its fixes, long lines and functions) is
+  recorded where the task asks for it; for a folder with an `exam.conf` the installed one still serves.
   Nothing changes for a folder with an `exam.conf`.
 
 ## Contributing

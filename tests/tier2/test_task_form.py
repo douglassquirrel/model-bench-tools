@@ -10,8 +10,6 @@ from tasks import SAID_BEFORE, SAID_GOOD, make_said, set_key
 
 from modelbenchtools.cli import main
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 FORM = {"LINT_COMMAND": "lint-said", "FIX_COMMAND": "lint-said --fix", "LINE_LENGTH": "100", "FUNCTION_LENGTH": "50"}
 ANSWER = SAID_GOOD + "A=1 # LINT\nB=2 # LINT fixable\nC=3 # LINT\n# " + "x" * 100 + "\n"
 
@@ -157,3 +155,38 @@ def test_an_answer_that_changes_nothing_has_no_form(folder, sandbox, tmp_path, c
     assert main(["receive", str(folder), "B", "--from", str(arrival), "--sums", str(sums)], now=fixed_now) == 0
     assert main(["run", str(folder), "B"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
     assert "B form" not in capsys.readouterr().out
+
+
+def test_a_linter_that_fails_and_names_no_place_is_said(folder, sandbox, tmp_path, capsys):
+    tool = tmp_path / "tools" / "silent"
+    tool.write_text("#!/bin/sh\necho 'Found 3 errors.'\nexit 1\n", encoding="utf-8")
+    os.chmod(tool, 0o755)
+    set_key(folder, "LINT_COMMAND", "silent")
+    assert run(folder, sandbox) == 0
+    assert "A form: lint failed and named no FILE:LINE: (see form-lint.txt); " in capsys.readouterr().out
+
+
+def test_a_checker_that_is_a_module_is_run_by_the_tasks_python_and_a_new_file_has_nothing_before(
+        folder, sandbox, tmp_path, capsys):
+    set_key(folder, "LINT_COMMAND", "python3 -m some_linter")
+    set_key(folder, "FIX_COMMAND", "")
+    arrival = tmp_path / "again"
+    sums = make_arrival(arrival, {"B/jam/spread.py": SAID_GOOD, "B/jam/extra.py": "A = 1\n"})
+    assert main(["receive", str(folder), "B", "--from", str(arrival), "--sums", str(sums)], now=fixed_now) == 0
+    already = len(sandbox_calls(sandbox))
+    assert main(["run", str(folder), "B"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    ends = [[word for word in call if word][-4:] for call in sandbox_calls(sandbox)[already + 2:]]
+    said = os.path.join(STUBS, "pytest-said")
+    assert ends[1:] == [[said, "-m", "some_linter", "jam/spread.py"], ["-m", "some_linter", "jam/extra.py", "jam/spread.py"]]
+
+
+def test_ruff_is_told_to_keep_its_cache_out_of_the_tree_which_it_cannot_write_in(folder, sandbox, tmp_path):
+    """Found with the real ruff, 24 December 2026: it stops (exit 2) when it cannot make its cache folder."""
+    tool = tmp_path / "tools" / "says-cache"
+    tool.write_text('#!/bin/sh\necho "cache:$RUFF_CACHE_DIR tmp:$TMPDIR"\n', encoding="utf-8")
+    os.chmod(tool, 0o755)
+    set_key(folder, "LINT_COMMAND", "says-cache")
+    assert run(folder, sandbox) == 0
+    said = (results(folder) / "form-lint.txt").read_text(encoding="utf-8").strip()
+    cache, _, place = said[len("cache:"):].partition(" tmp:")
+    assert cache == place + "/ruff-cache"

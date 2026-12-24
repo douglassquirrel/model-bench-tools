@@ -2,8 +2,6 @@
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def lengths(files, line=20, function=3):
     from modelbenchtools.taskform import lengths as real
@@ -49,3 +47,29 @@ def test_what_is_not_python_has_lines_and_no_functions():
 
 def test_a_length_not_asked_for_is_not_measured():
     assert lengths({"a.py": (None, "x\n")}, line=0, function=0) == {"lines": None, "functions": None}
+
+
+def test_a_file_that_was_not_python_before_has_only_new_functions():
+    found = lengths({"a.py": ("def (:\n", function("main", 4))})
+    assert found["functions"]["new"] == [{"name": "a.py: main", "lines": 4}]
+
+
+def test_the_line_for_a_person():
+    from modelbenchtools.taskform import form_line
+
+    form = {"lint": None, "fixes": None, "lines": {"limit": 100, "over": 0, "new": []}, "functions": {
+        "limit": 50, "new": [{"name": "a.py: main", "lines": 60}, {"name": "a.py: more", "lines": 51}],
+        "grown": [{"name": "a.py: C.grew", "before": 48, "lines": 55}], "unreadable": []}}
+    assert form_line(form) == ("no new line over 100; 2 new functions over 50: a.py: main (60 lines), a.py: more (51 lines); "
+                               "grown and over 50: a.py: C.grew (48 to 55)")
+    lint = {"problem": "", "findings": 1, "before": None, "version": None}
+    assert form_line({"lint": lint, "fixes": None, "lines": None, "functions": None}) == "lint 1 finding"
+
+
+@pytest.mark.parametrize("raw, wanted", [(b"\xff\xfe\x00", None), (b"one\n", "one\n")])
+def test_a_file_that_is_not_text_is_not_read_as_text(tmp_path, raw, wanted):
+    from modelbenchtools.taskform import _read
+
+    (tmp_path / "f").write_bytes(raw)
+    assert _read(str(tmp_path / "f")) == wanted
+    assert _read(str(tmp_path / "none")) is None

@@ -14,6 +14,7 @@ from modelbenchtools.errors import ExamError
 from modelbenchtools.receive import Refused
 from modelbenchtools.run import new_results_folder, verify_received
 from modelbenchtools.task import _files, file_of, task_sum
+from modelbenchtools.taskform import check_form, form_line, measure_form
 from modelbenchtools.taskproof import kept_back_layer
 from modelbenchtools.treerun import check_task_can_run, run_tree, tree_with, twice
 from modelbenchtools.where import where
@@ -210,6 +211,9 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
         _say(letter, given, rest, not_collected, len(proof["suite"]["given"]))
     kept = _run_kept_back(task, attempt, names, proof, sandbox, results) if proof["kept_back"] else None
     _say_kept_back(letter, kept)
+    form = measure_form(task, attempt, names, changed, sandbox, results)
+    if form:
+        print(f"{letter} form: {form_line(form)}")
     faulty = bool(ran.problem or given.fail or rest.fail)
     if faulty:
         path = os.path.join(results, FAULTS)
@@ -221,7 +225,7 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
         "changed": changed, "passes": False if faulty else None if given.unsteady else True,
         "suite": {"problem": _said(ran), "given": {"pass": given.passed, "fail": given.fail, "unsteady": given.unsteady},
                   "broken": rest.fail, "unsteady": rest.unsteady, "not_collected": not_collected},
-        "kept_back": kept, "faults_for_the_maker": FAULTS if faulty else None, "proof": proof_path,
+        "kept_back": kept, "form": form, "faults_for_the_maker": FAULTS if faulty else None, "proof": proof_path,
         "where": {**where(sandbox, ran.python), "pytest": ran.pytest}})
     print(f"{letter}: results in {results}")
     return not (ran.problem or (kept and kept["problem"]))
@@ -229,6 +233,7 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
 
 def run_task(task, letters, now, sandbox):
     check_task_can_run(task, sandbox)
+    check_form(task)
     proof_path, proof = find_proof(task)
     refused = unfinished = 0
     for letter in letters:

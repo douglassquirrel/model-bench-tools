@@ -56,8 +56,9 @@ class TaskFolder:
     def fill(self, target, verb, letters, python, tools_folder):
         fill_task(target, self.task, verb, letters, python, tools_folder)
 
-    def minds_checkers(self, verb):
-        return False
+    def checkers(self, verb, said):
+        used = {words[0] for words in (self.task.lint, self.task.fix) if words and verb == "run"}
+        return {name: version for name, version in said.items() if name in used}
 
     def not_new(self, verb):
         """The results that were sent, and so are not brought home again: the proof."""

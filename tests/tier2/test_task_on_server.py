@@ -236,7 +236,6 @@ def test_a_real_task_folder_is_told_apart_from_a_programs(tmp_path, bench, capsy
     assert "holds both an exam.conf and a task.conf" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_minds_the_version_of_the_linter_the_task_names_and_no_other(bench, tmp_path, capsys):
     from modelbenchtools import about
 

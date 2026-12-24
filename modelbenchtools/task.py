@@ -17,6 +17,8 @@ from modelbenchtools.settings import _is_inside, _parse, _refuse
 from modelbenchtools.sums import sum_of
 
 KEYS = ("MAY_CHANGE", "TEST_COMMAND", "GIVEN_TESTS", "KEPT_BACK_TESTS", "PYTHON", "TOOLS_FOLDER", "TIME_LIMIT")
+# The form of an answer: may be left out, and then it is not measured. No part of what a proof proves.
+FORM_KEYS = ("LINT_COMMAND", "FIX_COMMAND", "LINE_LENGTH", "FUNCTION_LENGTH")
 # The machine's own settings: the same task has others on another machine, so they are not in its sum.
 MACHINE_KEYS = ("PYTHON", "TOOLS_FOLDER")
 # Never copied from the tree: what running or installing leaves behind.
@@ -39,6 +41,10 @@ class Task:
     tools_folder: str
     time_limit: int
     good: list[str] = field(default_factory=list)
+    lint: list[str] = field(default_factory=list)
+    fix: list[str] = field(default_factory=list)
+    line_length: int = 0
+    function_length: int = 0
     values: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -75,6 +81,22 @@ def _command(path, values):
     if not words or words[0] != "python3" or not pytest_named:
         _refuse(path, "TEST_COMMAND must be NAME=value words, if any, then python3 with -m pytest")
     return variables, words[1:]
+
+
+def _form(path, values):
+    """The form's settings, by their names in Task; those left out as if empty."""
+    values = {key: values.get(key, "") for key in FORM_KEYS}
+    lint, fix = (_words(path, values, key) for key in ("LINT_COMMAND", "FIX_COMMAND"))
+    for key, words in (("LINT_COMMAND", lint), ("FIX_COMMAND", fix)):
+        if words and "/" in words[0]:
+            _refuse(path, f"{key} must begin with a program's name, with no folder")
+    if fix and not lint:
+        _refuse(path, "FIX_COMMAND needs a LINT_COMMAND, which says what the fixes leave")
+    for key in ("LINE_LENGTH", "FUNCTION_LENGTH"):
+        if values[key] and not values[key].isdigit():
+            _refuse(path, f"{key} must be a whole number, or empty")
+    return {"lint": lint, "fix": fix, "line_length": int(values["LINE_LENGTH"] or 0),
+            "function_length": int(values["FUNCTION_LENGTH"] or 0)}
 
 
 def _check_may_change(path, tree, names):
@@ -142,7 +164,7 @@ def read_task(folder):
     except UnicodeDecodeError:
         _refuse(path, "the file is not UTF-8 text")
     is_task(folder)
-    for problem, keys in (("unknown", [key for key in values if key not in KEYS]),
+    for problem, keys in (("unknown", [key for key in values if key not in KEYS + FORM_KEYS]),
                           ("missing", [key for key in KEYS if key not in values])):
         if keys:
             _refuse(path, f"{problem} setting " + ", ".join(keys))
@@ -174,7 +196,8 @@ def read_task(folder):
                             f"fix {path} or good/.", 2)
     return Task(folder=folder, may_change=may_change, variables=variables, command=command, given_tests=given,
                 kept_back_tests=kept_back, python=values["PYTHON"], time_limit=int(values["TIME_LIMIT"]),
-                tools_folder=os.path.expanduser(values["TOOLS_FOLDER"]), good=changed, values=values)
+                tools_folder=os.path.expanduser(values["TOOLS_FOLDER"]), good=changed, values=values,
+                **_form(path, values))
 
 
 def _entries(folder):
