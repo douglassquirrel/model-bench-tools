@@ -1061,6 +1061,13 @@ itself, and they showed that a program could still write in `/tmp` and at the to
 python3 -I tests/tier3/check_exam_on_linux.py --scratch FOLDER
 ```
 
+Tier 3 for `exam on-server` (24 December 2026), from a Mac against the same Linux server: the two invented attempts
+of `examples/greet-test`, marked on the Mac just before macOS refused attempts, were marked there by
+`exam on-server prove`, `run`, `faults` and `measure` (about ten seconds each). Every outcome, count and fault was the
+same; `measure` differed only in having pylint, vulture and radon, which the Mac lacked. Then an attempt that sleeps
+was stopped by Ctrl-C (exit 130) and, in another run, the ssh connection was cut (exit 26): both times the copy was
+removed, and no process, folder or scratch folder of ours was left there.
+
 Tier 3 for `attempt`, on virtual Miao (11 December 2026): `tests/tier3/check_attempt_on_server.py`,
 run there from the installed release with virtual Miao's own Python 3.14 and the real bubblewrap
 0.11.1, and a stand-in model server on 127.0.0.1 that the script starts itself:
@@ -1113,9 +1120,9 @@ prompt.
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
 - `run`, `faults` and `measure` run on Linux only, `prove` on Linux and macOS. The Linux run was checked
-  by hand on one Linux server with invented attempts (see "Testing"); no real test folder has
-  been marked on both systems yet, so whether a mark made under one Python on a Mac comes out the
-  same under another on Linux is not known. Nothing limits memory or the number of processes, on
+  by hand on one Linux server with invented attempts (see "Testing"). The one small invented test
+  marked on both a Mac (Python 3.9.6) and Linux (3.14.4) came out the same; no real test folder has
+  been compared, so a program that behaves otherwise under another Python may be marked otherwise. Nothing limits memory or the number of processes, on
   either system.
 - A refused program is refused by its real file: if that file has other names (one program that
   serves many commands), they are refused with it, on both systems.
@@ -1225,7 +1232,7 @@ prompt.
   version). `measure` starts each checker once more, to ask. Earlier results are read as before.
 - 24 December 2026 (model-bench's Request 13): new: `exam on-server VERB TEST-FOLDER [LETTER...]` marks on a Linux
   server and removes its copy there whatever happens; `exam about` says what a machine is. New machine settings
-  `SERVER_PYTHON` and `CHECKERS_SAID`. Not yet used against a real server: that check comes next.
+  `SERVER_PYTHON` and `CHECKERS_SAID`. Checked on a real server the same day (see "Testing").
 - 24 December 2026 (the same request): **on macOS `exam run`, `faults` and `measure` now refuse** (exit 5): a
   model's code is never tested on the Mac. Use `exam on-server` in their place. `prove`, `receive` and `table`
   are as before, and results made on the Mac earlier are still read.
