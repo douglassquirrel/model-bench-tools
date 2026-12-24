@@ -442,3 +442,12 @@ def test_a_mend_is_taken_in_and_marked_under_the_next_letter(bench):
     letters = [[(answers.take_in(number)[3], answers.mark(number)[4]) for number in (0, 1, 2)]
                for answers in (Answers(replay.conf, machine, "/work", maker, replay.tasks[0]) for maker in replay.makers)]
     assert letters == [[("A", "A"), ("B", "B"), ("C", "C")], [("D", "D"), ("E", "E"), ("F", "F")]]
+
+
+@pytest.mark.parametrize("verb", ["table", "diffs", "task"])
+def test_a_replay_in_a_folder_named_as_a_verb_is_given_with_a_dot(tmp_path, monkeypatch, capsys, verb):
+    from modelbenchtools.replay import main
+
+    monkeypatch.chdir(tmp_path)
+    assert main([f"./{verb}", "--work", "work"]) == 2
+    assert capsys.readouterr().err.endswith(f"/{verb}: give the folder that holds replay.conf.\n")

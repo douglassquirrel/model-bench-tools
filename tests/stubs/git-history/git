@@ -1,0 +1,18 @@
+#!/bin/sh
+# Stand-in for git, for replay task's tests (tests/histories.py): it answers, from files a test wrote in the repository's own
+# .git/invented, the four questions replay task asks, in the form the real git was seen to answer them on 24 December 2026.
+# Every call is kept in calls.log there, and git's own variables, as given, in env.log.
+[ "$1" = -C ] || { echo "the stand-in for git: no -C" >&2; exit 129; }
+here=$2/.git/invented
+shift 2
+[ -d "$here" ] || { echo "fatal: not a git repository (or any of the parent directories): .git" >&2; exit 128; }
+echo "$*" >> "$here/calls.log"
+env | grep "^GIT_" | sort > "$here/env.log"
+for last in "$@"; do :; done
+case $1 in
+  rev-parse) cat "$here/commits/$last" 2>/dev/null || exit 1 ;;
+  merge-base) [ -f "$here/before/$3-$4" ] || exit 1 ;;
+  ls-tree) cat "$here/trees/$last" ;;
+  cat-file) while read -r name; do cat "$here/blobs/$name" 2>/dev/null || echo "$name missing"; done ;;
+  *) echo "the stand-in for git: what is $1?" >&2; exit 129 ;;
+esac
