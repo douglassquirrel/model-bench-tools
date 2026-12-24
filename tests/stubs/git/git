@@ -2,6 +2,9 @@
 # Stand-in for git: notes its arguments, one to a line, then says what the test wrote in git-status, or ends
 # with the exit code in git-exit. Asked for a commit (rev-parse), it says the one in git-head.
 printf '%s\n' "$@" > "$ROUND_STUB/git-call"
+# Every call is also kept in git-calls.log, a line each, with what it was given of git's own variables in git-env.log.
+echo "$*" >> "$ROUND_STUB/git-calls.log"
+env | grep "^GIT_" | sort > "$ROUND_STUB/git-env.log"
 [ -f "$ROUND_STUB/git-exit" ] && exit "$(cat "$ROUND_STUB/git-exit")"
 case " $* " in *" rev-parse "*) cat "$ROUND_STUB/git-head"; exit ;; esac
 [ -f "$ROUND_STUB/git-status" ] && cat "$ROUND_STUB/git-status"

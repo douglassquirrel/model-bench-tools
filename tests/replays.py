@@ -6,7 +6,7 @@ import os
 import shutil
 
 from conftest import STUBS
-from tasks import make_task, set_key, write
+from tasks import GOOD, make_task, set_key, write
 
 LMT_CODE = os.path.join(STUBS, "in-house-tools", "lmt-code")
 CLAUDE = os.path.join(STUBS, "claude")
@@ -144,4 +144,24 @@ def claude_will(bench, number, files=None, exit_code=None, **what):
 
 def claude_runs(bench):
     path = bench.stub / "count"
+    return int(path.read_text(encoding="utf-8")) if path.exists() else 0
+
+
+def coder_will(bench, number, module=GOOD, exit_code=0, said="", mended=0, record=True, **line):
+    """Run number of the stand-in for lmt-code: the changed module it writes, the line it adds to its record, what it says, how it
+    ends. The record's keys are those of real records seen on 24 December 2026; the values are invented."""
+    if module is not None:
+        write(bench.stub / f"coder-answer-{number}", {f"round-{mended + 1}/spread.py": module})
+    if record:
+        found = {"time": "2026-12-06T17:32:00Z", "tool": "lmt-code", "step": "mend" if mended else "write", "round": mended + 1,
+                 "service": "flash-svc", "model": "flash", "sampling": {"seed": 57, "temperature": 0.6}, "think": False,
+                 "format": "marks", "waited_s": 61.5, "ran_s": 84.2, "answer_s": 80.1, "tokens_in": 1200, "tokens_out": 300,
+                 "usable": True, "unusable": None, "parses": True, "undefined": [], "exit": exit_code, **line}
+        bench.steer(f"coder-record-{number}", json.dumps(found) + "\n")
+    bench.steer(f"coder-said-{number}", said)
+    bench.steer(f"coder-exit-{number}", str(exit_code))
+
+
+def coder_runs(bench):
+    path = bench.stub / "coder-count"
     return int(path.read_text(encoding="utf-8")) if path.exists() else 0

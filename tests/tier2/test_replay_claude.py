@@ -309,13 +309,6 @@ def test_two_replays_never_run_in_one_work_folder_at_once(bench, capsys):
     assert ask(bench, "--tasks", "jam-jars") == 0
 
 
-def test_a_coder_among_the_makers_chosen_is_refused_for_now(bench, capsys):
-    assert bench.replay(now=fixed_now) == 2
-    assert capsys.readouterr().err == ("replay: flash is a coder, and coders cannot be asked yet: choose the others with --only. Nothing was "
-                                       "asked.\n")
-    assert bench.calls() == [] and not bench.work.exists()
-
-
 def test_a_replay_goes_on_only_as_it_began(bench, capsys):
     claude_will(bench, 1, FIXED)
     assert ask(bench, "--tasks", "jam-jars") == 0
