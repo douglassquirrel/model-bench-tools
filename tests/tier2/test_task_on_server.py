@@ -234,3 +234,20 @@ def test_a_real_task_folder_is_told_apart_from_a_programs(tmp_path, bench, capsy
     other = Bench(folder, bench.home, bench.stub)
     assert other.exam("prove") == 2
     assert "holds both an exam.conf and a task.conf" in capsys.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_minds_the_version_of_the_linter_the_task_names_and_no_other(bench, tmp_path, capsys):
+    from modelbenchtools import about
+
+    assert "modelbenchtools/taskform.py" in about.TASK_CODE
+    received(bench, tmp_path)
+    proven(bench, capsys)
+    with open(bench.test / "task.conf", "a", encoding="utf-8") as handle:
+        handle.write("LINT_COMMAND=ruff check --output-format concise\n")
+    with open(bench.home / ".model-bench-tools.conf", "a", encoding="utf-8") as handle:
+        handle.write("CHECKERS_SAID=ruff 0.17.6 pylint 3.3.9\n")
+    say(bench, checkers={"ruff": "0.1.2"})
+    assert bench.exam("run", "A") == 25
+    assert "expected: ruff is 0.1.2, not 0.17.6 (CHECKERS_SAID). Nothing was sent." in capsys.readouterr().err
+    assert bench.exam("prove", "--dry-run") == 0
