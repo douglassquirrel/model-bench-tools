@@ -5,7 +5,7 @@
 case $1 in
   --version) echo "lint-said 1.2"; exit 0 ;;
   --break) echo "no such setting"; exit 2 ;;
-  --hang) while :; do :; done ;;
+  --hang) : > "$EXAM_STUB_HANGS"; exec /bin/sleep 30 ;;
 esac
 fix=; [ "$1" = --fix ] && { fix=1; shift; }
 found=0

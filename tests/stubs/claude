@@ -16,15 +16,15 @@ if [ "$*" = "--version" ]; then
   [ -f "$stub/claude-version-exit" ] && exit "$(cat "$stub/claude-version-exit")"
   echo "2.1.332 (Claude Code)"; exit 0
 fi
-n=$(( $(cat "$stub/count" 2>/dev/null || echo 0) + 1 ))
+n=0
+[ -f "$stub/count" ] && read -r n < "$stub/count"
+n=$((n + 1))
 echo "$n" > "$stub/count"
-: > "$stub/args.log"
-for word in "$@"; do printf '%s\n' "$word" >> "$stub/args.log"; done
-pwd -P > "$stub/cwd.log"
-ls -A > "$stub/listing.log"
-cat > "$stub/stdin.txt"
-for name in args.log cwd.log listing.log; do cp "$stub/$name" "$stub/${name%.log}-$n.log"; done
-cp "$stub/stdin.txt" "$stub/stdin-$n.txt"
+# Shell built-ins where they will do: every program started costs the suite time.
+for to in "$stub/args.log" "$stub/args-$n.log"; do printf '%s\n' "$@" > "$to"; done
+for to in "$stub/cwd.log" "$stub/cwd-$n.log"; do pwd -P > "$to"; done
+ls -A | tee "$stub/listing.log" > "$stub/listing-$n.log"
+tee "$stub/stdin.txt" > "$stub/stdin-$n.txt"
 find . ! -type d | sort > "$stub/tree-$n.log"
 env | grep -E "^(CLAUDE|ANTHROPIC)" > "$stub/env-$n.log"
 echo "$$" > "$stub/pid-$n.log"

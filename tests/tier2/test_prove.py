@@ -68,12 +68,12 @@ def test_reports_planted_wrongly_and_not_plantable_without_running_them(set_test
     assert len(sandbox_calls(sandbox)) == 4
 
 
-def test_a_fault_that_hangs_is_reported_hung(set_test, sandbox, capsys):
-    set_setting(set_test, "TIME_LIMIT", "3")
+def test_a_fault_that_hangs_is_reported_hung(set_test, sandbox, capsys, hangs_at_once):
+    set_setting(set_test, "TIME_LIMIT", "30")
     write_faults(set_test, HANGS)
     assert prove(set_test, sandbox) == 4
     out = capsys.readouterr().out
-    assert "fault 6: hung (over 3 seconds)" in out
+    assert "fault 6: hung (over 30 seconds)" in out
     assert "NOT PROVEN: fault 6 hung." in out
 
 
@@ -123,13 +123,13 @@ def test_writes_nothing_in_the_test_folder_but_its_results(set_test, sandbox):
     assert after == before
 
 
-def test_gives_up_when_the_throwaway_program_hangs(set_test, sandbox, capsys):
-    set_setting(set_test, "TIME_LIMIT", "3")
+def test_gives_up_when_the_throwaway_program_hangs(set_test, sandbox, capsys, hangs_at_once):
+    set_setting(set_test, "TIME_LIMIT", "30")
     program = set_test / "throwaway" / "greet"
     program.write_text(program.read_text().replace(SHEBANG, SHEBANG + HANG_ONCE))
     write_faults(set_test, CAUGHT_BY_BOTH)
     assert prove(set_test, sandbox) == 5
-    assert ("the throwaway program's run hung in run 1 (over 3 seconds); nothing is proven"
+    assert ("the throwaway program's run hung in run 1 (over 30 seconds); nothing is proven"
             in capsys.readouterr().err)
 
 

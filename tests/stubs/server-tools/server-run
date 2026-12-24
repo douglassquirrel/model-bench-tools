@@ -27,6 +27,8 @@ if [ -f "$stub/server-run-exit" ]; then
   echo "server-run: the stand-in was told to refuse" >&2
   exit "$(cat "$stub/server-run-exit")"
 fi
+# What the release says of itself, when a test wrote it: said here, since release-exam would start a Python only to print it.
+case " $* " in *" about "*) if [ -f "$stub/about.json" ]; then cat "$stub/about.json"; exit; fi ;; esac
 first=1
 for word in "$@"; do
   if [ -n "$first" ]; then set --; first=; fi

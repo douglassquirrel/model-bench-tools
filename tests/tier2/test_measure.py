@@ -193,21 +193,21 @@ def test_with_no_tools_every_tool_is_missing_and_help_still_runs(set_test, sandb
     assert f"A coverage: missing ({tools / 'coverage'})" in out
 
 
-def test_a_tool_or_help_that_hangs_is_reported_hung(set_test, sandbox, tools, tmp_path, capsys):
+def test_a_tool_or_help_that_hangs_is_reported_hung(set_test, sandbox, tools, tmp_path, capsys, hangs_at_once):
     os.remove(tools / "coverage")  # this test does not look at coverage: one run saved
-    set_setting(set_test, "TIME_LIMIT", "1")
+    set_setting(set_test, "TIME_LIMIT", "30")
     swap(tools, "vulture", "sleeper")
-    hangs_on_help = GREET.replace("import sys\n", "import sys\nimport time\n"
-                                  "if '--help' in sys.argv:\n    time.sleep(30)\n")
+    hangs_on_help = GREET.replace("import sys\n", "import os\nimport sys\nimport time\n"
+                                  "if '--help' in sys.argv:\n    open(os.environ['EXAM_STUB_HANGS'], 'w').close()\n    time.sleep(30)\n")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": hangs_on_help})
     capsys.readouterr()
     assert measure(set_test, sandbox, "A") == 0
     _folder, summary = results(set_test)
-    assert summary["vulture"] == {"hung": "over 1 seconds"}
-    assert summary["help"] == {"hung": "over 1 seconds"}
+    assert summary["vulture"] == {"hung": "over 30 seconds"}
+    assert summary["help"] == {"hung": "over 30 seconds"}
     out = capsys.readouterr().out
-    assert "A vulture: hung (over 1 seconds)" in out
-    assert "A --help: hung (over 1 seconds)" in out
+    assert "A vulture: hung (over 30 seconds)" in out
+    assert "A --help: hung (over 30 seconds)" in out
 
 
 def test_radon_or_coverage_output_in_another_form_is_unreadable(set_test, sandbox, tools,

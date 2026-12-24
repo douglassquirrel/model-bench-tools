@@ -6,7 +6,9 @@
 # record.jsonl there, prints "coder-said-N", and exits with the code in "coder-exit-N"; with no such file it fails (99), as nothing
 # should have asked it. With "coder-stop-me-N", holding "PID SIGNAL", it sends that signal there before its answer, and hangs.
 stub=${ROUND_STUB:?ROUND_STUB is not set}
-n=$(( $(cat "$stub/coder-count" 2>/dev/null || echo 0) + 1 ))
+n=0
+[ -f "$stub/coder-count" ] && read -r n < "$stub/coder-count"
+n=$((n + 1))
 echo "$n" > "$stub/coder-count"
 echo "--- lmt-code" >> "$stub/lmt-code.log"
 : > "$stub/coder-args-$n.log"
@@ -20,7 +22,7 @@ done
 pwd -P > "$stub/coder-cwd-$n.log"
 find . -path ./.git -prune -o ! -type d -print | sort > "$stub/coder-tree-$n.log"
 echo "$$" > "$stub/coder-pid-$n.log"
-for round in "$out"/round-*; do [ -d "$round" ] && basename "$round"; done > "$stub/coder-rounds-$n.log"
+for round in "$out"/round-*; do [ -d "$round" ] && printf '%s\n' "${round##*/}"; done > "$stub/coder-rounds-$n.log"
 if [ -f "$stub/coder-stop-me-$n" ]; then read -r pid signal < "$stub/coder-stop-me-$n"; kill -s "$signal" "$pid"; exec /bin/sleep 30; fi
 if [ ! -f "$stub/coder-exit-$n" ]; then echo "lmt-code: the stand-in was called" >&2; exit 99; fi
 mkdir -p "$out"

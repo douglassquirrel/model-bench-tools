@@ -22,6 +22,9 @@ while [ $# -gt 0 ]; do
 done
 EXAM_STUB_RUN=$count
 export EXAM_STUB_RUN
+# Where a program that is about to hang says so (conftest.py, hangs_at_once).
+EXAM_STUB_HANGS=$here/hangs
+export EXAM_STUB_HANGS
 # Apple's Python keeps its compiled files under HOME, which exam makes anew for each run: told where they are, by a line in
 # pycache-prefix beside the link, it need not compile the standard library again at every start. Only read: exam forbids writing.
 if [ -f "$here/pycache-prefix" ]; then

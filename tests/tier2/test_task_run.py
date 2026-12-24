@@ -191,19 +191,19 @@ def test_a_test_that_passes_once_and_fails_once_is_counted_neither_way(folder, s
     assert found["passes"] is None and found["faults_for_the_maker"] is None
 
 
-def test_an_answer_that_hangs_is_said_and_told_to_the_maker(folder, sandbox, tmp_path, capsys):
-    set_key(folder, "TIME_LIMIT", "1")
+def test_an_answer_that_hangs_is_said_and_told_to_the_maker(folder, sandbox, tmp_path, capsys, hangs_at_once):
+    set_key(folder, "TIME_LIMIT", "30")
     assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
-    receive(folder, tmp_path, "A", {"jam/spread.py": "while :; do :; done\n"}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": ": > \"$EXAM_STUB_HANGS\"; exec /bin/sleep 30\n"}, capsys)
     assert run(folder, sandbox, "A") == 5
     out = capsys.readouterr().out
-    assert "A the suite hung (over 1 seconds; see suite-1.txt)\n" in out
-    assert "A kept-back tests hung (over 1 seconds; see kept-back-1.txt)\n" in out
-    assert ("The repository's tests did not come to an end with your change in place: hung (over 1 seconds).\n"
+    assert "A the suite hung (over 30 seconds; see suite-1.txt)\n" in out
+    assert "A kept-back tests hung (over 30 seconds; see kept-back-1.txt)\n" in out
+    assert ("The repository's tests did not come to an end with your change in place: hung (over 30 seconds).\n"
             in (results(folder) / "faults-for-the-maker.md").read_text(encoding="utf-8"))
     found = summary(folder)
     assert found["passes"] is False
-    assert found["suite"]["problem"] == "hung (over 1 seconds; see suite-1.txt)"
+    assert found["suite"]["problem"] == "hung (over 30 seconds; see suite-1.txt)"
 
 
 def test_an_answer_that_changes_nothing_is_said(folder, sandbox, tmp_path, capsys):
@@ -318,13 +318,13 @@ def test_a_proof_that_cannot_be_read_is_passed_over_and_a_file_that_may_no_longe
         "exam: A refused: attempts/A/jam/extra.py is not a file an answer may change (MAY_CHANGE)\n")
 
 
-def test_a_second_run_that_hangs_is_said(folder, sandbox, tmp_path, capsys):
-    set_key(folder, "TIME_LIMIT", "1")
+def test_a_second_run_that_hangs_is_said(folder, sandbox, tmp_path, capsys, hangs_at_once):
+    set_key(folder, "TIME_LIMIT", "30")
     assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
     already = int((sandbox.parent / "sandbox-exec.count").read_text())
-    hang = f"while [ $RUN = {already + 2} ]; do :; done\n"
+    hang = f"[ $RUN = {already + 2} ] && {{ : > \"$EXAM_STUB_HANGS\"; exec /bin/sleep 30; }}\n"
     receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD + hang}, capsys)
     assert run(folder, sandbox, "A") == 5
     out = capsys.readouterr().out
-    assert "A the suite hung (over 1 seconds; see suite-2.txt)\n" in out
+    assert "A the suite hung (over 30 seconds; see suite-2.txt)\n" in out
     assert "A kept-back tests: 2 of 2 pass\n" in out

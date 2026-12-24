@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 
 import pytest
 from conftest import (
@@ -532,6 +533,8 @@ def test_tidying_stops_a_run_still_going_there_and_opens_folders_it_closed(tmp_p
     os.chmod(closed, 0o000)
     going = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", str(copy)])
     (copy / "pid").write_text(f"{going.pid}\n")
+    # Its end is taken note of here at once, as it is on a server: until then it is still there for TIDY, which waits up to 5 seconds.
+    threading.Thread(target=going.wait).start()
     done = subprocess.run(["sh", "-c", onserver.TIDY, "sh", str(copy)], check=False)
     assert done.returncode == 0
     assert going.wait(timeout=5) == -15

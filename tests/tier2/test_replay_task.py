@@ -467,6 +467,7 @@ def test_the_repository_is_only_read_and_nothing_reaches_the_network(jam, monkey
         return real(line, *arguments, **keywords)
 
     monkeypatch.setattr(subprocess, "Popen", recording)
+    (jam.history.store / "note-env").touch()
     repo = jam.folder / "jam repo"
     before = {name: held for name, held in files(repo).items() if not name.endswith(".log")}
     assert jam.make() == 0

@@ -233,11 +233,11 @@ def test_a_single_case_kept_back_and_still_in_the_tree_does_not_prove(folder, sa
 
 
 @pytest.mark.parametrize("does, words", [
-    ("while :; do :; done", "hung (over 1 seconds"),
+    (": > \"$EXAM_STUB_HANGS\"; exec /bin/sleep 30", "hung (over 30 seconds"),
     ("exit 0", "did not finish (it stopped with exit 0 before pytest's end")])
-def test_a_suite_that_hangs_and_one_that_stops_short_prove_nothing(folder, sandbox, capsys, does, words):
+def test_a_suite_that_hangs_and_one_that_stops_short_prove_nothing(folder, sandbox, capsys, does, words, hangs_at_once):
     make_said(folder, before=f"suite() {{\n    {does}\n}}\n")
-    set_key(folder, "TIME_LIMIT", "1")
+    set_key(folder, "TIME_LIMIT", "30")
     assert prove(folder, sandbox) == 5
     assert capsys.readouterr().err == (f"exam: the suite before the change {words}; see before-1.txt in "
                                        f"{folder}/{RESULTS}); nothing is proven.\n")

@@ -98,11 +98,11 @@ def test_nothing_of_the_form_is_in_what_the_maker_is_told(folder, sandbox, tmp_p
 
 @pytest.mark.parametrize("command, words", [
     ("lint-said --break", "did not work (exit 2; see form-lint.txt)"),
-    ("lint-said --hang", "hung (over 1 seconds; see form-lint.txt)")])
-def test_a_linter_that_does_not_work_is_said_and_the_rest_is_marked(folder, sandbox, capsys, command, words):
+    ("lint-said --hang", "hung (over 30 seconds; see form-lint.txt)")])
+def test_a_linter_that_does_not_work_is_said_and_the_rest_is_marked(folder, sandbox, capsys, command, words, hangs_at_once):
     set_key(folder, "LINT_COMMAND", command)
     set_key(folder, "FIX_COMMAND", "")
-    set_key(folder, "TIME_LIMIT", "1")
+    set_key(folder, "TIME_LIMIT", "30")
     assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
     assert run(folder, sandbox) == 0
     assert f"A form: lint {words}; 1 new line over 100; no new function over 50; not readable as Python: jam/spread.py\n" in capsys.readouterr().out

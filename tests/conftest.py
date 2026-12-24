@@ -1,9 +1,12 @@
 """Shared fixtures: an invented test folder and invented attempts. Nothing here comes from
 model-bench's test bank (CLAUDE.md, rule L1)."""
 
+import contextlib
 import hashlib
 import os
+import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -78,8 +81,8 @@ print("hello, " + (sys.argv[1] if len(sys.argv) > 1 else "world"))
 """
 
 # A line that makes the sh program hang, in the first of each pair of runs only (the sandbox
-# stand-in numbers its runs in EXAM_STUB_RUN), so a test waits out the time limit once, not twice.
-HANG_ONCE = "[ $((EXAM_STUB_RUN % 2)) -eq 1 ] && exec /bin/sleep 30\n"
+# stand-in numbers its runs in EXAM_STUB_RUN). It says that it does: see hangs_at_once.
+HANG_ONCE = '[ $((EXAM_STUB_RUN % 2)) -eq 1 ] && { : > "$EXAM_STUB_HANGS"; exec /bin/sleep 30; }\n'
 
 KEPT_BACK = """\
 import os
@@ -154,6 +157,27 @@ def sandbox(tmp_path):
     os.symlink(os.path.join(STUBS, "sandbox-exec"), link)
     say_where_compiled_files_are(folder)
     return link
+
+
+@pytest.fixture
+def hangs_at_once(sandbox, monkeypatch):
+    """A run whose program says that it hangs, by making the file EXAM_STUB_HANGS, is over its time limit then and there. Any other has all of
+    its time, however busy the machine is. test_run.py and test_where.py each have a run that hangs through the whole of a real limit."""
+    said, wait = sandbox.parent / "hangs", subprocess.Popen.wait
+
+    def hurried(process, timeout=None):
+        ends = None if timeout is None else time.monotonic() + timeout
+        while ends is not None and time.monotonic() < ends:
+            if said.exists():
+                said.unlink()
+                break
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                return wait(process, 0.02)
+        if ends is None:
+            return wait(process)
+        raise subprocess.TimeoutExpired(process.args, timeout)
+
+    monkeypatch.setattr(subprocess.Popen, "wait", hurried)
 
 
 def sandbox_calls(link):

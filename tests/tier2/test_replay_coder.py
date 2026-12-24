@@ -86,6 +86,7 @@ def test_a_coder_is_sent_exactly_this_in_a_checkout_of_the_tree_alone(bench):
 
 def test_the_checkout_is_made_with_nothing_of_this_machines_git(bench, monkeypatch):
     monkeypatch.setenv("GIT_DIR", "/nowhere")
+    bench.steer("git-note-env", "")
     coder_will(bench, 1)
     assert ask(bench, "--tasks", "jam-jars") == 0
     calls = (bench.stub / "git-calls.log").read_text(encoding="utf-8").splitlines()
