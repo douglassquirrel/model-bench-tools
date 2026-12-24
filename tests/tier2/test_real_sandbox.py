@@ -46,7 +46,7 @@ def test_the_real_sandbox_denies_network_and_outside_writes_and_runs_the_macs_py
     probes = PROBES.format(outside=str(outside))
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_probes.py": probes})
     capsys.readouterr()
-    assert main(["run", str(set_test), "A"], now=fixed_now) == 0
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=SANDBOX_EXEC) == 0
     out = capsys.readouterr().out
     assert "A kept-back tests: 2 passed, 0 failed, 0 errors, 0 skipped, 0 unsteady" in out
     assert "A own tests: 2 passed, 0 failed, 0 errors, 0 skipped, 0 unsteady" in out
@@ -77,7 +77,7 @@ def test_the_real_sandbox_refuses_the_real_program_a_stand_in_replaces(set_test,
     set_setting(set_test, "STAND_INS", "mailer ssh")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_real.py": REAL_SSH})
     capsys.readouterr()
-    assert main(["run", str(set_test), "A"], now=fixed_now) == 0
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=SANDBOX_EXEC) == 0
     assert "A own tests: 2 passed, 0 failed, 0 errors" in capsys.readouterr().out
 
 
@@ -113,7 +113,7 @@ def test_the_real_sandbox_refuses_a_program_named_in_refused_programs(set_test, 
         "greet": GREET, "fake-ssh": "#!/bin/sh\necho stand-in ssh\n",
         "test_refused.py": LINKS_FAKE_SSH})
     capsys.readouterr()
-    assert main(["run", str(set_test), "A"], now=fixed_now) == 0
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=SANDBOX_EXEC) == 0
     out = capsys.readouterr().out
     assert "refused in the sandbox: /usr/bin/ssh (REFUSED_PROGRAMS)" in out
     assert "A own tests: 2 passed, 0 failed, 0 errors" in out
@@ -139,7 +139,7 @@ def test_a_python_stand_in_inside_the_real_sandbox_writes_nothing_to_stderr(set_
     (set_test / "stand-ins" / "mailer").write_text(PYTHON_STAND_IN)
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_quiet.py": QUIET})
     capsys.readouterr()
-    assert main(["run", str(set_test), "A"], now=fixed_now) == 0
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=SANDBOX_EXEC) == 0
     out = capsys.readouterr().out
     assert "A own tests: 1 passed, 0 failed" in out
     assert "warning" not in out
