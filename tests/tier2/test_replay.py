@@ -478,3 +478,17 @@ def test_a_work_folder_that_is_a_file_and_a_file_that_cannot_be_read_are_said_pl
     os.remove(bench.work)
     os.chmod(bench.folder / "replay.conf", 0o000)
     assert refused(bench, capsys, 2) == f"cannot read {bench.folder}/replay.conf: Permission denied."
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_profiles_file_that_is_not_there_is_refused(bench, capsys):
+    write_conf(bench.folder, LMT_PROFILES="~/none.conf")
+    assert refused(bench, capsys, 20) == (f"no profiles file at {bench.home}/none.conf: set LMT_PROFILES to the one lmt-code is used "
+                                          "with.")
+
+
+def test_with_no_server_named_lmt_code_is_told_none(bench, capsys):
+    path = bench.home / ".model-bench-tools.conf"
+    path.write_text(path.read_text(encoding="utf-8").replace("SERVER=invented\n", ""), encoding="utf-8")
+    assert bench.dry("--only", "flash") == 0
+    assert "--server " not in capsys.readouterr().out
