@@ -9,9 +9,9 @@ markers = ["slow: starts a real program on purpose (the real sandbox, the real c
 
 [tool.coverage.run]
 branch = true
-# exam copies runner_shim.py and coverage_wrapper.py into scratch folders and runs them there, in
+# exam copies these three into scratch folders and runs them there, in
 # another process under the test's Python, so coverage cannot follow them; tier 2 tests pin both.
-omit = ["modelbenchtools/runner_shim.py", "modelbenchtools/coverage_wrapper.py"]
+omit = ["modelbenchtools/runner_shim.py", "modelbenchtools/coverage_wrapper.py", "modelbenchtools/exam_recorder.py"]
 
 [tool.ruff]
 target-version = "py39"

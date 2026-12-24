@@ -412,6 +412,68 @@ Prints one JSON object saying what this machine is: `machine`, `system`, `sandbo
 inside the sandbox) and `checkers`, as in a result's `"where"`, and `code`, a sum over the files that make a mark. Two
 checkouts with the same `code` mark alike. `on-server` asks it; it runs nothing of a test folder.
 
+### A task on a tree, with pytest
+
+The second kind of test folder, for an answer that is one or more changed files in a copy of a repository whose tests are
+pytest's. It has a `task.conf` in place of `exam.conf`; `exam` tells the two kinds apart by that. `prove` and `receive`
+take it; `faults`, `measure` and `table` do not (exit 2).
+
+| In the folder | What it is |
+|---|---|
+| `tree/` | the repository as it was before the change, as a maker sees it. No `.git`. |
+| `good/` | the known good change: its files only, at their paths in the tree. Never sent to a maker. |
+| `kept-back/` | the kept-back test files, at their paths in the tree. May be missing. |
+| `task.conf` | the settings, as `KEY=value` lines |
+
+```
+MAY_CHANGE=jam/spread.py jam/extra.py
+TEST_COMMAND=JAM_LEVEL=2 python3 -B -m pytest -q -p no:cacheprovider -o addopts=
+GIVEN_TESTS=tests/test_jars.py
+KEPT_BACK_TESTS=tests/test_hidden.py
+PYTHON=/usr/bin/python3
+TOOLS_FOLDER=/usr/local/lib/code-checkers/bin
+TIME_LIMIT=300
+```
+
+- `MAY_CHANGE`: the files an answer may change, by their paths in the tree. A file that is not there yet may be named.
+- `TEST_COMMAND`: the whole suite's command: `NAME=value` words, if any, then `python3` with `-m pytest`. It is read as
+  words and never given to a shell. `python3` stands for `PYTHON`, which must have pytest.
+- `GIVEN_TESTS`, `KEPT_BACK_TESTS`: test files, or single tests as `FILE::TEST`, or one case as `'FILE::TEST[CASE]'` (quote
+  a name that has a space). `KEPT_BACK_TESTS` may be empty, and the results then say so.
+- `TIME_LIMIT`: seconds, for one run of the suite.
+
+**A kept-back test must not be in the tree,** where a maker would see it: `exam` refuses the folder (exit 2) and never cuts the
+test out itself. A single test to keep back from a file the maker is given is taken out of `tree/`'s copy of the file, and
+left in `kept-back/`'s.
+
+**How the tests run.** In the same sandbox as a program's tests, on a fresh copy of the tree (without `__pycache__`,
+`.pytest_cache` and `.venv`) that is **read-only** to them, so that an answer cannot change a test. A place to write is
+in `TMPDIR` and `HOME`, new for each run. `PATH` is `python3`, then `/usr/bin:/bin`. `exam` adds to the command a small plugin that records
+each test's outcome, `--rootdir`, and `--continue-on-collection-errors`: a file that pytest cannot read is said as that, and
+does not stop the others. Each parametrised case is a test of its own. A test that is skipped, or is expected to
+fail (`xfail`), never counts as passed.
+
+`exam prove TEST-FOLDER` runs the suite and the kept-back tests, twice each, on the tree as it was and with the good
+change. The task is proven (exit 0) when:
+
+- each test named singly fails before the change, in every case, and each file named has at least one test that does;
+- with the good change, all of these pass;
+- nothing that passed before fails.
+
+Tests that do not pass steadily both times are named and left out of the marks. A task that is not proven is said to be so,
+with every reason (exit 4). The repository's invented example, from its tests:
+
+```
+given tests: 3 fail before the change and pass with the good one, twice
+kept-back tests: 1 fails before the change and passes with the good one, twice
+the rest of the suite: 3 pass before the change and with the good one
+results in /…/results/prove/20261206T173005Z
+PROVEN: the named tests fail before the change and pass with the good one, and nothing else breaks.
+```
+
+`exam receive` is as for a program, and an attempt that brings a file not in `MAY_CHANGE` is refused (exit 3): an attempt is
+its changed files only, at their paths in the tree.
+
 ### Never
 
 `exam` never writes in the folder attempts arrive in, never changes a received file, never
@@ -1245,6 +1307,9 @@ prompt.
 - 24 December 2026: `round` no longer says only that the server may be stopped when the connection is lost for good
   while a model's job runs (`server-card` exit 143): a job already queued goes on there, and running `round` again
   carries on. The exit code is still 23.
+- 24 December 2026 (model-bench's Request 17, first part): a second kind of test folder, for a task on a copy of a repository
+  with pytest tests: `task.conf` in place of `exam.conf`, taken by `prove` and `receive`. Marking such answers comes next.
+  Nothing changes for a folder with an `exam.conf`.
 
 ## Contributing
 

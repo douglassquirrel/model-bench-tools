@@ -1,0 +1,164 @@
+"""One run of a task's tests: pytest, in exam's sandbox, on a copy of the tree that is read-only to it (PLAN.md, "exam for
+a task on a tree, with pytest"). Shared by prove and run."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import stat
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+from modelbenchtools.errors import ExamError
+from modelbenchtools.outcomes import combine
+from modelbenchtools.suites import _remove, check_can_run, new_scratch, sandboxed
+from modelbenchtools.task import LEFT_OVERS
+
+RECORDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exam_recorder.py")
+
+
+@dataclass
+class Ran:
+    """outcomes: each test's, by pytest's node id. why: each failure's own words. not_collected: files pytest could not
+    read, each with why. problem and detail: said when the run, whose output is in raw, did not come to its end; the
+    rest is then not to be used."""
+
+    outcomes: dict[str, str] = field(default_factory=dict)
+    why: dict[str, str] = field(default_factory=dict)
+    not_collected: dict[str, str] = field(default_factory=dict)
+    python: str | None = None
+    pytest: str | None = None
+    problem: str = ""
+    detail: str = ""
+    raw: str = ""
+
+
+def check_task_can_run(task, sandbox):
+    settings = SimpleNamespace(python=task.python, tools_folder=task.tools_folder, stand_ins=[], allowed_tools=[],
+                               refused_programs=[])
+    check_can_run(settings, task.folder, sandbox)
+
+
+def _lay_over(source, names, tree):
+    """Each file laid over the tree's, which keeps its mode; a new one is a plain file."""
+    for name in names:
+        target = os.path.join(tree, name)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        mode = stat.S_IMODE(os.stat(target).st_mode) if os.path.exists(target) else 0o644
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(target)
+        shutil.copyfile(os.path.join(source, name), target)
+        os.chmod(target, mode)
+
+
+@contextlib.contextmanager
+def tree_with(task, *layers):
+    """A copy of the task's tree with each layer, (folder, names), laid over it, in a folder of its own, outside any
+    run's scratch folder: the sandbox lets a program write only in that."""
+    base = new_scratch()
+    try:
+        tree = os.path.join(base, "tree")
+        shutil.copytree(task.tree, tree, symlinks=True, ignore=shutil.ignore_patterns(*LEFT_OVERS))
+        for folder, names in layers:
+            _lay_over(folder, names, tree)
+        yield tree
+    finally:
+        _remove(base)
+
+
+def _environment(task, scratch, outcomes):
+    for name in ("home", "tmp", "bin", "recorder"):
+        os.mkdir(os.path.join(scratch, name))
+    os.symlink(task.python, os.path.join(scratch, "bin", "python3"))
+    shutil.copyfile(RECORDER, os.path.join(scratch, "recorder", "exam_recorder.py"))
+    paths = [os.path.join(scratch, "recorder")] + [task.variables[name] for name in ("PYTHONPATH",) if name in task.variables]
+    return {"LANG": "C.UTF-8", "COLUMNS": "200", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            **task.variables,
+            "PATH": os.pathsep.join([os.path.join(scratch, "bin"), "/usr/bin", "/bin"]),
+            "HOME": os.path.join(scratch, "home"), "TMPDIR": os.path.join(scratch, "tmp"),
+            "PYTHONPATH": os.pathsep.join(paths), "EXAM_OUTCOMES": outcomes}
+
+
+def _records(path):
+    """The recorder's lines; one cut short, by a run killed as it wrote, is left out."""
+    records = []
+    with contextlib.suppress(FileNotFoundError), open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            with contextlib.suppress(ValueError):
+                found = json.loads(line)
+                if isinstance(found, dict):
+                    records.append(found)
+    return records
+
+
+def _outcome(phases):
+    """One outcome from a test's setup, call and teardown. An expected failure is reported as skipped by pytest."""
+    if phases.get("call") == "failed":
+        return "failed"
+    if "failed" in phases.values():
+        return "error"
+    if "skipped" in phases.values():
+        return "skipped"
+    return "passed" if phases.get("call") == "passed" else "error"
+
+
+def read_run(records, tree):
+    """(what the recorder's lines say, pytest's own exit code or None). Paths in the tree are said from its top."""
+    ran, phases, end = Ran(), {}, None
+    for record in records:
+        why = str(record.get("why", "")).replace(tree + "/", "")
+        if "test" in record:
+            phases.setdefault(record["test"], {})[record["when"]] = record["outcome"]
+            if why:
+                ran.why.setdefault(record["test"], why)
+        elif "not_collected" in record:
+            ran.not_collected[record["not_collected"]] = why
+        elif "end" in record:
+            end = record["end"]
+        elif "pytest" in record:
+            ran.python, ran.pytest = record["python"], record["pytest"]
+    ran.outcomes = {test: _outcome(each) for test, each in phases.items()}
+    return ran, end
+
+
+def run_tree(task, tree, sandbox, raw_path, files=()):
+    """pytest once on tree: the task's whole suite, or only the files named."""
+    scratch = new_scratch()
+    try:
+        outcomes = os.path.join(scratch, "outcomes.jsonl")
+        command = [task.python, *task.command, "-p", "exam_recorder", f"--rootdir={tree}",
+                   "--continue-on-collection-errors", *files]
+        code = sandboxed(command, tree, _environment(task, scratch, outcomes), scratch, sandbox, task.time_limit,
+                         raw_path, read_only=[tree])
+        ran, end = read_run(_records(outcomes), tree)
+    finally:
+        _remove(scratch)
+    ran.raw = os.path.basename(raw_path)
+    if code is None:
+        ran.problem, ran.detail = "hung", f"over {task.time_limit} seconds"
+    elif end is None:
+        ran.problem, ran.detail = "did not finish", f"it stopped with exit {code} before pytest's end"
+    elif end not in (0, 1, 5):
+        ran.problem, ran.detail = "did not finish", f"pytest ended with exit {end}"
+    return ran
+
+
+def twice(task, tree, sandbox, results, name, files=()):
+    """Two runs, kept as NAME-1.txt and NAME-2.txt, put together: two different outcomes are unsteady."""
+    first = run_tree(task, tree, sandbox, os.path.join(results, f"{name}-1.txt"), files)
+    if first.problem:
+        return first
+    second = run_tree(task, tree, sandbox, os.path.join(results, f"{name}-2.txt"), files)
+    if second.problem:
+        return second
+    first.outcomes = combine(first.outcomes, second.outcomes)
+    first.why = {**second.why, **first.why}
+    first.not_collected = {**second.not_collected, **first.not_collected}
+    return first
+
+
+def must_finish(what, ran, results, ending):
+    if ran.problem:
+        raise ExamError(f"{what} {ran.problem} ({ran.detail}; see {ran.raw} in {results}); {ending}.", 5)

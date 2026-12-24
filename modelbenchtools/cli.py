@@ -18,6 +18,8 @@ from modelbenchtools.run import run
 from modelbenchtools.sandboxes import choose
 from modelbenchtools.settings import read_settings
 from modelbenchtools.table import table
+from modelbenchtools.task import is_task, read_task, receive_task
+from modelbenchtools.taskproof import prove_task
 
 _LETTER = re.compile(r"[A-Z]{1,2}")
 
@@ -117,6 +119,17 @@ def _refuse_an_attempt_on_macos(arguments):
                         "on-server\"), or run exam on a Linux machine.", 5)
 
 
+def _task_verb(arguments, folder, now, sandbox_for):
+    """A verb on a task on a tree (task.py), the second kind of test folder."""
+    if arguments.verb not in ("prove", "receive"):
+        raise ExamError(f"{arguments.verb} does not take a task on a tree (a folder with a task.conf); prove, "
+                        "receive and run do.", 2)
+    task = read_task(folder)
+    if arguments.verb == "receive":
+        return receive_task(task, arguments.letters, arguments.source, arguments.sums, now, arguments.dry_run)
+    return prove_task(task, now, sandbox_for())
+
+
 def _run_verb(arguments, now, sandbox_for, home, rand):
     if arguments.verb == "about":
         return about(arguments.python, arguments.tools_folder, sandbox_for())
@@ -124,6 +137,8 @@ def _run_verb(arguments, now, sandbox_for, home, rand):
     if not os.path.isdir(folder):
         raise ExamError(f"no test folder at {arguments.test_folder}; give the folder that holds "
                         "exam.conf.", 2)
+    if is_task(folder):
+        return _task_verb(arguments, folder, now, sandbox_for)
     if arguments.verb == "on-server":
         return on_server(folder, arguments.on_server_verb, arguments.letters,
                          lambda: read_settings(os.path.join(folder, "exam.conf")),

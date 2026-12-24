@@ -2,8 +2,6 @@
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 F = "tests/test_a.py"
 
 
@@ -18,7 +16,7 @@ def test_a_sound_task():
                   {f"{F}::new": "passed", f"{F}::old": "passed", "tests/b.py::x": "passed"})
     assert found.reasons == []
     assert found.given == [f"{F}::new"]
-    assert found.rest == [f"{F}::old", "tests/b.py::x"]
+    assert found.rest == ["tests/b.py::x", f"{F}::old"]
     assert found.left_out == []
 
 

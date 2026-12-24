@@ -1,18 +1,23 @@
 """An invented task on an invented repository, for exam's tests of a task on a tree (PLAN.md, "exam for a task on
 a tree, with pytest"). Nothing here comes from a real repository (CLAUDE.md, rule L1)."""
 
+import shlex
 import sys
 
 CONF = """\
 # An invented task: jars of jam
 MAY_CHANGE=jam/spread.py jam/extra.py
-TEST_COMMAND=JAM_LEVEL=2 python3 -B -m pytest -q -p no:cacheprovider -o addopts=
+TEST_COMMAND={compiled}JAM_LEVEL=2 python3 -B -m pytest -q -p no:cacheprovider -o addopts=
 GIVEN_TESTS=tests/test_jars.py
 KEPT_BACK_TESTS={kept_back}
 PYTHON={python}
 TOOLS_FOLDER=/nowhere/bin
 TIME_LIMIT=30
 """
+
+# Apple's Python keeps its compiled files under HOME, which exam makes anew for each run: told where they are, a pytest
+# starts in 0.2 s and not 0.75 s. Read only, since exam sets PYTHONDONTWRITEBYTECODE.
+COMPILED = f"PYTHONPYCACHEPREFIX={shlex.quote(sys.pycache_prefix)} " if sys.pycache_prefix else ""
 
 BEFORE = """\
 def slices(loaves):
@@ -92,7 +97,8 @@ def make_task(folder, kept_back=False, tree=None, good=GOOD, hidden=HIDDEN):
     """A task folder: the jam repository, its good change and, if asked for, one kept-back test."""
     folder.mkdir(parents=True)
     names = "tests/test_hidden.py" if kept_back else ""
-    (folder / "task.conf").write_text(CONF.format(python=sys.executable, kept_back=names), encoding="utf-8")
+    (folder / "task.conf").write_text(CONF.format(
+        python=sys.executable, kept_back=names, compiled=COMPILED), encoding="utf-8")
     write(folder / "tree", {**TREE, **(tree or {})})
     write(folder / "good", {"jam/spread.py": good})
     if kept_back:

@@ -7,11 +7,9 @@ import sys
 
 import pytest
 from conftest import STUBS, bwrap_calls, fixed_now, sandbox_calls
-from tasks import BEFORE, GOOD, HIDDEN, JARS, make_task, set_key, write
+from tasks import BEFORE, COMPILED, GOOD, HIDDEN, JARS, make_task, set_key, write
 
 from modelbenchtools.cli import main
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -104,7 +102,7 @@ def test_the_tests_see_a_clean_environment_and_a_place_to_write(folder, sandbox,
         "    for place in (str(tmp_path), tempfile.gettempdir(), os.environ['HOME']):\n"
         "        assert place.startswith(os.path.dirname(os.environ['HOME']))\n"
         "        assert not os.getcwd().startswith(os.path.dirname(os.environ['HOME']))\n")})
-    set_key(folder, "TEST_COMMAND", f"WANTED={sys.executable} JAM_LEVEL=2 python3 -m pytest -o addopts=")
+    set_key(folder, "TEST_COMMAND", f"{COMPILED}WANTED={sys.executable} JAM_LEVEL=2 python3 -m pytest -o addopts=")
     monkeypatch.setenv("SECRET", "1")
     assert prove(folder, sandbox) == 0
     assert "tests/test_place.py::test_place" in proof(folder)["suite"]["rest"]
@@ -207,3 +205,20 @@ def test_the_task_needs_its_python(folder, sandbox, capsys):
     assert prove(folder, sandbox) == 5
     assert "PYTHON /no/such/python3 is not there" in capsys.readouterr().err
     assert sandbox_calls(sandbox) == []
+
+
+def test_a_pytest_that_ends_badly_is_said_as_that(folder, sandbox, capsys):
+    make_task(folder, tree={"tests/conftest.py": (
+        "import pytest\n\n\ndef pytest_collection_modifyitems():\n    pytest.exit('enough', returncode=7)\n")})
+    assert prove(folder, sandbox) == 5
+    assert "the suite before the change did not finish (pytest ended with exit 7; see before-1.txt" in (
+        capsys.readouterr().err)
+
+
+def test_a_single_case_kept_back_and_still_in_the_tree_does_not_prove(folder, sandbox, capsys):
+    make_task(folder, tree={"tests/test_jars.py": JARS})
+    write(folder / "kept-back", {"tests/test_jars.py": JARS})
+    set_key(folder, "KEPT_BACK_TESTS", "tests/test_jars.py::test_jars[500-2]")
+    assert prove(folder, sandbox) == 4
+    assert ("NOT PROVEN: the kept-back tests/test_jars.py::test_jars[500-2] is in the tree, where a maker would see "
+            "it.\n") in capsys.readouterr().out

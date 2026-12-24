@@ -2,13 +2,10 @@
 
 import os
 
-import pytest
 from conftest import fixed_now, make_arrival
 from tasks import GOOD, JARS, make_task
 
 from modelbenchtools.cli import main
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def receive(folder, tmp_path, files, *flags):
@@ -59,3 +56,13 @@ def test_a_folder_to_receive_from_that_is_not_there_is_said(tmp_path, capsys):
     assert main(["receive", str(folder), "A", "--from", str(tmp_path / "none"), "--sums", str(tmp_path / "sums.txt")],
                 now=fixed_now) == 2
     assert "no folder at" in capsys.readouterr().err
+
+
+def test_a_letter_that_receive_itself_refuses_is_said_by_receive(tmp_path, capsys):
+    folder = make_task(tmp_path / "task")
+    arrival = tmp_path / "arrived"
+    sums = make_arrival(arrival, {"A/jam/spread.py": GOOD})
+    os.symlink("spread.py", arrival / "A" / "jam" / "extra.py")
+    assert main(["receive", str(folder), "A", "B", "--from", str(arrival), "--sums", str(sums)], now=fixed_now) == 3
+    err = capsys.readouterr().err
+    assert "A refused: A/jam/extra.py is a link" in err and "B refused: no folder B in" in err

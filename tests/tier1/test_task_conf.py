@@ -7,8 +7,6 @@ from tasks import JARS, make_task, set_key, write
 
 from modelbenchtools.errors import ExamError
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def task(tmp_path):
@@ -31,7 +29,7 @@ def refusal(folder):
 def test_a_task_is_read_whole(task):
     found = read(task)
     assert found.may_change == ["jam/spread.py", "jam/extra.py"]
-    assert found.variables == {"JAM_LEVEL": "2"}
+    assert found.variables["JAM_LEVEL"] == "2"
     assert found.command == ["-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "addopts="]
     assert found.given_tests == ["tests/test_jars.py"]
     assert found.kept_back_tests == ["tests/test_hidden.py"]
@@ -143,3 +141,20 @@ def test_the_sum_changes_with_the_task_and_not_with_the_machines_settings(task):
     set_key(task, "TIME_LIMIT", "31")
     seen.add(task_sum(read(task)))
     assert len(seen) == 6
+
+
+def test_a_settings_file_that_is_not_utf8_is_refused(task):
+    (task / "task.conf").write_bytes(b"\xff\xfe")
+    assert "the file is not UTF-8 text" in refusal(task)
+
+
+def test_a_link_in_the_good_change_is_refused(task):
+    os.symlink("spread.py", task / "good" / "jam" / "extra.py")
+    assert "good/jam/extra.py is a link: good may hold only plain files and folders" in refusal(task)
+
+
+def test_a_trees_test_file_that_is_not_python_defines_no_kept_back_test(task):
+    write(task / "tree", {"tests/test_jars.py": "def test_more(:\n"})
+    write(task / "kept-back", {"tests/test_jars.py": JARS + "\n\ndef test_more():\n    pass\n"})
+    set_key(task, "KEPT_BACK_TESTS", "tests/test_jars.py::test_more")
+    assert read(task).kept_back_tests == ["tests/test_jars.py::test_more"]
