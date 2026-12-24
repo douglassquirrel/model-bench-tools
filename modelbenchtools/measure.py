@@ -211,6 +211,8 @@ def _describe(letter, summary):
     radon = summary["radon"]
     cc = radon.get("cc", {})
     problem = _problem(radon) or _problem(cc)
+    if not problem and not cc["blocks"]:
+        problem = "no function or class to grade"
     lines.append(f"{letter} radon: " + (problem or f"average complexity {cc['average']}, "
                                                    f"{len(cc['c_or_worse'])} blocks graded C or "
                                                    "worse"))

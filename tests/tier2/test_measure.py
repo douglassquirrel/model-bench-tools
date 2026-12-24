@@ -245,7 +245,6 @@ def test_a_program_with_no_branches_says_so_rather_than_a_percentage():
     assert "A coverage: 100.0% of lines, no branches" in _describe("A", summary)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_with_no_function_or_class_is_said_so_rather_than_given_an_average():
     from modelbenchtools.measure import _describe
 

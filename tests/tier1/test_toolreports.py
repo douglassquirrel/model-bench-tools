@@ -61,7 +61,6 @@ def test_radon_on_a_program_with_no_blocks_has_no_average():
         "average": None, "blocks": 0, "c_or_worse": []}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_radon_says_an_empty_object_of_a_program_with_no_function_or_class():
     # As radon 6.0.1 cc -j prints it, seen on a Linux server, 24 December 2026.
     assert radon_cc("{}\n") == {"average": None, "blocks": 0, "c_or_worse": []}

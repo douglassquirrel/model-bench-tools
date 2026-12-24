@@ -1129,9 +1129,7 @@ prompt.
 - How pylint's, vulture's and radon's output is read was written from their documentation. The
   by-hand Linux check (24 December 2026) read the real output of pylint 3.3.9, vulture 2.16 (no
   findings) and radon 6.0.1 for one small invented program; other shapes are unchecked. If their
-  output is in another form, `measure` records it as unreadable rather than guessing. Known:
-  `radon cc` prints `{}` for a program with no function or class, and `measure` records that as
-  unreadable.
+  output is in another form, `measure` records it as unreadable rather than guessing.
 - `faults` runs one fault after another, not in parallel.
 - The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
   another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
@@ -1236,6 +1234,10 @@ prompt.
 - 24 December 2026 (the same request): **on macOS `exam run`, `faults` and `measure` now refuse** (exit 5): a
   model's code is never tested on the Mac. Use `exam on-server` in their place. `prove`, `receive` and `table`
   are as before, and results made on the Mac earlier are still read.
+- 24 December 2026: `measure` no longer calls radon's output unreadable for a program with no function or class: it
+  says `no function or class to grade`, and `summary.json` has no average and 0 blocks. No figure in the table of
+  marks comes from radon, so none changes. The marking code changed: install this release on a server before
+  using `exam on-server` with it.
 
 ## Contributing
 

@@ -52,7 +52,9 @@ def _one_file(report, tool):
 
 
 def radon_cc(text):
-    blocks = _one_file(_json(text), "radon cc")
+    report = _json(text)
+    # A program with no function or class gives {}, not the file with an empty list.
+    blocks = [] if report == {} else _one_file(report, "radon cc")
     try:
         complexities = [block["complexity"] for block in blocks]
         worse = []
