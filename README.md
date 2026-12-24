@@ -222,7 +222,8 @@ Lists are separated by spaces.
   (`/usr/bin/bwrap`): no network, an unprivileged user, and nothing in sight but `/usr`
   (read-only: Python, the checkers, the system's programs) and the scratch folder, the only
   place that can be written: `/tmp` and the top of the sandbox refuse a write too ("Read-only
-  file system"; the devices in `/dev` apart). The test folder, the other attempts and the account's home are
+  file system"). Only `/dev/null` and the like, and bubblewrap's own `/dev/shm`, thrown away with
+  the sandbox, take a write besides. The test folder, the other attempts and the account's home are
   not there at all. `measure` also shows ruff the test folder's `ruff.toml`, read-only. On any
   other system these verbs refuse (exit 5).
 - On Linux `PYTHON`, and for `measure` `TOOLS_FOLDER`, must lie under `/usr`, or the sandbox
@@ -990,8 +991,12 @@ new folder under `--scratch` and takes four invented attempts through `exam`: an
 faults, measure, table); one whose own tests try to leave the sandbox and pass only if each try is
 refused (the network, a write under `/usr`, a file beside the test folder, the test folder, the
 account's home, the real `ssh` and `scp`), checked again from outside; one with coin-flip tests (at
-least one unsteady); and one that sleeps (hung, and no process left). **Written 24 December 2026 and
-not yet run:** until its result is recorded here, the Linux run is checked only against a stand-in.
+least one unsteady); and one that sleeps (hung, and no process left). Run 24 December 2026 on a
+rented Linux server (Ubuntu 26.04, Python 3.14.4, bubblewrap 0.11.1; ruff 0.17.6, pylint 3.3.9,
+vulture 2.16, radon 6.0.1, coverage 7.10.7), as the unprivileged account that marks there: all 33
+checks passed, in 25 seconds. A first run that day failed three: two were faults of the check
+itself, and they showed that a program could still write in `/tmp` and at the top of the sandbox
+(thrown away with it), which the sandbox has refused since.
 
 ```
 python3 -I tests/tier3/check_exam_on_linux.py --scratch FOLDER
@@ -1048,15 +1053,19 @@ prompt.
 ## Known limitations and non-goals
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
-- `prove`, `run`, `faults` and `measure` run on macOS and on Linux only. The Linux run is tested
-  against a stand-in for bubblewrap so far: bubblewrap's arguments were tried on a Linux server
-  with harmless commands (24 December 2026), but no test folder has been marked there yet. Until
-  that check is recorded here, treat marks made on Linux as unproven. Marks made under another
-  Python than the one a test was set for may differ. Nothing limits memory or the number of
-  processes, on either system.
-- How pylint's, vulture's and radon's output is read was written from their documentation, not yet
-  checked against the real programs. If their output is in another form, `measure` records it as
-  unreadable rather than guessing.
+- `prove`, `run`, `faults` and `measure` run on macOS and on Linux only. The Linux run was checked
+  by hand on one Linux server with invented attempts (see "Testing"); no real test folder has
+  been marked on both systems yet, so whether a mark made under one Python on a Mac comes out the
+  same under another on Linux is not known. Nothing limits memory or the number of processes, on
+  either system.
+- A refused program is refused by its real file: if that file has other names (one program that
+  serves many commands), they are refused with it, on both systems.
+- How pylint's, vulture's and radon's output is read was written from their documentation. The
+  by-hand Linux check (24 December 2026) read the real output of pylint 3.3.9, vulture 2.16 (no
+  findings) and radon 6.0.1 for one small invented program; other shapes are unchecked. If their
+  output is in another form, `measure` records it as unreadable rather than guessing. Known:
+  `radon cc` prints `{}` for a program with no function or class, and `measure` records that as
+  unreadable.
 - `faults` runs one fault after another, not in parallel.
 - The real program a stand-in replaces is found by the stand-in's name: a stand-in kept under
   another name (`fake-ssh`) does not make `/usr/bin/ssh` refused by itself: name the program in
@@ -1150,8 +1159,9 @@ prompt.
   `mark` changed; `mark run --images` gives the same messages as before.
 - 24 December 2026: `exam prove`, `run`, `faults` and `measure` now also run on Linux, inside
   bubblewrap (`/usr/bin/bwrap`): the sandbox is chosen by the system, and nothing changes on
-  macOS. On Linux `PYTHON` (and for `measure`, `TOOLS_FOLDER`) must be under `/usr`. Not yet
-  checked with a real test folder on a Linux machine (see "Known limitations").
+  macOS. On Linux `PYTHON` (and for `measure`, `TOOLS_FOLDER`) must be under `/usr`. Checked by
+  hand on a Linux server with invented attempts the same day (see "Testing"); the command that
+  marks on a server from a Mac is not built yet.
 
 ## Contributing
 
