@@ -4,7 +4,8 @@
 # argument after --args that starts with / is run as that path. Each call's arguments go to
 # "$ROUND_STUB/calls.log", one a line, after a line "--- server-run". While "$ROUND_STUB/server-run-fails"
 # holds a number above 0, a call fails as ssh does (exit 255), counting it down. Standard input is passed on
-# only with --stdin, as server-run does.
+# only with --stdin, as server-run does. While "$ROUND_STUB/server-run-exit" is there, server-run refuses
+# with the code it holds, and runs nothing.
 stub=${ROUND_STUB:?ROUND_STUB is not set}
 echo "--- server-run" >> "$stub/calls.log"
 for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
@@ -21,6 +22,10 @@ if [ -f "$stub/server-run-fails" ] && [ "$(cat "$stub/server-run-fails")" -gt 0 
   echo $(( $(cat "$stub/server-run-fails") - 1 )) > "$stub/server-run-fails"
   echo "ssh: connect to host 203.0.113.7 port 22: Operation timed out" >&2
   exit 255
+fi
+if [ -f "$stub/server-run-exit" ]; then
+  echo "server-run: the stand-in was told to refuse" >&2
+  exit "$(cat "$stub/server-run-exit")"
 fi
 first=1
 for word in "$@"; do
