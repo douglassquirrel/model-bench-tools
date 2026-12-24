@@ -1,0 +1,23 @@
+#!/bin/sh
+# Stand-in for /usr/bin/bwrap (bubblewrap) in exam's tests (PLAN.md, "exam on Linux in bubblewrap"). It
+# records each argument, one to a line, in bwrap.log beside the link it was started by, then runs the
+# command WITHOUT a sandbox, in the folder --chdir names. It enforces nothing: no network denial, no
+# read-only binds, no user, no hidden programs. The real one is checked by hand on a Linux machine
+# (tests/tier3/check_exam_on_linux.py). An option it does not know ends the options, so the run fails.
+# Shell built-ins only: exam starts it with a PATH that holds no dirname or cat.
+here=${0%/*}
+log="$here/bwrap.log"
+for argument in "$@"; do printf '%s\n' "$argument" >> "$log"; done
+printf -- '--end of call--\n' >> "$log"
+folder=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --unshare-all|--die-with-parent|--new-session) shift ;;
+        --uid|--gid|--proc|--dev|--tmpfs) shift 2 ;;
+        --ro-bind|--bind|--symlink) shift 3 ;;
+        --chdir) folder=$2; shift 2 ;;
+        *) break ;;
+    esac
+done
+if [ -n "$folder" ]; then cd "$folder" || exit 125; fi
+exec "$@"

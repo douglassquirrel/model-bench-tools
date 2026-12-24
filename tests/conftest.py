@@ -168,3 +168,26 @@ def set_setting(test_folder, key, value):
     lines = [f"{key}={value}" if line.startswith(key + "=") else line
              for line in path.read_text(encoding="utf-8").splitlines()]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+@pytest.fixture
+def bwrap(tmp_path):
+    """A link, named bwrap, to exam's stand-in for bubblewrap; its log lands beside the link."""
+    folder = tmp_path / "bwrap-bin"
+    folder.mkdir()
+    link = folder / "bwrap"
+    os.symlink(os.path.join(STUBS, "bwrap-exam"), link)
+    return link
+
+
+def bwrap_calls(link):
+    log = link.parent / "bwrap.log"
+    text = log.read_text() if log.exists() else ""
+    return [call.split("\n")[:-1] for call in text.split("--end of call--\n") if call]
+
+
+@pytest.fixture
+def linux_test(set_test):
+    """The invented test as a Linux machine would have it: PYTHON under /usr."""
+    set_setting(set_test, "PYTHON", "/usr/bin/python3")
+    return set_test
