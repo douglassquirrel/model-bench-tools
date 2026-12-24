@@ -1,0 +1,421 @@
+"""exam on-server: a verb run on a server, on a copy of what it needs, which is removed whatever happens (PLAN.md,
+"exam on Linux in bubblewrap, and marked on a server", step 3). The server is reached only through server-tools'
+server-copy and server-run; what runs there is the installed release's own exam."""
+
+import contextlib
+import fcntl
+import json
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+from modelbenchtools.about import code_sum
+from modelbenchtools.errors import ExamError
+from modelbenchtools.faults import read_faults
+from modelbenchtools.receive import Refused
+from modelbenchtools.roundconf import RoundError, read_machine
+from modelbenchtools.run import verify_received
+from modelbenchtools.suites import _copy_folder
+
+VERBS = ("prove", "run", "faults", "measure", "clean")
+
+# Run on the server by sh, the copy's folder as $1; nothing is ever pasted into either text.
+# START: notes its own process, so that it can be stopped, keeps exam's scratch folders in the copy, then
+# becomes exam. TIDY: stops that process if it is still this copy's own, and opens folders a model's code may
+# have closed, so that the copy can be removed; exit 3 when there is no such folder.
+START = 'echo $$ > "$1/pid"; TMPDIR="$1/t"; export TMPDIR; shift; exec "$@"'
+TIDY = """\
+[ -d "$1" ] || exit 3
+if [ -f "$1/pid" ]; then
+  p=$(cat "$1/pid"); n=0
+  if ps -ww -o args= -p "$p" | grep -qF -e "$1"; then
+    kill "$p"
+    while kill -0 "$p" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+  fi
+fi
+chmod -R u+rwX "$1"
+"""
+
+
+class _Stopped(Exception):
+    """Ctrl-C, or a signal that asks the program to end."""
+
+    def __init__(self, number):
+        super().__init__(number)
+        self.code = 128 + number
+
+
+@contextlib.contextmanager
+def _stoppable():
+    """Both ways of being stopped raise _Stopped, so that the copy on the server is still removed."""
+    def stop(number, _frame):
+        raise _Stopped(number)
+
+    earlier = {number: signal.signal(number, stop) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for number, handler in earlier.items():
+            signal.signal(number, handler)
+
+
+@contextlib.contextmanager
+def _unstoppable():
+    """While the copy is being removed, a second Ctrl-C must not leave it there."""
+    earlier = {number: signal.signal(number, signal.SIG_IGN)
+               for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for number, handler in earlier.items():
+            signal.signal(number, handler)
+
+
+def fill(target, test_folder, verb, letters, settings, python, tools_folder):
+    """The copy that is sent: what the verb needs, no more, with the server's Python and checkers."""
+    def folder(name):
+        if os.path.isdir(os.path.join(test_folder, name)):
+            _copy_folder(os.path.join(test_folder, name), os.path.join(target, name))
+
+    def file(name):
+        os.makedirs(os.path.dirname(os.path.join(target, name)), exist_ok=True)
+        shutil.copyfile(os.path.join(test_folder, name), os.path.join(target, name))
+
+    os.makedirs(os.path.join(target, "results"))
+    with open(os.path.join(test_folder, "exam.conf"), encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    here = {"PYTHON": python, "TOOLS_FOLDER": tools_folder}
+    with open(os.path.join(target, "exam.conf"), "w", encoding="utf-8") as handle:
+        for line in lines:
+            key = line.partition("=")[0].strip()
+            handle.write((f"{key}={here[key]}" if key in here else line) + "\n")
+    folder("kept-back")
+    folder(settings.stand_ins_folder)
+    if verb == "prove":
+        folder("throwaway")
+        file("faults/throwaway.json")
+    for letter in letters:
+        folder(f"attempts/{letter}")
+        record = f"attempts/{letter}.received.txt"
+        with open(os.path.join(test_folder, record), encoding="utf-8") as handle:
+            first, _origin, _sums, *listed = handle.read().splitlines()
+        with open(os.path.join(target, record), "w", encoding="utf-8") as handle:
+            handle.write("\n".join([first, "from: elsewhere", "sums: elsewhere", *listed]) + "\n")
+        if verb == "faults":
+            file(f"faults/{letter}.json")
+    if verb == "run" and settings.given_suite:
+        folder(settings.given_suite)
+    if verb == "measure":
+        for name in ("ruff.toml", ".ruff.toml"):
+            if os.path.isfile(os.path.join(test_folder, name)):
+                file(name)
+
+
+def bring_in(came, test_folder):
+    """Each result folder moved from came into the test folder's results, never over one there."""
+    brought = []
+    for name in sorted(os.listdir(came)):
+        os.makedirs(os.path.join(test_folder, "results", name), exist_ok=True)
+        for stamp in sorted(os.listdir(os.path.join(came, name))):
+            number, final = 1, os.path.join("results", name, stamp)
+            while os.path.lexists(os.path.join(test_folder, final)):
+                number += 1
+                final = os.path.join("results", name, f"{stamp}-{number}")
+            shutil.move(os.path.join(came, name, stamp), os.path.join(test_folder, final))
+            brought.append(final)
+    return brought
+
+
+def _size(folder):
+    files = [os.path.join(top, name) for top, _folders, names in os.walk(folder) for name in names]
+    return len(files), sum(os.path.getsize(path) for path in files)
+
+
+def _in_use(handle):
+    """Whether the run that wrote this record still goes on: it holds the file locked as long as it lives."""
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    return False
+
+
+class _Server:
+    """This machine's settings, and server-tools' command lines for them."""
+
+    def __init__(self, path, home):
+        try:
+            self.machine = read_machine(path or os.path.join(home, ".model-bench-tools.conf"), home)
+        except RoundError as error:
+            raise ExamError(error.message, error.code) from None
+        self.folder = self.machine.server_folder.rstrip("/")
+        self.exam = f"{self.folder}/current/exam"
+        for program in ("server-run", "server-copy"):
+            if not os.access(os.path.join(self.machine.server_tools, program), os.X_OK):
+                raise ExamError(
+                    f"server-tools' {program} is not in {self.machine.server_tools}. exam on-server reaches a "
+                    "server only through server-tools (https://github.com/douglassquirrel/server-tools): clone "
+                    "it, and set SERVER_TOOLS in the settings file to the folder it is in.", 20)
+
+    def _line(self, program, arguments):
+        machine = self.machine
+        line = [os.path.join(machine.server_tools, program), "--settings", machine.server_settings]
+        if machine.server:
+            line += ["--server", machine.server]
+        if machine.run_as:
+            line += ["--run-as", machine.run_as]
+        return [*line, *arguments]
+
+    def call(self, program, *arguments, each_line=None):
+        """(exit code, standard output). Its own session, so that Ctrl-C here reaches it only as we say."""
+        process = subprocess.Popen(self._line(program, arguments), stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, text=True, encoding="utf-8",
+                                   errors="replace", start_new_session=True)
+        said = []
+        try:
+            for line in process.stdout:
+                said.append(line)
+                if each_line:
+                    each_line(line)
+            return process.wait(), "".join(said)
+        except _Stopped:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
+            process.wait()
+            raise
+        finally:
+            process.stdout.close()
+
+    def refuse_if_not_reached(self, program, code):
+        if code == (255 if program == "server-run" else 153):
+            raise ExamError(f"the server cannot be reached ({program} exit {code}): it may be stopped, or its "
+                            f"address in {self.machine.server_settings} out of date; exam never starts a "
+                            "server.", 23)
+        if code in (range(120, 126) if program == "server-run" else (150, 151, 152)):
+            raise ExamError(f"server-tools refused the server or its settings ({program} exit {code}): see its "
+                            f"message above, and check {self.machine.server_settings} and SERVER.", 22)
+
+    def check(self, verb):
+        """The server asked what it is; refused, naming what was found, if it would mark differently."""
+        machine = self.machine
+        code, said = self.call("server-run", "--timeout", "120s", "--args", "python3", "-I", self.exam, "about",
+                               f"--python={machine.server_python}",
+                               f"--tools-folder={machine.checkers_folder}")
+        self.refuse_if_not_reached("server-run", code)
+        install = ("have this checkout installed there (server-tools' server-card install --who "
+                   f"{os.path.basename(self.folder)} --checkout THIS-CHECKOUT)")
+        try:
+            found = json.loads(said) if code == 0 else None
+            python, there, same = found["python"], found["checkers"], found["code"] == code_sum()
+        except (ValueError, KeyError, TypeError):
+            raise ExamError(f"the exam installed on the server, {self.exam}, cannot say what the server is (exit "
+                            f"{code}): see any message above, or {install}. Nothing was sent.", 25) from None
+        problems = []
+        if not same:
+            problems.append(f"the release of model-bench-tools there is not this checkout's: {install}")
+        if python is None:
+            problems.append("its Python could not be started inside the sandbox")
+        elif not (python + ".").startswith(machine.python_said + "."):
+            problems.append(f"its Python is {python}, not {machine.python_said} (PYTHON_SAID)")
+        for name, wanted in machine.checkers_said.items() if verb == "measure" else ():
+            if there.get(name) != wanted:
+                has = there.get(name, "not there") or "of a version it did not say"
+                problems.append(f"{name} is {has}, not {wanted} (CHECKERS_SAID)")
+        if problems:
+            raise ExamError(f"the server is not as expected: {'; '.join(problems)}. Nothing was sent.", 25)
+        print(f"marking on the server: Python {python}, {found['system']}", flush=True)
+
+    def tidy(self, copy):
+        return self.call("server-run", "--args", "sh", "-c", TIDY, "sh", copy)[0]
+
+    def remove(self, copy):
+        return self.call("server-copy", "--who", os.path.basename(self.folder), "rm", copy)[0]
+
+
+class _Marking:
+    """One verb run on the server on its own copy of the test folder."""
+
+    def __init__(self, server, test_folder, copy):
+        self.server, self.test_folder, self.copy = server, test_folder, copy
+        self.record = os.path.join(test_folder, ".on-server", copy.rpartition("/")[2] + ".json")
+        self.held = None
+
+    def _copy(self, direction, *arguments):
+        code, _said = self.server.call("server-copy", *arguments)
+        if code:
+            raise ExamError(f"the copy {direction} the server failed (server-copy exit {code}): see its message "
+                            "above. Nothing was brought home; run it again.", 24)
+
+    def send(self, local):
+        os.makedirs(os.path.dirname(self.record), exist_ok=True)
+        self.held = open(self.record, "w", encoding="utf-8")  # noqa: SIM115 (held, locked, until the run ends)
+        fcntl.flock(self.held, fcntl.LOCK_EX)
+        json.dump({"server": self.server.machine.server, "copy": self.copy}, self.held)
+        self.held.flush()
+        code, _said = self.server.call("server-run", "--args", "mkdir", "-m", "700", self.copy, self.copy + "/t")
+        self.server.refuse_if_not_reached("server-run", code)
+        if code:
+            raise ExamError(f"the folder {self.copy} could not be made on the server (exit {code}): see the "
+                            "message above.", 24)
+        self._copy("to", "put", local, self.copy)
+
+    def run(self, verb, letters):
+        there = self.copy + "/test"
+
+        def show(line):
+            print(line.replace(there, self.test_folder), end="", flush=True)
+
+        code, _said = self.server.call("server-run", "--args", "sh", "-c", START, "sh", self.copy, "python3",
+                                       "-I", self.server.exam, verb, there, *letters, each_line=show)
+        if code == 255:
+            raise ExamError(f"the connection to the server was lost while {verb} was going on there; nothing was "
+                            "brought home. Run it again.", 26)
+        if code not in (0, 2, 3, 4, 5):
+            raise ExamError(f"{verb} did not end properly on the server (exit {code}): see any message above; "
+                            "nothing was brought home.", 26)
+        return code
+
+    def fetch(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            self._copy("from", "get", self.copy + "/test/results", scratch)
+            with _unstoppable():
+                bring_in(os.path.join(scratch, "results"), self.test_folder)
+
+    def forget(self):
+        os.remove(self.record)
+        with contextlib.suppress(OSError):
+            os.rmdir(os.path.dirname(self.record))
+
+    def clear(self, ended):
+        """The copy removed; whether it is gone. ended: the run there ended by itself."""
+        with _unstoppable():
+            tidied = not ended
+            if tidied and self.server.tidy(self.copy) == 3:
+                self.forget()
+                return True
+            code = self.server.remove(self.copy)
+            if code and not tidied:
+                self.server.tidy(self.copy)
+                code = self.server.remove(self.copy)
+            if code == 0:
+                self.forget()
+            return code == 0
+
+    def still_there(self):
+        return ExamError(f"THE COPY IS STILL ON THE SERVER, in {self.copy}: it could not be removed (see the "
+                         "messages above). Once the server can be reached, run exam on-server clean "
+                         f"{self.test_folder}", 27)
+
+
+def _clear_earlier(server, test_folder):
+    """What earlier runs left on the server removed; how many copies were gone already."""
+    folder = os.path.join(test_folder, ".on-server")
+    gone = 0
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        with open(os.path.join(folder, name), encoding="utf-8") as handle:
+            left, in_use = json.load(handle), _in_use(handle)
+        if in_use:
+            print(f"another run is still using {left['copy']}: left alone", flush=True)
+            continue
+        if left["server"] != server.machine.server:
+            raise ExamError(f"an earlier run left {left['copy']} on the server {left['server'] or '(the default)'}"
+                            f", and SERVER is now {server.machine.server or 'not set'}: run exam on-server clean "
+                            "with a settings file (--settings) that names that server first.", 27)
+        marking = _Marking(server, test_folder, left["copy"])
+        code = server.tidy(left["copy"])
+        if code == 3:
+            marking.forget()
+            gone += 1
+            continue
+        server.refuse_if_not_reached("server-run", code)
+        if not marking.clear(ended=True):
+            raise marking.still_there()
+        print(f"removed what an earlier run left on the server ({left['copy']})", flush=True)
+    return gone
+
+
+def _check_here(test_folder, verb, letters, settings):
+    """The letters that may be sent, after every check that needs no server."""
+    if verb == "prove":
+        throwaway = os.path.join(test_folder, "throwaway", settings.program)
+        if not os.path.isfile(throwaway):
+            raise ExamError(f"no throwaway program at {throwaway}; write it first.", 2)
+        read_faults(os.path.join(test_folder, "faults", "throwaway.json"))
+    good = []
+    for letter in letters:
+        if verb == "faults":
+            read_faults(os.path.join(test_folder, "faults", letter + ".json"))
+        try:
+            verify_received(test_folder, letter)
+            good.append(letter)
+        except Refused as reason:
+            print(f"exam: {letter} refused: {reason}", file=sys.stderr)
+    return good
+
+
+def _mark(server, test_folder, verb, letters, settings, copy, dry_run):
+    machine = server.machine
+    with tempfile.TemporaryDirectory() as scratch:
+        local = os.path.join(scratch, "test")
+        fill(local, test_folder, verb, letters, settings, machine.server_python, machine.checkers_folder)
+        if dry_run:
+            files, size = _size(local)
+            print(f"would copy {files} files, {size} bytes, to {copy} (mode 700), run "
+                  f"{' '.join(['exam', verb, *letters])} there, bring its results home and remove the copy\n"
+                  "nothing was sent (a dry run)")
+            return 0
+        marking = _Marking(server, test_folder, copy)
+        failed, code, ended = None, 0, False
+        try:
+            marking.send(local)
+            code = marking.run(verb, letters)
+            ended = True
+            marking.fetch()
+        except ExamError as error:
+            failed = error
+        except _Stopped as stopped:
+            failed = ExamError("stopped; nothing was brought home", stopped.code)
+        if failed:
+            print(f"exam: {failed.message}", file=sys.stderr, flush=True)
+        gone = marking.clear(ended)
+        if marking.held:
+            marking.held.close()
+        if not gone:
+            raise marking.still_there()
+        print(f"the copy on the server is removed ({copy})", flush=True)
+        return failed.code if failed else code
+
+
+def on_server(test_folder, verb, letters, read_settings, settings_path, dry_run, home, rand):
+    if verb in ("prove", "clean") and letters:
+        raise ExamError(f"{verb} takes no LETTER.", 2)
+    if verb in ("run", "faults", "measure") and not letters:
+        raise ExamError(f"{verb} needs a LETTER or more.", 2)
+    good = []
+    if verb != "clean":
+        settings = read_settings()
+        good = _check_here(test_folder, verb, letters, settings)
+        if letters and not good:
+            return 3
+    server = _Server(settings_path, home)
+    with _stoppable():
+        try:
+            if verb == "clean":
+                if _clear_earlier(server, test_folder) or not os.path.isdir(
+                        os.path.join(test_folder, ".on-server")):
+                    print("nothing of an earlier run is left on the server")
+                return 0
+            if not dry_run:
+                _clear_earlier(server, test_folder)
+            server.check(verb)
+            copy = f"{server.folder}/rounds/x-{(rand or (lambda: secrets.randbits(32)))() & 0xFFFFFFFF:08x}"
+            code = _mark(server, test_folder, verb, good, settings, copy, dry_run)
+        except _Stopped as stopped:
+            raise ExamError("stopped; anything left on the server is on record, and removed by the next run or "
+                            "by exam on-server clean", stopped.code) from None
+    return code if code or good == letters else 3
+

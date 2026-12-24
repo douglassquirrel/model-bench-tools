@@ -6,13 +6,10 @@ import os
 import re
 import sys
 
-import pytest
 from conftest import STUBS, bwrap_calls
 
 from modelbenchtools import sandboxes
 from modelbenchtools.cli import main
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 TOP = os.path.dirname(os.path.dirname(STUBS))
 

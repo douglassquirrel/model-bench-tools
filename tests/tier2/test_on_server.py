@@ -2,6 +2,7 @@
 bubblewrap, and marked on a server", step 3), against stand-ins for server-tools' server-copy and server-run and
 for the installed release (tests/stubs/server-tools/), which act on a test folder standing for the server."""
 
+import fcntl
 import json
 import os
 import shutil
@@ -12,8 +13,6 @@ import pytest
 from conftest import GREET, OWN_TESTS, STUBS, receive_attempt, set_setting
 
 from modelbenchtools.cli import main
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 PYTHON_SAID = ".".join(str(part) for part in sys.version_info[:2])
 FOLDER = "/data/work/model-bench-tools"
@@ -366,10 +365,12 @@ def test_the_next_run_removes_what_an_earlier_one_left_before_it_sends_anything(
 
 
 def record(bench, **changes):
-    found = {"server": "invented", "copy": R, "pid": 2 ** 30}
+    found = {"server": "invented", "copy": R}
     found.update(changes)
     (bench.test / ".on-server").mkdir()
-    (bench.test / ".on-server" / "x-00a1b2c3.json").write_text(json.dumps(found))
+    path = bench.test / ".on-server" / "x-00a1b2c3.json"
+    path.write_text(json.dumps(found))
+    return path
 
 
 def test_a_copy_already_gone_is_forgotten(bench, capsys):
@@ -380,8 +381,9 @@ def test_a_copy_already_gone_is_forgotten(bench, capsys):
 
 
 def test_a_copy_whose_run_is_still_going_is_left_alone(bench, capsys):
-    record(bench, pid=os.getpid())
-    assert bench.exam("clean") == 0
+    with open(record(bench), encoding="utf-8") as held:  # as the run that wrote it holds it
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert bench.exam("clean") == 0
     assert f"another run is still using {R}: left alone" in capsys.readouterr().out
     assert bench.records() == ["x-00a1b2c3.json"] and bench.did() == []
 
@@ -512,3 +514,74 @@ def test_shortened_flags_are_refused(bench, tmp_path, capsys):
     assert bench.exam("run", "A", "--dry") == 2
     assert bench.calls() == []
 
+
+
+def test_a_settings_file_that_is_wrong_is_said_before_the_server_is_asked(bench, tmp_path, capsys):
+    received(bench, tmp_path)
+    settings = tmp_path / "other settings.conf"
+    settings.write_text(f"SERVER_TOOLS={os.path.join(STUBS, 'server-tools')}\nCHECKERS_SAID=ruff\n")
+    assert bench.exam("run", "A", "--settings", str(settings)) == 2
+    assert "CHECKERS_SAID is 'ruff': give each checker and its version" in capsys.readouterr().err
+    assert bench.calls() == []
+
+
+def test_with_no_server_and_no_account_named_server_tools_own_choice_is_left_to_it(bench, about, tmp_path):
+    about()
+    received(bench, tmp_path)
+    settings = tmp_path / "plain.conf"
+    settings.write_text(f"SERVER_TOOLS={os.path.join(STUBS, 'server-tools')}\nPYTHON_SAID={PYTHON_SAID}\n")
+    assert bench.exam("run", "A", "--dry-run", "--settings", str(settings)) == 0
+    text = (bench.stub / "calls.log").read_text(encoding="utf-8")
+    assert "--server\n" not in text and "--run-as\n" not in text
+
+
+def test_a_folder_that_cannot_be_made_there_is_said_and_nothing_is_sent(bench, about, tmp_path, capsys):
+    about()
+    received(bench, tmp_path)
+    shutil.rmtree(bench.stub / ("server" + FOLDER) / "rounds")
+    capsys.readouterr()
+    assert bench.exam("run", "A") == 24
+    assert f"exam: the folder {R} could not be made on the server (exit 1)" in capsys.readouterr().err
+    assert bench.did() == ["about", "make", "tidy"]
+    assert bench.records() == []
+
+
+def test_a_stop_before_anything_is_sent_ends_at_once(bench, tmp_path, monkeypatch, capsys):
+    from modelbenchtools import onserver
+
+    received(bench, tmp_path)
+    monkeypatch.setattr(onserver._Server, "check", lambda *_: os.kill(os.getpid(), 2))
+    assert bench.exam("run", "A") == 130
+    assert "exam: stopped; anything left on the server is on record" in capsys.readouterr().err
+    assert bench.calls() == [] and bench.records() == []
+
+
+def test_a_removal_that_fails_is_tried_once_more_after_tidying(bench, about, tmp_path, monkeypatch):
+    from modelbenchtools import onserver
+
+    about()
+    received(bench, tmp_path)
+    bench.steer("exam-exit", "0")
+    remove, tries = onserver._Server.remove, []
+
+    def fail_once(server, copy):
+        tries.append(copy)
+        return 159 if len(tries) == 1 else remove(server, copy)
+
+    monkeypatch.setattr(onserver._Server, "remove", fail_once)
+    assert bench.exam("run", "A") == 0
+    assert tries == [R, R]
+    assert bench.did()[-2:] == ["tidy", "rm"]
+    assert bench.left() == []
+
+
+def test_what_an_earlier_run_left_and_cannot_be_removed_stops_the_next(bench, about, tmp_path, capsys):
+    about()
+    received(bench, tmp_path)
+    (bench.stub / ("server" + R)).mkdir()
+    record(bench)
+    bench.steer("rm-exit", "159")
+    assert bench.exam("run", "A") == 27
+    assert f"exam: THE COPY IS STILL ON THE SERVER, in {R}" in capsys.readouterr().err
+    assert "about" not in bench.did()
+    assert bench.records() == ["x-00a1b2c3.json"]

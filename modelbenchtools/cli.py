@@ -6,9 +6,11 @@ import re
 import sys
 from datetime import datetime, timezone
 
+from modelbenchtools.about import about
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faultsverb import faults
 from modelbenchtools.measure import measure
+from modelbenchtools.onserver import VERBS, on_server
 from modelbenchtools.prove import prove
 from modelbenchtools.receive import receive
 from modelbenchtools.run import run
@@ -80,6 +82,24 @@ def _parser():
     table.add_argument("test_folder", metavar="TEST-FOLDER")
     table.add_argument("--check", action="store_true",
                        help="only check every figure against its raw results; write nothing")
+    away = verbs.add_parser(
+        "on-server", allow_abbrev=False,
+        help="run prove, run, faults or measure on a server, on a copy that is removed afterwards",
+    )
+    away.add_argument("on_server_verb", metavar="VERB", choices=VERBS,
+                      help="prove, run, faults, measure, or clean (only remove what an earlier run left there)")
+    away.add_argument("test_folder", metavar="TEST-FOLDER")
+    away.add_argument("letters", metavar="LETTER", nargs="*", type=_letter)
+    away.add_argument("--settings", metavar="FILE",
+                      help="this machine's settings (~/.model-bench-tools.conf)")
+    away.add_argument("--dry-run", action="store_true",
+                      help="make every check, ask the server what it is, and send nothing")
+    what = verbs.add_parser(
+        "about", allow_abbrev=False,
+        help="say, as JSON, what this machine is and the sum of the code that marks (on-server asks it)",
+    )
+    what.add_argument("--python", metavar="PATH", required=True, help="as exam.conf's PYTHON")
+    what.add_argument("--tools-folder", metavar="FOLDER", required=True, help="as exam.conf's TOOLS_FOLDER")
     return parser
 
 
@@ -87,11 +107,18 @@ def _utc_now():
     return datetime.now(timezone.utc)
 
 
-def _run_verb(arguments, now, sandbox_for):
+def _run_verb(arguments, now, sandbox_for, home, rand):
+    if arguments.verb == "about":
+        return about(arguments.python, arguments.tools_folder, sandbox_for())
     folder = os.path.realpath(arguments.test_folder)
     if not os.path.isdir(folder):
         raise ExamError(f"no test folder at {arguments.test_folder}; give the folder that holds "
                         "exam.conf.", 2)
+    if arguments.verb == "on-server":
+        return on_server(folder, arguments.on_server_verb, arguments.letters,
+                         lambda: read_settings(os.path.join(folder, "exam.conf")),
+                         arguments.settings, arguments.dry_run,
+                         home or os.path.expanduser("~"), rand)
     settings = read_settings(os.path.join(folder, "exam.conf"))
     if arguments.verb == "table":
         return table(folder, check=arguments.check)
@@ -108,16 +135,17 @@ def _run_verb(arguments, now, sandbox_for):
     return prove(folder, settings, now, sandbox)
 
 
-def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None):
+def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None, home=None, rand=None):
     """sandbox_exec, bwrap: a sandbox program to use in place of the system's own (the tests'
-    stand-ins); platform: the system, in place of sys.platform."""
+    stand-ins); platform: the system, in place of sys.platform; home, rand: the home folder and the
+    figures on-server names its copy by."""
     try:
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
         return leaving.code if isinstance(leaving.code, int) else 2
     try:
         return _run_verb(arguments, now,
-                         lambda: choose(platform or sys.platform, sandbox_exec, bwrap))
+                         lambda: choose(platform or sys.platform, sandbox_exec, bwrap), home, rand)
     except ExamError as error:
         print(f"exam: {error.message}", file=sys.stderr)
         return error.code

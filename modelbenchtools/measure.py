@@ -81,16 +81,16 @@ class Measuring:
 CHECKERS = ("ruff", "pylint", "vulture", "radon", "coverage")
 
 
-def _version(measuring, program, raw_name):
+def version(measuring, program, raw_name):
     """The first version number the program names when asked, or None."""
     code, text = measuring.run([program, "--version"], raw_name)
     found = re.search(r"\d+(\.\d+)+", text)
     return found.group() if code == 0 and found else None
 
 
-def _checkers(measuring):
+def checkers(measuring):
     """Each checker there, with its version; what each said is kept."""
-    return {name: _version(measuring, measuring.tool(name), f"{name}-version.txt")
+    return {name: version(measuring, measuring.tool(name), f"{name}-version.txt")
             for name in CHECKERS if measuring.tool(name)}
 
 
@@ -236,11 +236,11 @@ def _letter(test_folder, letter, settings, now, sandbox):
         measuring = Measuring(test_folder, settings, sandbox, results, scratch)
         name = settings.program + ".py"
         shutil.copyfile(program, os.path.join(measuring.lint, name))
-        python = _version(measuring, settings.python, "python-version.txt")
+        python = version(measuring, settings.python, "python-version.txt")
         summary.update(_linters(measuring, name, python))
         summary["coverage"] = _coverage(measuring, program)
         summary["help"] = _help(measuring, program)
-        summary["where"] = where(sandbox, python, _checkers(measuring))
+        summary["where"] = where(sandbox, python, checkers(measuring))
     finally:
         _remove(scratch)
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:

@@ -172,6 +172,8 @@ exam run     TEST-FOLDER LETTER...
 exam faults  TEST-FOLDER LETTER...
 exam measure TEST-FOLDER LETTER...
 exam table   TEST-FOLDER [--check]
+exam on-server prove|run|faults|measure|clean TEST-FOLDER [LETTER...] [--settings FILE] [--dry-run]
+exam about   --python PATH --tools-folder FOLDER
 exam --help | exam VERB --help
 ```
 
@@ -190,6 +192,7 @@ A LETTER names one attempt: one or two capital letters (A, B, …, AA).
 | `ruff.toml` (optional) | ruff settings for `measure`, in place of its default rules | you |
 | `attempts/LETTER/`, `attempts/LETTER.received.txt` | each received attempt, read-only, and its record | `exam receive` |
 | `results/prove/<time>/`, `results/LETTER/<time>/`, `results/LETTER/faults-<time>/`, `results/LETTER/measure-<time>/` | raw output and a `summary.json` | `prove`, `run`, `faults`, `measure` |
+| `.on-server/` | a record of each copy still on a server; gone when none is | `exam on-server` |
 | `results/marks.md`, `results/marks-sources.json` | the table of marks, and which result folders each column came from (a record: not edited by hand) | `exam table` |
 
 ### Settings: `exam.conf`
@@ -366,11 +369,50 @@ refused, saying what to do.
 `--check` only checks and reports, and writes nothing: it exits 0 when every figure matches, and
 names the letters not yet in the table. Run it just before the marks are sent.
 
+### `exam on-server VERB TEST-FOLDER [LETTER...] [--settings FILE] [--dry-run]`
+
+Runs `prove`, `run`, `faults` or `measure` on a Linux server, so that no attempt's code runs on this machine, and
+brings the results home into the same `results/` folders. The server is reached only through
+[server-tools](https://github.com/douglassquirrel/server-tools) (`server-run` and `server-copy`); no graphics card is
+used. This checkout must be installed there, at `SERVER_FOLDER/current` (server-tools' `server-card install`).
+
+1. Everything that can be checked here is: the settings, each letter's sums, the fault files. A letter that fails its
+   sums is refused and left out (exit 3 at the end); the others are marked.
+2. The server is asked what it is (`exam about`, below). It is refused, and nothing is sent (exit 25), if the code
+   that marks there is not this checkout's, if its Python is not `PYTHON_SAID`'s, or, for `measure`, if a checker is
+   not `CHECKERS_SAID`'s. With `--dry-run` it stops here, saying what it would copy.
+3. A copy of what the verb needs, and no more, goes to a new folder `SERVER_FOLDER/rounds/x-<8 figures>` that only the
+   running account can read: `exam.conf` (with the server's `PYTHON` and `TOOLS_FOLDER`), `kept-back/`, the
+   stand-ins, and as the verb needs the named attempts, their fault files, `throwaway/`, the given suite or
+   `ruff.toml`. `exam` runs there on that copy, its scratch folders inside it, and what it says is shown as it comes.
+4. The results come home, never over a result that is there (`-2` is added to the name).
+5. **The copy is removed from the server whatever happened**: the run passed, failed, or was stopped by Ctrl-C (then
+   the run there is stopped first). The last line says so: `the copy on the server is removed (…)`. If it cannot be,
+   the connection being gone, it says `THE COPY IS STILL ON THE SERVER`, where, and exits 27. Each run keeps a
+   record in the test folder's `.on-server/` until its copy is gone; the next `exam on-server` in that test folder
+   removes what an earlier one left before it does anything else, and `exam on-server clean TEST-FOLDER` does only
+   that.
+
+It reads this machine's settings, `~/.model-bench-tools.conf` or `--settings FILE`, which `round` reads too:
+`SERVER_TOOLS`, `SERVER_SETTINGS`, `SERVER`, `SERVER_FOLDER`, `RUN_AS`, `CHECKERS_FOLDER` and `PYTHON_SAID` (see
+"`round`"), and two of its own: `SERVER_PYTHON` (`/usr/bin/python3`), the Python the tests run under there, and
+`CHECKERS_SAID` (empty: not checked), each checker with the version it must have there:
+`CHECKERS_SAID=ruff 0.17.6 pylint 3.3.9 vulture 2.16 radon 6.0.1 coverage 7.10.7`.
+
+server-tools' `server-run` logs, on this machine, what every command said: the names of kept-back tests are in it.
+
+### `exam about --python PATH --tools-folder FOLDER`
+
+Prints one JSON object saying what this machine is: `machine`, `system`, `sandbox`, `python` (its full version, found
+inside the sandbox) and `checkers`, as in a result's `"where"`, and `code`, a sum over the files that make a mark. Two
+checkouts with the same `code` mark alike. `on-server` asks it; it runs nothing of a test folder.
+
 ### Never
 
 `exam` never writes in the folder attempts arrive in, never changes a received file, never
 overwrites earlier results, never runs anything not received with matching sums, and never runs an
-attempt's code outside the sandbox. It reads no settings file but the test folder's `exam.conf`.
+attempt's code outside the sandbox. It reads no settings file but the test folder's `exam.conf` and, for
+`on-server` only, this machine's settings.
 
 ### `letter`: letter finished attempts for blind marking
 
@@ -857,6 +899,14 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
 | 5 | could not run or finish: no sandbox (no `sandbox-exec` on a Mac, no bubblewrap on Linux, or a system that is neither), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | run on a Mac, or on Linux with bubblewrap; fix `PYTHON`; look at the raw output |
+| 20 | `on-server`: server-tools is not where `SERVER_TOOLS` says | clone it, or set `SERVER_TOOLS` |
+| 22 | `on-server`: server-tools refused the server or its settings | see its message; check `SERVER` |
+| 23 | `on-server`: the server cannot be reached | it may be stopped, or its address changed |
+| 24 | `on-server`: a copy to or from the server failed, or its folder could not be made | see the message; run it again |
+| 25 | `on-server`: the server is not as expected (its release, Python or a checker); nothing was sent | install this checkout there, or correct `PYTHON_SAID` or `CHECKERS_SAID` |
+| 26 | `on-server`: the run there did not end properly (the connection lost, or `exam` failed) | run it again |
+| 27 | `on-server`: a copy is still on a server | `exam on-server clean TEST-FOLDER` once it can be reached |
+| 130, 143 | `on-server` was stopped (Ctrl-C, or a signal); the copy there is removed | |
 
 `letter`'s failures are one line on stderr starting `letter:`.
 
@@ -1165,11 +1215,13 @@ prompt.
 - 24 December 2026: `exam prove`, `run`, `faults` and `measure` now also run on Linux, inside
   bubblewrap (`/usr/bin/bwrap`): the sandbox is chosen by the system, and nothing changes on
   macOS. On Linux `PYTHON` (and for `measure`, `TOOLS_FOLDER`) must be under `/usr`. Checked by
-  hand on a Linux server with invented attempts the same day (see "Testing"); the command that
-  marks on a server from a Mac is not built yet.
+  hand on a Linux server with invented attempts the same day (see "Testing").
 - 24 December 2026: every `summary.json` written by `prove`, `run`, `faults` and `measure` now says
   where it was made (`"where"`: machine, system, sandbox, Python, and for `measure` each checker's
   version). `measure` starts each checker once more, to ask. Earlier results are read as before.
+- 24 December 2026 (model-bench's Request 13): new: `exam on-server VERB TEST-FOLDER [LETTER...]` marks on a Linux
+  server and removes its copy there whatever happens; `exam about` says what a machine is. New machine settings
+  `SERVER_PYTHON` and `CHECKERS_SAID`. Not yet used against a real server: that check comes next.
 
 ## Contributing
 

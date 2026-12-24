@@ -24,6 +24,9 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 _RELAY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "claude-relay")
 
 
+CHECKERS = ("ruff", "pylint", "vulture", "radon", "coverage")
+
+
 class RoundError(Exception):
     """A round that cannot go on: a plain message, and the exit code for it."""
 
@@ -59,6 +62,8 @@ class Machine:
     python_said: str
     claude_relay: str = ""
     run_as: str = ""
+    server_python: str = "/usr/bin/python3"
+    checkers_said: dict = None
 
 
 def _parse(text, refuse, known=None):
@@ -202,6 +207,17 @@ def _options(value, key, refuse):
     return words
 
 
+def _checkers_said(value, refuse):
+    """{"ruff": "0.17.6", ...} from "ruff 0.17.6 pylint 3.3.9"."""
+    words = value.split()
+    names, versions = words[::2], words[1::2]
+    if (len(names) != len(versions) or not all(name in CHECKERS for name in names)
+            or not all(re.fullmatch(r"[0-9][0-9.]*", version) for version in versions)):
+        refuse(f"CHECKERS_SAID is {value!r}: give each checker and its version, like ruff 0.17.6 "
+               f"pylint 3.3.9 (the checkers are {', '.join(CHECKERS)})")
+    return dict(zip(names, versions))
+
+
 def read_machine(path, home):
     """This machine's settings for round, each missing one its default; the file may be missing.
     Keys of other commands are left alone."""
@@ -224,7 +240,9 @@ def read_machine(path, home):
         checkers_folder=values.get("CHECKERS_FOLDER", "/usr/local/lib/code-checkers/bin"),
         python_said=values.get("PYTHON_SAID", "3.14"),
         claude_relay=values.get("CLAUDE_RELAY", _RELAY),
-        run_as=values.get("RUN_AS", ""))
+        run_as=values.get("RUN_AS", ""),
+        server_python=values.get("SERVER_PYTHON", "/usr/bin/python3"),
+        checkers_said=_checkers_said(values.get("CHECKERS_SAID", ""), refuse))
     if found.run_as and not re.fullmatch(r"[a-z_][a-z0-9_-]*", found.run_as):
         refuse(f"RUN_AS is {found.run_as!r}: give the name of an account on the server (lower-case "
                "letters, digits, - and _, beginning with a letter)")
