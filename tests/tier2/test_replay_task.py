@@ -477,3 +477,8 @@ def test_stopped_half_way_it_leaves_nothing_of_that_task(jam, monkeypatch, capsy
     assert jam.make() == 128 + signal.SIGTERM
     assert jam.there() == []
     assert capsys.readouterr().err == "replay: stopped; the task folders named above are made, and nothing is left of any other.\n"
+
+
+def test_what_git_says_when_it_fails_is_passed_on(jam, capsys):
+    (jam.history.store / "fails").write_text("error: a line before\nfatal: bad object 0123\n", encoding="utf-8")
+    assert refused(jam, capsys) == f"git could not read {jam.folder}/jam repo (REPOSITORY): fatal: bad object 0123"

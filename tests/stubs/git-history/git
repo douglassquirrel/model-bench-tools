@@ -6,6 +6,7 @@
 here=$2/.git/invented
 shift 2
 [ -d "$here" ] || { echo "fatal: not a git repository (or any of the parent directories): .git" >&2; exit 128; }
+[ -f "$here/fails" ] && { cat "$here/fails" >&2; exit 128; }
 echo "$*" >> "$here/calls.log"
 env | grep "^GIT_" | sort > "$here/env.log"
 for last in "$@"; do :; done

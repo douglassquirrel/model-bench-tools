@@ -135,3 +135,7 @@ def test_a_cut_that_would_take_or_leave_anything_else_is_refused():
     source = f"@(\n    print\n)\n{ONE}\n\n{TWO}"
     assert refused(source, "test_one") == ("tests/test_a.py: test_one cannot be cut cleanly from it: the rest of the file would not stay "
                                           "as it is.")
+
+
+def test_a_test_that_a_cut_one_named_is_no_helper_left_over():
+    assert cut(f"{ONE}\n\ndef test_two():\n    test_one()\n", "test_two").unused == []
