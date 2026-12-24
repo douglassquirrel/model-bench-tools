@@ -57,6 +57,7 @@ def is_gone(bench, number):
     return False
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_claude_is_asked_each_task_once_in_order(bench, capsys):
     two_claudes(bench)
     for number in (1, 2, 3, 4):
@@ -67,10 +68,10 @@ def test_each_claude_is_asked_each_task_once_in_order(bench, capsys):
     assert [(step["maker"], step["round"], step["do"], step["task"]) for step in steps(bench)] == [
         ("small", 0, "ask", "jam-jars"), ("small", 0, "ask", "jam-lids"), ("big", 0, "ask", "jam-jars"), ("big", 0, "ask", "jam-lids")]
     assert "small jam-jars: asking\nsmall jam-jars: answered, USD 0.02: jam/spread.py\n" in out
-    assert out.endswith("4 answers asked for, all in; USD 0.08 spent in this replay, of at most 5.00\nmarking and mends are not built yet\n")
+    assert out.endswith("4 answers asked for and 4 marked, nothing left to do; USD 0.08 spent in this replay, of at most 5.00\n")
     assert bench.replay("--only", "big", "small", now=fixed_now) == 0
     assert claude_runs(bench) == 4
-    assert "nothing left to ask" in capsys.readouterr().out
+    assert "nothing left to do: every answer is in and marked" in capsys.readouterr().out
 
 
 def test_a_claude_is_sent_exactly_this_and_sees_only_its_copy(bench, monkeypatch):
@@ -186,6 +187,7 @@ def test_an_answer_that_cannot_be_used_is_the_makers_own_and_is_not_asked_again(
     assert claude_runs(bench) == 1
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ends, why, usd", [
     ({"exit_code": 1, "start": False, "message": False, "end": False}, "Claude Code ended with exit 1 and no result (claude: the stand-in was told to fail)", 0.5),
     ({"end": False}, "Claude Code ended with exit 0 and no result", 0.5),
@@ -200,7 +202,7 @@ def test_a_call_that_ends_badly_is_not_done_and_asked_again_on_the_next_run(benc
     assert ask(bench) == 26
     out, err = capsys.readouterr()
     assert f"small jam-jars: not done: {why}\n" in out
-    assert err == "replay: 1 answer is not done (small jam-jars), and is held against no maker: run the same command again to ask for it.\n"
+    assert err == "replay: 1 step is not done (small jam-jars), and is held against no maker: run the same command again to go on.\n"
     assert [step["task"] for step in steps(bench)] == ["jam-lids"]
     assert spent(bench) == pytest.approx(usd + 0.02)
     assert not (bench.work / "arrived" / "jam-jars").exists()
@@ -281,13 +283,14 @@ def test_a_replay_with_nothing_left_to_ask_does_not_stop_at_half(bench):
     assert ask(bench, "--tasks", "jam-jars") == 0
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143)])
 def test_a_run_that_is_stopped_leaves_no_claude_and_no_copy_and_carries_on(bench, capsys, signal, code):
     claude_will(bench, 1, FIXED)
     claude_will(bench, 2, FIXED)
     bench.steer("stop-me-2", f"{os.getpid()} {signal}\n")
     assert ask(bench) == code
-    assert capsys.readouterr().err == ("replay: stopped; what was done is kept, and the call that was cut counts at its cap: run the same "
+    assert capsys.readouterr().err == ("replay: stopped; what was done is kept, and a call that was cut counts at its cap: run the same "
                                        "command again to carry on.\n")
     assert [step["task"] for step in steps(bench)] == ["jam-jars"]
     assert not os.path.exists(seen(bench, "cwd", 2).strip()) and is_gone(bench, 2)

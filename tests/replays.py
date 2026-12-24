@@ -113,6 +113,52 @@ def make_bench(tmp_path, monkeypatch):
     made.server()
     return made
 
+# An answer with a fault: its jars come one short.
+WRONG = GOOD.replace("+ 299", "+ 0")
+FAULTS = "# What is still wrong\n\nThese tests should pass with the change, and do not:\n\n- `tests/test_jars.py::test_jars[100-1]` (failed)\n"
+
+
+def marked_by_content(bench, monkeypatch):
+    """In place of exam on-server: GOOD passes, anything else has a fault. exam receive is the real one. bench.exam_ends holds the exits of
+    the markings that shall fail, by their number (1, 2, ...); bench.marked lists each marking's (task, letter)."""
+    from modelbenchtools import replaymark
+    from modelbenchtools.cli import main
+
+    bench.exam_ends, bench.marked = {}, []
+
+    def exam(words, now, home):
+        assert home == str(bench.home)
+        if words[0] == "receive":
+            return main(words, now=now, home=home)
+        assert words[:2] == ["on-server", "run"] and words[4:] == ["--settings", str(bench.home / ".model-bench-tools.conf")]
+        folder, letter = words[2:4]
+        bench.marked.append((os.path.basename(folder), letter))
+        code = bench.exam_ends.get(len(bench.marked), 0)
+        return code if code not in (0, 5) else mark_by_content(folder, letter, now, code)
+
+    monkeypatch.setattr(replaymark, "exam", exam)
+
+
+def mark_by_content(folder, letter, now, code=0):
+    from modelbenchtools.run import new_results_folder
+
+    with open(os.path.join(folder, "attempts", letter, "jam", "spread.py"), encoding="utf-8") as handle:
+        passes = handle.read() == GOOD
+    results = new_results_folder(folder, letter, now)
+    if not passes:
+        with open(os.path.join(results, "faults-for-the-maker.md"), "x", encoding="utf-8") as handle:
+            handle.write(FAULTS)
+    failing = {} if passes else {"tests/test_jars.py::test_jars[100-1]": "failed"}
+    summary = {"letter": letter, "passes": passes,
+               "suite": {"given": {"pass": ["one", "two"], "fail": failing, "unsteady": []}, "broken": {}, "problem": ""},
+               "kept_back": {"problem": "", "pass": 0, "fail": 1, "unsteady": 0}, "form": None,
+               "faults_for_the_maker": None if passes else "faults-for-the-maker.md"}
+    with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
+        json.dump(summary, handle)
+    print(f"{letter}: marked by the stand-in")
+    return code
+
+
 FIVE = ["Edit", "Glob", "Grep", "Read", "Write"]
 
 

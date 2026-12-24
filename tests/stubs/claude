@@ -8,7 +8,7 @@
 # exit-N is there, run N prints or exits with that instead.
 # For replay's tests: CLAUDE_STUB may be left out of its environment, and then ROUND_STUB says it; each run also notes every file it
 # can see under its folder (tree-N.log), its process (pid-N.log) and which CLAUDE and ANTHROPIC variables it was given (env-N.log). The files of the folder
-# answer-N are copied into its own. With "hang-N" there it prints its reply and then hangs; with "stop-me-N", holding "PID SIGNAL", it
+# answer-N are copied into its own. Where there is a file look-N, its folder as it found it is kept as saw-N. With "hang-N" there it prints its reply and then hangs; with "stop-me-N", holding "PID SIGNAL", it
 # sends that signal there first, and hangs.
 # Asked only for its --version, it says one, or exits with the code in "$CLAUDE_STUB/claude-version-exit", and counts no run.
 stub=${CLAUDE_STUB:-${ROUND_STUB:?neither CLAUDE_STUB nor ROUND_STUB is set}}
@@ -28,6 +28,7 @@ cp "$stub/stdin.txt" "$stub/stdin-$n.txt"
 find . ! -type d | sort > "$stub/tree-$n.log"
 env | grep -E "^(CLAUDE|ANTHROPIC)" > "$stub/env-$n.log"
 echo "$$" > "$stub/pid-$n.log"
+[ -f "$stub/look-$n" ] && cp -R . "$stub/saw-$n"
 [ -d "$stub/answer-$n" ] && cp -R "$stub/answer-$n/." .
 if [ -f "$stub/reply-$n.json" ]; then cat "$stub/reply-$n.json"; else cat "$stub/reply.json"; fi
 if [ -f "$stub/stop-me-$n" ]; then read -r pid signal < "$stub/stop-me-$n"; kill -s "$signal" "$pid"; exec /bin/sleep 30; fi

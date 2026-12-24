@@ -2,7 +2,7 @@
 # A stand-in for in-house-tools' lmt-code, for replay's tests (PLAN.md, "replay"). It notes each call's arguments in
 # "$ROUND_STUB/lmt-code.log", one a line, after a line "--- lmt-code". It numbers its runs (1, 2, ...) in "coder-count", and keeps each
 # one's arguments (coder-args-N.log), folder (coder-cwd-N.log), the files under it but git's own (coder-tree-N.log) and process
-# (coder-pid-N.log). Run N copies the files of the folder "coder-answer-N" into its --out, adds the lines of "coder-record-N" to
+# (coder-pid-N.log), and the rounds it finds in --out (coder-rounds-N.log): the real one mends the last. Run N copies the files of the folder "coder-answer-N" into its --out, adds the lines of "coder-record-N" to
 # record.jsonl there, prints "coder-said-N", and exits with the code in "coder-exit-N"; with no such file it fails (99), as nothing
 # should have asked it. With "coder-stop-me-N", holding "PID SIGNAL", it sends that signal there before its answer, and hangs.
 stub=${ROUND_STUB:?ROUND_STUB is not set}
@@ -20,6 +20,7 @@ done
 pwd -P > "$stub/coder-cwd-$n.log"
 find . -path ./.git -prune -o ! -type d -print | sort > "$stub/coder-tree-$n.log"
 echo "$$" > "$stub/coder-pid-$n.log"
+for round in "$out"/round-*; do [ -d "$round" ] && basename "$round"; done > "$stub/coder-rounds-$n.log"
 if [ -f "$stub/coder-stop-me-$n" ]; then read -r pid signal < "$stub/coder-stop-me-$n"; kill -s "$signal" "$pid"; exec /bin/sleep 30; fi
 if [ ! -f "$stub/coder-exit-$n" ]; then echo "lmt-code: the stand-in was called" >&2; exit 99; fi
 mkdir -p "$out"

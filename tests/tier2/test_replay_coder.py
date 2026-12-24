@@ -45,6 +45,7 @@ def seen(bench, name, number):
     return (bench.stub / f"coder-{name}-{number}.log").read_text(encoding="utf-8")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_is_asked_each_task_once_and_the_claudes_after_it(bench, capsys):
     for number in (1, 2):
         coder_will(bench, number)
@@ -55,8 +56,8 @@ def test_a_coder_is_asked_each_task_once_and_the_claudes_after_it(bench, capsys)
     assert [(step["maker"], step["task"], step["letter"]) for step in steps(bench)] == [
         ("flash", "jam-jars", "A"), ("flash", "jam-lids", "A"), ("small", "jam-jars", "D"), ("small", "jam-lids", "D")]
     assert ("flash jam-jars: asking\nflash jam-jars: answered, 84 seconds of the card (61 waiting for it): jam/spread.py\n") in out
-    assert out.endswith("4 answers asked for, all in; USD 0.04 spent in this replay, of at most 5.00; 168 seconds of the card, of at most "
-                        "3600\nmarking and mends are not built yet\n")
+    assert out.endswith("4 answers asked for and 4 marked, nothing left to do; USD 0.04 spent in this replay, of at most 5.00; 168 seconds of "
+                        "the card, of at most 3600\n")
     assert bench.replay(now=fixed_now) == 0
     assert (coder_runs(bench), claude_runs(bench)) == (2, 2)
 
@@ -158,6 +159,7 @@ def test_a_module_given_back_as_it_was_changes_nothing(bench):
     assert steps(bench)[0]["cannot_be_used"] == "it changes nothing"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code, seconds, words", [
     (2, 0, "it did not take the command"), (10, 0, "its profiles file or its service is not right"),
     (11, 0, "a file it was given is not right"), (12, 0, "the server's settings are not right"),
@@ -172,7 +174,7 @@ def test_an_end_that_gives_no_answer_is_not_done_and_asked_again(bench, capsys, 
     assert ask(bench) == 26
     out, err = capsys.readouterr()
     assert f"flash jam-jars: not done: {words} (lmt-code exit {code}: lmt-batch: the reason)\n" in out
-    assert err.startswith("replay: 1 answer is not done (flash jam-jars), and is held against no maker")
+    assert err.startswith("replay: 1 step is not done (flash jam-jars), and is held against no maker")
     assert [step["task"] for step in steps(bench)] == ["jam-lids"]
     assert card(bench) == pytest.approx(seconds + 84.2)
     assert (bench.work / "answers/flash/jam-jars-0-call-1.txt").read_text(encoding="utf-8").endswith("the reason\n")
