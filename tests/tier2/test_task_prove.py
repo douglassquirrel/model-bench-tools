@@ -84,7 +84,6 @@ def contents(folder):
             for path in sorted(folder.rglob("*")) if path.is_file()}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sound_task_is_proven_with_the_real_pytest_and_nothing_of_it_is_changed(
         folder, sandbox, capsys, monkeypatch):
     make_task(folder, kept_back=True, tree={
@@ -191,7 +190,6 @@ def test_a_good_change_that_breaks_another_test_does_not_prove(folder, sandbox, 
     assert proof(folder)["proven"] is False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_skipped_test_and_an_unsteady_one_are_said_apart(folder, sandbox, capsys):
     both = "suite() {\n    skipped t.py::elsewhere\n    if [ $((RUN % 2)) = 1 ]; then passed t.py::moody; else failed t.py::moody; fi"
     make_said(folder, before=SAID_BEFORE.replace("suite() {", both), good=SAID_GOOD.replace("suite() {", both))

@@ -252,7 +252,6 @@ def test_run_minds_the_version_of_the_linter_the_task_names_and_no_other(bench, 
     assert bench.exam("prove", "--dry-run") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answers_summary_names_its_folder_from_the_tests_and_nothing_of_the_servers(bench, tmp_path, capsys):
     received(bench, tmp_path)
     proven(bench, capsys)

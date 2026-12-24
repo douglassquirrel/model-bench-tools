@@ -59,7 +59,6 @@ def test_tests_that_never_pass_steadily_are_left_out_and_are_no_reason():
     assert found.rest == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_tests_that_are_skipped_are_kept_apart_from_those_that_do_not_pass_steadily():
     found = judge([F], {f"{F}::a": "failed", "t::b": "skipped", "t::c": "unsteady", "t::d": "skipped", "t::e": "failed"},
                   {f"{F}::a": "passed", "t::b": "skipped", "t::c": "passed", "t::d": "passed", "t::e": "skipped", "t::new": "skipped"})

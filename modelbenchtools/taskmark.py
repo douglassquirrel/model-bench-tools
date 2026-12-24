@@ -221,7 +221,7 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
             handle.write(faults_text(ran, given.fail, rest.fail, not_collected))
         print(f"{letter}: faults fit for the maker in {path}")
     _write_json(os.path.join(results, "summary.json"), {
-        "letter": letter, "kind": "task", "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "attempt": attempt,
+        "letter": letter, "kind": "task", "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "attempt": f"attempts/{letter}",
         "changed": changed, "passes": False if faulty else None if given.unsteady else True,
         "suite": {"problem": _said(ran), "given": {"pass": given.passed, "fail": given.fail, "unsteady": given.unsteady},
                   "broken": rest.fail, "unsteady": rest.unsteady, "not_collected": not_collected},

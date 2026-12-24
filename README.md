@@ -465,7 +465,8 @@ change. The task is proven (exit 0) when:
 - with the good change, all of these pass;
 - nothing that passed before fails.
 
-Tests that do not pass steadily both times are named and left out of the marks. A task that is not proven is said to be so,
+Tests that pytest skips both times, or expects to fail, are named and left out of the marks; so, apart from them, are tests that do
+not pass steadily both times. A task that is not proven is said to be so,
 with every reason (exit 4). The repository's invented example, from its tests:
 
 ```
@@ -1253,8 +1254,8 @@ has passed.
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 1225 tests; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 1218 that start no real program
+.venv/bin/pytest            # 1228 tests; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 1221 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -1514,6 +1515,10 @@ repository's task has been tried yet.
   release on a server before marking a task there; the form of an answer (lint, its fixes, long lines and functions) is
   recorded where the task asks for it; for a folder with an `exam.conf` the installed one still serves.
   Nothing changes for a folder with an `exam.conf`.
+- 24 December 2026: `exam prove` for a task on a tree says the tests that pytest skips (one for another system, say), or expects to fail,
+  apart from those that are not steady, and `summary.json` has them as `skipped`. An answer's `summary.json` gives `attempt` as its folder
+  in the test folder, `attempts/A`, never the server's. Proofs made before still count. The marking code for a task on a tree changed:
+  install this release on a server before using `exam on-server` with it.
 - 24 December 2026: `replay`, begun: past coding tasks through several makers. So far: every check, `--dry-run`, and the
   every maker's first answers. No real model has been asked through it yet.
 

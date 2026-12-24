@@ -16,11 +16,13 @@ from modelbenchtools.where import where
 
 @dataclass
 class Judged:
-    """given: the named tests that fail before and pass after. rest: those that pass both times. left_out: those that
-    do neither steadily, and so say nothing of an answer. reasons: why the task is not proven."""
+    """given: the named tests that fail before and pass after. rest: those that pass both times. skipped: those pytest
+    skips, or expects to fail, wherever they ran. left_out: those that do none of these steadily. Neither says anything of an
+    answer. reasons: why the task is not proven."""
 
     given: list[str] = field(default_factory=list)
     rest: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
     left_out: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
 
@@ -59,6 +61,8 @@ def judge(names, before, after):
             found.rest.append(test)
         elif then == "passed" and now != "unsteady":
             found.reasons.append(f"{test} passed before and does not with the good change ({now or 'not run'})")
+        elif {then, now} <= {"skipped", None}:
+            found.skipped.append(test)
         else:
             found.left_out.append(test)
     return found
@@ -118,7 +122,7 @@ def _kept_back(task, sandbox, results):
 
 
 def _shown(found):
-    return {"given": found.given, "rest": found.rest, "left_out": found.left_out}
+    return {"given": found.given, "rest": found.rest, "skipped": found.skipped, "left_out": found.left_out}
 
 
 def prove_task(task, now, sandbox):
@@ -134,6 +138,9 @@ def prove_task(task, now, sandbox):
         print("kept-back tests: none in this task")
     print("the rest of the suite: " + _verb(len(suite.rest), "passes before the change and with the good one",
                                             "pass before the change and with the good one"))
+    skipped = suite.skipped + (kept.skipped if kept else [])
+    if skipped:
+        print("left out of the marks, since pytest skips them both times, or expects them to fail: " + ", ".join(skipped))
     left_out = suite.left_out + (kept.left_out if kept else [])
     if left_out:
         print("left out of the marks, since they do not pass steadily both before and with the good change: "
