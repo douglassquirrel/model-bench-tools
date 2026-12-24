@@ -1,0 +1,107 @@
+"""An invented task on an invented repository, for exam's tests of a task on a tree (PLAN.md, "exam for a task on
+a tree, with pytest"). Nothing here comes from a real repository (CLAUDE.md, rule L1)."""
+
+import sys
+
+CONF = """\
+# An invented task: jars of jam
+MAY_CHANGE=jam/spread.py jam/extra.py
+TEST_COMMAND=JAM_LEVEL=2 python3 -B -m pytest -q -p no:cacheprovider -o addopts=
+GIVEN_TESTS=tests/test_jars.py
+KEPT_BACK_TESTS={kept_back}
+PYTHON={python}
+TOOLS_FOLDER=/nowhere/bin
+TIME_LIMIT=30
+"""
+
+BEFORE = """\
+def slices(loaves):
+    return loaves * 10
+
+
+def label(name):
+    return "jam: " + name
+"""
+
+GOOD = """\
+def slices(loaves):
+    return loaves * 10
+
+
+def label(name):
+    return "jam: " + name.strip()
+
+
+def jars(grams):
+    return (grams + 299) // 300
+"""
+
+JARS = """\
+import pytest
+
+from jam import spread
+
+
+@pytest.mark.parametrize("grams, wanted", [(100, 1), (500, 2)])
+def test_jars(grams, wanted):
+    assert spread.jars(grams) == wanted
+
+
+def test_label_is_trimmed():
+    assert spread.label(" fig ") == "jam: fig"
+
+
+def test_label_plain():
+    assert spread.label("fig") == "jam: fig"
+"""
+
+SLICES = """\
+import os
+
+from jam import spread
+
+
+def test_slices():
+    assert spread.slices(2) == 20
+
+
+def test_the_commands_variable_is_set():
+    assert os.environ["JAM_LEVEL"] == "2"
+"""
+
+HIDDEN = """\
+from jam import spread
+
+
+def test_no_jam_needs_no_jar():
+    assert spread.jars(0) == 0
+"""
+
+TREE = {"jam/__init__.py": "", "jam/spread.py": BEFORE, "tests/test_jars.py": JARS,
+        "tests/test_slices.py": SLICES}
+
+
+def write(folder, files):
+    for name, text in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def make_task(folder, kept_back=False, tree=None, good=GOOD, hidden=HIDDEN):
+    """A task folder: the jam repository, its good change and, if asked for, one kept-back test."""
+    folder.mkdir(parents=True)
+    names = "tests/test_hidden.py" if kept_back else ""
+    (folder / "task.conf").write_text(CONF.format(python=sys.executable, kept_back=names), encoding="utf-8")
+    write(folder / "tree", {**TREE, **(tree or {})})
+    write(folder / "good", {"jam/spread.py": good})
+    if kept_back:
+        write(folder / "kept-back", {"tests/test_hidden.py": hidden})
+    return folder
+
+
+def set_key(folder, key, value):
+    path = folder / "task.conf"
+    lines = [f"{key}={value}" if line.startswith(key + "=") else line
+             for line in path.read_text(encoding="utf-8").splitlines()]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
