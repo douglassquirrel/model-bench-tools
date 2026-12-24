@@ -1,5 +1,5 @@
 """replay: past coding tasks through several makers, each answer marked on a server and mended at most twice (PLAN.md,
-"replay"). So far its checks, its dry run and the claude makers' first answers."""
+"replay"). So far its checks, its dry run and every maker's first answers."""
 
 import argparse
 import os
@@ -13,7 +13,7 @@ from modelbenchtools.onserver import _Server, _stoppable, _Stopped
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
 from modelbenchtools.replayfolder import as_begun, read_replay
-from modelbenchtools.replaymoney import Money
+from modelbenchtools.replaymoney import Money, card_seconds
 from modelbenchtools.replayrun import CALL_SECONDS, only_run, run
 from modelbenchtools.replayserver import check_server, releases
 from modelbenchtools.replaysteps import BEGAN, LOCK, Record, begin, check_same, has_begun, in_order
@@ -24,14 +24,14 @@ def _parser():
         prog="replay", allow_abbrev=False,
         description="Put past coding tasks to several makers (in-house-tools' coder, or a headless Claude held to one folder), "
         "mark every answer on a server with exam, and give the faults back for at most two mends. Run again, "
-        "it carries on. So far: the checks, --dry-run, and the claude makers' first answers.")
+        "it carries on. So far: the checks, --dry-run, and every maker's first answers.")
     parser.add_argument("folder", metavar="FOLDER", help="replay.conf, tasks/, wrapper.md and mend.md (only read)")
     parser.add_argument("--work", metavar="WORK", required=True,
                         help="the replay's own folder: new, or as an earlier run left it. It names the makers")
     parser.add_argument("--only", metavar="MAKER", nargs="+", help="only these makers (all in MAKERS)")
     parser.add_argument("--tasks", metavar="TASK", nargs="+", help="only these tasks (all in tasks/)")
     parser.add_argument("--past-half", action="store_true",
-                        help="go on although half of USD_CEILING is spent, where it otherwise stops")
+                        help="go on although half of USD_CEILING is spent, or of CARD_SECONDS_CEILING used, where it otherwise stops")
     parser.add_argument("--dry-run", action="store_true",
                         help="make every check, ask the server what it is, show every command for the first task; ask no "
                         "maker, send and write nothing")
@@ -80,6 +80,9 @@ def _say_done(replay, work):
     money = Money(work)
     if money.calls:
         print(f"spent so far: USD {money.spent:.2f} in {_count(money.calls, 'call')}")
+    card = card_seconds(work)
+    if card.calls:
+        print(f"the card so far: {_count(int(card.spent), 'second')} in {_count(card.calls, 'call')}")
 
 
 def _say_what_there_is(replay, found, work):
@@ -149,9 +152,6 @@ def _replay(arguments, home, now, call_seconds):
     folder, work = os.path.abspath(arguments.folder), os.path.abspath(arguments.work)
     replay = read_replay(folder, home, arguments.only, arguments.tasks)
     _check_work(work, folder)
-    coder = next((maker.name for maker in replay.makers if maker.kind == CODER), None)
-    if coder and not arguments.dry_run:
-        raise ExamError(f"{coder} is a coder, and coders cannot be asked yet: choose the others with --only. Nothing was asked.", 2)
     found = releases(replay.conf)
     if has_begun(work):
         check_same(work, as_begun(replay, found))

@@ -21,6 +21,7 @@ KIND_MAY_HAVE = {CODER: (), CLAUDE: ("CLAUDE",)}
 _MAKER = re.compile(r"[a-z0-9][a-z0-9.-]*")
 _PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _LIMIT = re.compile(r"[1-9][0-9]*[smh]")
+_SECONDS = {"s": 1, "m": 60, "h": 3600}
 _USD = re.compile(r"[0-9]+(\.[0-9]+)?")
 _SAMPLING = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.+", re.DOTALL)
 
@@ -37,6 +38,10 @@ class Maker:
     model: str = ""
     effort: str = ""
     call_usd: str = ""
+
+    @property
+    def limit_seconds(self):
+        return int(self.limit[:-1]) * _SECONDS[self.limit[-1]]
 
 
 @dataclass
@@ -136,6 +141,9 @@ def _add_the_coders(path, conf, home):
     if not re.fullmatch(r"[0-9]+", seconds) or int(seconds) < 1:
         _refuse(path, "CARD_SECONDS_CEILING must be a whole number of seconds, at least 1")
     conf.card_seconds_ceiling = int(seconds)
+    for maker in conf.of_kind(CODER):
+        if maker.limit_seconds > conf.card_seconds_ceiling:
+            _refuse(path, f"LIMIT_{maker.name} is over CARD_SECONDS_CEILING, so no job could begin")
     conf.lmt_code = _path(path, "LMT_CODE", conf.values["LMT_CODE"], home)
     conf.lmt_profiles = _path(path, "LMT_PROFILES", conf.values["LMT_PROFILES"], home)
 

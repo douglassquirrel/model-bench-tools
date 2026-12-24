@@ -1019,7 +1019,7 @@ Give `mark sheets` `--id id`: `lmt-batch` and `yardstick` both name a question's
 replay FOLDER --work WORK [--dry-run] [--past-half] [--only MAKER...] [--tasks TASK...]
 ```
 
-**Being built. So far: every check, `--dry-run`, and the claude makers' first answers. Coders, marking and mends are still to come, and a coder among the makers chosen is refused.** When it
+**Being built. So far: every check, `--dry-run`, and every maker's first answers. Marking and mends are still to come.** When it
 is finished, every maker answers every past task, each answer is marked on a server by `exam`, and the faults go back to the maker for at
 most two mends. A maker is a **coder** (a model on the server's card, through in-house-tools' `lmt-code`) or a **claude** (a headless
 Claude Code that can read and edit files in one folder and do nothing else).
@@ -1090,13 +1090,20 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
   (exit 31). It draws on the allowance of the account Claude Code is logged in to: `ANTHROPIC_...` and `CLAUDE...` variables are not passed on.
 - **Its answer** is every file it made or changed, kept in `WORK/arrived/TASK/LETTER/` with its sums, as `exam receive` takes them. One that changes nothing, or
   a file it may not change, cannot be used: that is recorded as the maker's own doing.
-- **Not done is not wrong.** A call that ends in an error, gives no result in 30 minutes, reaches its cap or is cut is held against no maker: it is said, and asked again
+- **What a coder is sent** is what `lmt-code write` sends: the task's `task.md`, the module it may change and the files in `shown`. `lmt-code` runs in a
+  fresh copy too, made a git checkout with one invented commit, since it asks that its files are committed. A module that does not parse or uses names defined nowhere is
+  an answer all the same: the marking says what is wrong with it. An answer `lmt-code` could not use, asked twice, or one cut at its room, is the maker's own doing.
+- **Not done is not wrong.** A Claude's call that ends in an error, gives no result in 30 minutes, reaches its cap or is cut, and a coder's job that never ran, was
+  stopped at its limit or lost its connection, is held against no maker: it is said, and asked again
   when the same command is run again. What is done is never asked again. After two bad ends in a row it stops.
 - **The money:** `WORK/money.jsonl` has a line before each call and one after it; a call that was cut counts at its cap. At half of `USD_CEILING` it stops
   (exit 29) and goes on only with `--past-half`; it begins no call whose cap would pass the ceiling (exit 30). Claude Code can pass a call's cap by a
   little, in its last turn.
-- `WORK/steps.jsonl` has a line for each answer: when, how long, how often asked, the command, and from the Claude's own record the model, tools, tokens and cost.
-  The question and the whole record are in `WORK/answers/MAKER/TASK/`.
+- **The card's time** is kept the same way, in `WORK/card.jsonl`, with `CARD_SECONDS_CEILING`. A job counts what the card ran for it, or what its answer took where `lmt-code`
+  did not see the times. One whose connection was lost counts its whole `LIMIT_NAME`, though its answer is brought home by the next run. `lmt-code` may ask once more by
+  itself, so a call can take longer than its limit. `--past-half` is for both ceilings.
+- `WORK/steps.jsonl` has a line for each answer: when, how long, how often asked, the command, and from the maker's own record the model, settings, tokens and
+  cost, a coder's wait for the card apart from its running. The records are in `WORK/answers/MAKER/`.
 - **`--dry-run`** reaches the server, through server-tools, to ask what it is and what services it has. It asks no maker anything, and sends
   and writes nothing. From an invented replay of two tasks (24 December 2026; the commands, which are shown in full, cut here):
 
@@ -1230,14 +1237,14 @@ has passed.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | everything asked for is done; with `--dry-run`: every check passed | |
-| 2 | bad arguments, a coder chosen, something wrong in FOLDER or WORK, or a file that cannot be read or written | fix what the message names |
+| 2 | bad arguments, something wrong in FOLDER or WORK, or a file that cannot be read or written | fix what the message names |
 | 20 | server-tools, `lmt-code`, its profiles file or Claude Code is not there, or `lmt-code` is in no git checkout | as the message says |
 | 22, 23 | server-tools refused the server or its settings; the server cannot be reached | see the message above it; `replay` never starts a server |
 | 25 | the server would mark otherwise than this checkout, or a coder's service is not there or not usable | as the message says |
 | 26 | some answers are not done, or two calls in a row ended badly | read the reasons, and run the same command again |
 | 28 | the replay in WORK began with something else: a release, a setting, a task or a text changed | put it back as it was, or begin again with a new `--work` |
-| 29 | half of `USD_CEILING` is spent | the same command with `--past-half` |
-| 30 | the next call could pass `USD_CEILING` | raise it, if you mean to |
+| 29 | half of `USD_CEILING` is spent, or of `CARD_SECONDS_CEILING` used | the same command with `--past-half` |
+| 30 | the next call could pass `USD_CEILING`, or the next job `CARD_SECONDS_CEILING` | raise it, if you mean to |
 | 31 | a Claude had other tools than the five it may have, and was stopped | see whether this Claude Code still takes the limits |
 | 32 | another run is at work in WORK | wait, or stop it |
 | 130, 143 | stopped (Ctrl-C, or a signal) | the same command carries on |
@@ -1246,8 +1253,8 @@ has passed.
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 1189 tests; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 1182 that start no real program
+.venv/bin/pytest            # 1225 tests; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 1218 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -1275,7 +1282,7 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   it was started in, what that folder held and its standard input, and answers from a canned reply.
   It also numbers its runs and keeps each run's records apart (`args-N.log`, `stdin-N.txt`, …), with
   a reply or an exit for run N if one is given, for `test_yardstick.py`.
-  `test_replay.py` and `test_replay_claude.py` run `replay` on `tests/replays.py`'s invented replay, against those stand-ins,
+  `test_replay.py`, `test_replay_claude.py` and `test_replay_coder.py` run `replay` on `tests/replays.py`'s invented replay, against those stand-ins,
   `tests/stubs/git` and `tests/stubs/in-house-tools/lmt-code`.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
@@ -1508,7 +1515,7 @@ repository's task has been tried yet.
   recorded where the task asks for it; for a folder with an `exam.conf` the installed one still serves.
   Nothing changes for a folder with an `exam.conf`.
 - 24 December 2026: `replay`, begun: past coding tasks through several makers. So far: every check, `--dry-run`, and the
-  claude makers' first answers. No real Claude has been asked through it yet.
+  every maker's first answers. No real model has been asked through it yet.
 
 ## Contributing
 

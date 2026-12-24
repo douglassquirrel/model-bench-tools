@@ -42,7 +42,8 @@ def _files(folder):
     """Each file and link under folder, by its path in it."""
     for top, folders, names in os.walk(folder):
         links = [name for name in folders if os.path.islink(os.path.join(top, name))]
-        folders[:] = [name for name in folders if name not in LEFT_OVERS]
+        # A coder's copy is made a checkout; a task's tree never is one.
+        folders[:] = [name for name in folders if name not in (*LEFT_OVERS, ".git")]
         for name in names + links:
             if name not in LEFT_OVERS:
                 yield os.path.relpath(os.path.join(top, name), folder)

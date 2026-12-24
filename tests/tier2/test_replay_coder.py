@@ -3,6 +3,7 @@ for lmt-code and git. No model is ever asked."""
 
 import json
 import os
+import time
 
 import pytest
 from conftest import fixed_now
@@ -16,8 +17,6 @@ from replays import (
     write_conf,
 )
 from tasks import BEFORE, GOOD
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 FIXED = {"jam/spread.py": GOOD}
 
@@ -247,7 +246,10 @@ def test_the_claudes_money_does_not_stop_a_coder_nor_the_card_a_claude(bench):
 @pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143)])
 def test_a_run_that_is_stopped_leaves_no_lmt_code_and_no_copy_and_carries_on(bench, capsys, signal, code):
     bench.steer("coder-stop-me-1", f"{os.getpid()} {signal}\n")
+    began = time.monotonic()
     assert ask(bench, "--tasks", "jam-jars") == code
+    # The stand-in ends by itself after 30 seconds: it was ended before that.
+    assert time.monotonic() - began < 15
     assert "replay: stopped; what was done is kept" in capsys.readouterr().err
     assert steps(bench) == [] and card(bench) == 540
     assert not os.path.exists(seen(bench, "cwd", 1).strip())

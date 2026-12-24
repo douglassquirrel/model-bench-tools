@@ -77,3 +77,9 @@ def test_an_answer_is_put_in_place_whole_with_its_sums_over_one_that_was_cut(tas
         "D.sums", "D/jam/spread.py", "D/jam/é new.py"]
     sums = [hashlib.sha256(text).hexdigest() for text in (b"x = 1\n", b"")]
     assert (arrived / "D.sums").read_text(encoding="utf-8") == f"{sums[0]}  D/jam/spread.py\n{sums[1]}  D/jam/é new.py\n"
+
+
+def test_what_git_keeps_in_a_coders_copy_is_no_change(task):
+    with copies().fresh_copy(task) as copy:
+        write(Path(copy), {".git/HEAD": "ref: refs/heads/main\n"})
+        assert copies().changes(task.tree, copy) == ([], [])
