@@ -6,7 +6,6 @@ import os
 import re
 import sys
 
-import pytest
 from conftest import STUBS, bwrap_calls
 
 from modelbenchtools import sandboxes
@@ -15,7 +14,6 @@ from modelbenchtools.cli import main
 TOP = os.path.dirname(os.path.dirname(STUBS))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_where_it_is_and_the_sum_of_the_code_that_marks(bwrap, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sandboxes, "LINUX_SHOWN", ("/usr", os.path.realpath(tmp_path)))
     tools = tmp_path / "tools"

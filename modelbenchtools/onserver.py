@@ -41,21 +41,23 @@ chmod -R u+rwX "$1"
 """
 
 
-def changed_here(top=TOP):
+def changed_here(top=TOP, names=CODE):
     """The marking files of this checkout that are changed and not committed; None if git cannot say. git is
     told to take no lock, so that it writes nothing in the checkout."""
     try:
         done = subprocess.run(["git", "--no-optional-locks", "-C", top, "status", "--porcelain", "--no-renames",
-                               "-z", "--", *CODE], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               "-z", "--", *names], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
         return None
     return [entry[3:] for entry in done.stdout.split("\0") if entry] if done.returncode == 0 else None
 
 
-def another_release(there, install):
-    """What to say when the marking code on the server is not this checkout's: which differs, and what to do."""
-    changed = changed_here()
+def another_release(there, install, names=CODE):
+    """What to say when the marking code on the server is not this checkout's: which differs, and what to do. there: the
+    sum of the server's, or None from a release that does not know this kind of folder."""
+    changed = changed_here(names=names)
+    said = "not known there: it is from before tasks on a tree" if there is None else str(there)[:12]
     if changed is None:
         advice = f"Whether this checkout has uncommitted changes could not be told (git status failed): {install}"
     elif changed:
@@ -64,7 +66,7 @@ def another_release(there, install):
     else:
         advice = f"This checkout has no uncommitted change to its marking files: {install}"
     return ("the release of model-bench-tools there is not this checkout's (the sum of its marking code is "
-            f"{str(there)[:12]}, this checkout's {code_sum()[:12]}). {advice}")
+            f"{said}, this checkout's {code_sum(names=names)[:12]}). {advice}")
 
 
 class _Stopped(Exception):
@@ -101,6 +103,27 @@ def _unstoppable():
             signal.signal(number, handler)
 
 
+def copy_settings(test_folder, target, name, python, tools_folder):
+    """The settings file, naming the server's Python and checkers."""
+    with open(os.path.join(test_folder, name), encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    here = {"PYTHON": python, "TOOLS_FOLDER": tools_folder}
+    with open(os.path.join(target, name), "w", encoding="utf-8") as handle:
+        for line in lines:
+            key = line.partition("=")[0].strip()
+            handle.write((f"{key}={here[key]}" if key in here else line) + "\n")
+
+
+def copy_attempt(test_folder, target, letter):
+    """An attempt and its sums, without the paths it came from on this machine."""
+    _copy_folder(os.path.join(test_folder, "attempts", letter), os.path.join(target, "attempts", letter))
+    record = os.path.join("attempts", letter + ".received.txt")
+    with open(os.path.join(test_folder, record), encoding="utf-8") as handle:
+        first, _origin, _sums, *listed = handle.read().splitlines()
+    with open(os.path.join(target, record), "w", encoding="utf-8") as handle:
+        handle.write("\n".join([first, "from: elsewhere", "sums: elsewhere", *listed]) + "\n")
+
+
 def fill(target, test_folder, verb, letters, settings, python, tools_folder):
     """The copy that is sent: what the verb needs, no more, with the server's Python and checkers."""
     def folder(name):
@@ -112,25 +135,14 @@ def fill(target, test_folder, verb, letters, settings, python, tools_folder):
         shutil.copyfile(os.path.join(test_folder, name), os.path.join(target, name))
 
     os.makedirs(os.path.join(target, "results"))
-    with open(os.path.join(test_folder, "exam.conf"), encoding="utf-8") as handle:
-        lines = handle.read().splitlines()
-    here = {"PYTHON": python, "TOOLS_FOLDER": tools_folder}
-    with open(os.path.join(target, "exam.conf"), "w", encoding="utf-8") as handle:
-        for line in lines:
-            key = line.partition("=")[0].strip()
-            handle.write((f"{key}={here[key]}" if key in here else line) + "\n")
+    copy_settings(test_folder, target, "exam.conf", python, tools_folder)
     folder("kept-back")
     folder(settings.stand_ins_folder)
     if verb == "prove":
         folder("throwaway")
         file("faults/throwaway.json")
     for letter in letters:
-        folder(f"attempts/{letter}")
-        record = f"attempts/{letter}.received.txt"
-        with open(os.path.join(test_folder, record), encoding="utf-8") as handle:
-            first, _origin, _sums, *listed = handle.read().splitlines()
-        with open(os.path.join(target, record), "w", encoding="utf-8") as handle:
-            handle.write("\n".join([first, "from: elsewhere", "sums: elsewhere", *listed]) + "\n")
+        copy_attempt(test_folder, target, letter)
         if verb == "faults":
             file(f"faults/{letter}.json")
     if verb == "run" and settings.given_suite:
@@ -158,7 +170,7 @@ def bring_in(came, test_folder):
 
 def _size(folder):
     files = [os.path.join(top, name) for top, _folders, names in os.walk(folder) for name in names]
-    return len(files), sum(os.path.getsize(path) for path in files)
+    return len(files), sum(os.lstat(path).st_size for path in files)
 
 
 def _in_use(handle):
@@ -225,7 +237,7 @@ class _Server:
             raise ExamError(f"server-tools refused the server or its settings ({program} exit {code}): see its "
                             f"message above, and check {self.machine.server_settings} and SERVER.", 22)
 
-    def check(self, verb):
+    def check(self, verb, kind):
         """The server asked what it is; refused, naming what was found, if it would mark differently."""
         machine = self.machine
         code, said = self.call("server-run", "--timeout", "120s", "--args", "python3", "-I", self.exam, "about",
@@ -236,18 +248,19 @@ class _Server:
                    f"{os.path.basename(self.folder)} --checkout THIS-CHECKOUT)")
         try:
             found = json.loads(said) if code == 0 else None
-            python, there, same = found["python"], found["checkers"], found["code"] == code_sum()
+            python, there = found["python"], found["checkers"]
+            theirs = found["code"] if kind.sum_key == "code" else found.get(kind.sum_key)
         except (ValueError, KeyError, TypeError):
             raise ExamError(f"the exam installed on the server, {self.exam}, cannot say what the server is (exit "
                             f"{code}): see any message above, or {install}. Nothing was sent.", 25) from None
         problems = []
-        if not same:
-            problems.append(another_release(found["code"], install))
+        if theirs != code_sum(names=kind.code):
+            problems.append(another_release(theirs, install, kind.code))
         if python is None:
             problems.append("its Python could not be started inside the sandbox")
         elif not (python + ".").startswith(machine.python_said + "."):
             problems.append(f"its Python is {python}, not {machine.python_said} (PYTHON_SAID)")
-        for name, wanted in machine.checkers_said.items() if verb == "measure" else ():
+        for name, wanted in machine.checkers_said.items() if kind.minds_checkers(verb) else ():
             if there.get(name) != wanted:
                 has = there.get(name, "not there") or "of a version it did not say"
                 problems.append(f"{name} is {has}, not {wanted} (CHECKERS_SAID)")
@@ -305,9 +318,12 @@ class _Marking:
                             "nothing was brought home.", 26)
         return code
 
-    def fetch(self):
+    def fetch(self, not_new):
+        """The results brought home, but those named, which were sent from here."""
         with tempfile.TemporaryDirectory() as scratch:
             self._copy("from", "get", self.copy + "/test/results", scratch)
+            for name in not_new:
+                shutil.rmtree(os.path.join(scratch, "results", name))
             with _unstoppable():
                 bring_in(os.path.join(scratch, "results"), self.test_folder)
 
@@ -383,11 +399,33 @@ def _check_here(test_folder, verb, letters, settings):
     return good
 
 
-def _mark(server, test_folder, verb, letters, settings, copy, dry_run):
+class ProgramFolder:
+    """A test folder for one program, as on_server sees it. sum_key, code: the sum in exam about that must be this
+    checkout's, and the files it is over. taskserver.TaskFolder is the other kind."""
+
+    sum_key, code = "code", CODE
+
+    def __init__(self, test_folder, settings):
+        self.test_folder, self.settings = test_folder, settings
+
+    def check_here(self, verb, letters):
+        return _check_here(self.test_folder, verb, letters, self.settings)
+
+    def fill(self, target, verb, letters, python, tools_folder):
+        fill(target, self.test_folder, verb, letters, self.settings, python, tools_folder)
+
+    def minds_checkers(self, verb):
+        return verb == "measure"
+
+    def not_new(self, verb):
+        return ()
+
+
+def _mark(server, test_folder, verb, letters, kind, copy, dry_run):
     machine = server.machine
     with tempfile.TemporaryDirectory() as scratch:
         local = os.path.join(scratch, "test")
-        fill(local, test_folder, verb, letters, settings, machine.server_python, machine.checkers_folder)
+        kind.fill(local, verb, letters, machine.server_python, machine.checkers_folder)
         if dry_run:
             files, size = _size(local)
             print(f"would copy {files} files, {size} bytes, to {copy} (mode 700), run "
@@ -400,7 +438,7 @@ def _mark(server, test_folder, verb, letters, settings, copy, dry_run):
             marking.send(local)
             code = marking.run(verb, letters)
             ended = True
-            marking.fetch()
+            marking.fetch(kind.not_new(verb))
         except ExamError as error:
             failed = error
         except _Stopped as stopped:
@@ -416,15 +454,15 @@ def _mark(server, test_folder, verb, letters, settings, copy, dry_run):
         return failed.code if failed else code
 
 
-def on_server(test_folder, verb, letters, read_settings, settings_path, dry_run, home, rand):
+def on_server(test_folder, verb, letters, read_folder, settings_path, dry_run, home, rand):
     if verb in ("prove", "clean") and letters:
         raise ExamError(f"{verb} takes no LETTER.", 2)
     if verb in ("run", "faults", "measure") and not letters:
         raise ExamError(f"{verb} needs a LETTER or more.", 2)
     good = []
     if verb != "clean":
-        settings = read_settings()
-        good = _check_here(test_folder, verb, letters, settings)
+        kind = read_folder()
+        good = kind.check_here(verb, letters)
         if letters and not good:
             return 3
     server = _Server(settings_path, home)
@@ -437,9 +475,9 @@ def on_server(test_folder, verb, letters, read_settings, settings_path, dry_run,
                 return 0
             if not dry_run:
                 _clear_earlier(server, test_folder)
-            server.check(verb)
+            server.check(verb, kind)
             copy = f"{server.folder}/rounds/x-{(rand or (lambda: secrets.randbits(32)))() & 0xFFFFFFFF:08x}"
-            code = _mark(server, test_folder, verb, good, settings, copy, dry_run)
+            code = _mark(server, test_folder, verb, good, kind, copy, dry_run)
         except _Stopped as stopped:
             raise ExamError("stopped; anything left on the server is on record, and removed by the next run or "
                             "by exam on-server clean", stopped.code) from None

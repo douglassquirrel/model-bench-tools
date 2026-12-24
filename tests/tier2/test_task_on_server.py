@@ -13,8 +13,6 @@ from test_on_server import FOLDER, GONE, Bench, R
 
 from modelbenchtools.cli import main
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 PROOF = "results/prove/20261206T173005Z"
 
 
@@ -118,9 +116,8 @@ def test_prove_sends_no_answer_and_no_result(bench, tmp_path, capsys):
 
 
 def test_the_trees_links_and_modes_go_with_it(bench, tmp_path):
-    from modelbenchtools.taskserver import fill_task
-
     from modelbenchtools.task import read_task, task_sum
+    from modelbenchtools.taskserver import fill_task
 
     write(bench.test, {"tree/run-me": "#!/bin/sh\n", "tree/tests/data/.hidden": "x"})
     os.chmod(bench.test / "tree" / "run-me", 0o755)

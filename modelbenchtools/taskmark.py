@@ -183,12 +183,18 @@ def _changed(task, attempt, names):
     return [name for name in names if read(os.path.join(attempt, name)) != read(os.path.join(task.tree, name))]
 
 
-def _mark(task, letter, proof_path, proof, now, sandbox):
+def check_attempt(task, letter):
+    """(the answer's folder, its files), as received and none that it may not change."""
     attempt = verify_received(task.folder, letter)
     names = _files(attempt, "attempts/" + letter)
     other = next((name for name in names if name not in task.may_change), None)
     if other:
         raise Refused(f"attempts/{letter}/{other} is not a file an answer may change (MAY_CHANGE)")
+    return attempt, names
+
+
+def _mark(task, letter, proof_path, proof, now, sandbox):
+    attempt, names = check_attempt(task, letter)
     results = new_results_folder(task.folder, letter, now)
     changed = _changed(task, attempt, names)
     if not changed:

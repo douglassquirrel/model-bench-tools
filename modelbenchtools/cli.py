@@ -11,7 +11,7 @@ from modelbenchtools.about import about
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faultsverb import faults
 from modelbenchtools.measure import measure
-from modelbenchtools.onserver import VERBS, on_server
+from modelbenchtools.onserver import VERBS, ProgramFolder, on_server
 from modelbenchtools.prove import prove
 from modelbenchtools.receive import receive
 from modelbenchtools.run import run
@@ -21,6 +21,7 @@ from modelbenchtools.table import table
 from modelbenchtools.task import is_task, read_task, receive_task
 from modelbenchtools.taskmark import run_task
 from modelbenchtools.taskproof import prove_task
+from modelbenchtools.taskserver import TaskFolder
 
 _LETTER = re.compile(r"[A-Z]{1,2}")
 
@@ -120,11 +121,28 @@ def _refuse_an_attempt_on_macos(arguments):
                         "on-server\"), or run exam on a Linux machine.", 5)
 
 
+def _check_task_takes(verb):
+    if verb not in ("prove", "receive", "run", "clean"):
+        raise ExamError(f"{verb} does not take a task on a tree (a folder with a task.conf); prove, receive and run "
+                        "do.", 2)
+
+
+def _on_server(arguments, folder, task, home, rand):
+    if task:
+        _check_task_takes(arguments.on_server_verb)
+
+    def read_folder():
+        if task:
+            return TaskFolder(read_task(folder))
+        return ProgramFolder(folder, read_settings(os.path.join(folder, "exam.conf")))
+
+    return on_server(folder, arguments.on_server_verb, arguments.letters, read_folder, arguments.settings,
+                     arguments.dry_run, home or os.path.expanduser("~"), rand)
+
+
 def _task_verb(arguments, folder, now, sandbox_for):
     """A verb on a task on a tree (task.py), the second kind of test folder."""
-    if arguments.verb not in ("prove", "receive", "run"):
-        raise ExamError(f"{arguments.verb} does not take a task on a tree (a folder with a task.conf); prove, "
-                        "receive and run do.", 2)
+    _check_task_takes(arguments.verb)
     task = read_task(folder)
     if arguments.verb == "receive":
         return receive_task(task, arguments.letters, arguments.source, arguments.sums, now, arguments.dry_run)
@@ -140,13 +158,11 @@ def _run_verb(arguments, now, sandbox_for, home, rand):
     if not os.path.isdir(folder):
         raise ExamError(f"no test folder at {arguments.test_folder}; give the folder that holds "
                         "exam.conf.", 2)
-    if is_task(folder):
-        return _task_verb(arguments, folder, now, sandbox_for)
+    task = is_task(folder)
     if arguments.verb == "on-server":
-        return on_server(folder, arguments.on_server_verb, arguments.letters,
-                         lambda: read_settings(os.path.join(folder, "exam.conf")),
-                         arguments.settings, arguments.dry_run,
-                         home or os.path.expanduser("~"), rand)
+        return _on_server(arguments, folder, task, home, rand)
+    if task:
+        return _task_verb(arguments, folder, now, sandbox_for)
     settings = read_settings(os.path.join(folder, "exam.conf"))
     if arguments.verb == "table":
         return table(folder, check=arguments.check)

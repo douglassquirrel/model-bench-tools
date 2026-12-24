@@ -19,10 +19,15 @@ CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
     "astmeasures", "coverage_wrapper", "errors", "faults", "faultsverb", "measure", "outcomes", "prove", "receive",
     "run", "runner_shim", "sandboxes", "settings", "suites", "sums", "toolreports", "where")))
 
+# The same for a task on a tree, a sum of its own: a change to the one kind asks for no new release for the other.
+TASK_CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
+    "errors", "exam_recorder", "outcomes", "receive", "run", "sandboxes", "settings", "suites", "sums", "task",
+    "taskmark", "taskproof", "treerun", "where")))
 
-def code_sum(top=TOP):
+
+def code_sum(top=TOP, names=CODE):
     total = hashlib.sha256()
-    for name in CODE:
+    for name in names:
         with open(os.path.join(top, name), "rb") as handle:
             total.update(f"{hashlib.sha256(handle.read()).hexdigest()}  {name}\n".encode())
     return total.hexdigest()
@@ -39,5 +44,5 @@ def about(python, tools_folder, sandbox):
     finally:
         _remove(scratch)
         _remove(said)
-    print(json.dumps({"code": code_sum(), **found}, sort_keys=True))
+    print(json.dumps({"code": code_sum(), "task_code": code_sum(names=TASK_CODE), **found}, sort_keys=True))
     return 0

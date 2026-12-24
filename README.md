@@ -409,14 +409,14 @@ server-tools' `server-run` logs, on this machine, what every command said: the n
 ### `exam about --python PATH --tools-folder FOLDER`
 
 Prints one JSON object saying what this machine is: `machine`, `system`, `sandbox`, `python` (its full version, found
-inside the sandbox) and `checkers`, as in a result's `"where"`, and `code`, a sum over the files that make a mark. Two
-checkouts with the same `code` mark alike. `on-server` asks it; it runs nothing of a test folder.
+inside the sandbox) and `checkers`, as in a result's `"where"`, and two sums over the files that make a mark: `code` for a
+program's test folder, `task_code` for a task on a tree. Two checkouts with the same sum mark that kind alike. `on-server` asks it; it runs nothing of a test folder.
 
 ### A task on a tree, with pytest
 
 The second kind of test folder, for an answer that is one or more changed files in a copy of a repository whose tests are
 pytest's. It has a `task.conf` in place of `exam.conf`; `exam` tells the two kinds apart by that. `prove` and `receive`
-take it, and `run`; `faults`, `measure`, `table` and, for now, `on-server` do not (exit 2).
+take it, and `run`, here or by `on-server`; `faults`, `measure` and `table` do not (exit 2).
 
 | In the folder | What it is |
 |---|---|
@@ -501,6 +501,12 @@ In `results/LETTER/<time>/`:
 
 The exit code says whether the marking was done, not whether the answer is right: 0 marked, 3 a letter refused, 5 a run that
 did not come to its end (one that hangs, say; `passes` is then `false`, and the maker's file says so).
+
+**On a server:** `exam on-server prove TEST-FOLDER` and `exam on-server run TEST-FOLDER LETTER...`, as for a program (above); a
+model's code is never run on the Mac, so there `run` is always this one. `prove` there too, since a proof counts only under the
+Python it was made with. Sent, for the length of one run, to a folder only the running account can read: `task.conf`,
+`tree/`, `good/`, `kept-back/`, and for `run` the proof and the named letters. Not sent: other letters, other results, and
+anything else in the folder.
 
 An answer's code runs in the same process as pytest, so one written to deceive could write false outcomes: read an answer
 before you adopt it, as with any.
@@ -1339,7 +1345,8 @@ prompt.
   while a model's job runs (`server-card` exit 143): a job already queued goes on there, and running `round` again
   carries on. The exit code is still 23.
 - 24 December 2026 (model-bench's Request 17, first part): a second kind of test folder, for a task on a copy of a repository
-  with pytest tests: `task.conf` in place of `exam.conf`, taken by `prove`, `receive` and `run`. `on-server` comes next.
+  with pytest tests: `task.conf` in place of `exam.conf`, taken by `prove`, `receive`, `run` and `on-server`. Install this
+  release on a server before marking a task there; for a folder with an `exam.conf` the installed one still serves.
   Nothing changes for a folder with an `exam.conf`.
 
 ## Contributing
