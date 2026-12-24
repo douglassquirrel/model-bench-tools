@@ -14,20 +14,7 @@ from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.outcomes import combine, count
-
-# All network denied; writing allowed only in the scratch folder (given as a parameter, never
-# pasted into this text) and to the terminal devices. The last matching rule wins.
-PROFILE = """\
-(version 1)
-(allow default)
-(deny network*)
-(deny file-write*)
-(allow file-write*
-    (subpath (param "SCRATCH"))
-    (literal "/dev/null")
-    (literal "/dev/tty")
-    (literal "/dev/dtracehelper"))
-"""
+from modelbenchtools.sandboxes import shown_on_linux
 
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
@@ -62,13 +49,19 @@ class SuiteResult:
     problem: str = ""
 
 
-def check_can_run(settings, test_folder, sandbox_exec):
-    """Everything a run needs, checked before anything runs."""
-    if not os.access(sandbox_exec, os.X_OK):
-        raise ExamError(f"no sandbox at {sandbox_exec}: exam runs a model's code only inside "
-                        "macOS's sandbox-exec, so this verb runs only on the Mac.", 5)
-    if not os.access(settings.python, os.X_OK):
-        raise ExamError(f"PYTHON {settings.python} is not there; fix exam.conf.", 5)
+def _check_sandbox(sandbox):
+    if os.access(sandbox.program, os.X_OK):
+        return
+    if sandbox.kind == "bwrap":
+        raise ExamError(f"no sandbox at {sandbox.program}: on Linux exam runs a model's code only "
+                        "inside bubblewrap; have the package bubblewrap installed (it puts bwrap "
+                        "in /usr/bin).", 5)
+    raise ExamError(f"no sandbox at {sandbox.program}: exam runs a model's code only inside "
+                    "macOS's sandbox-exec, so this verb runs only on the Mac.", 5)
+
+
+def _check_not_the_launcher(settings):
+    """macOS only: /usr/bin/python3 there is Apple's launcher, not an interpreter."""
     if os.path.realpath(settings.python) == os.path.realpath(LAUNCHER):
         behind = os.path.join(os.path.realpath(XCODE_SELECT_LINK), "usr", "bin", "python3")
         if os.path.lexists(XCODE_SELECT_LINK) and os.access(behind, os.X_OK):
@@ -77,6 +70,29 @@ def check_can_run(settings, test_folder, sandbox_exec):
             instead = "set PYTHON to the interpreter it stands for (xcrun --find python3 says where)"
         raise ExamError(f"PYTHON {settings.python} is Apple's Xcode launcher, whose cache warning "
                         f"would reach the attempts' output inside the sandbox; {instead}.", 2)
+
+
+def _check_shown_on_linux(settings, tools):
+    """Linux only: bubblewrap shows a program /usr and the scratch folder, nothing else."""
+    only = "on Linux the sandbox shows a program only /usr and the scratch folder"
+    if not shown_on_linux(settings.python):
+        raise ExamError(f"PYTHON {settings.python} is outside /usr: {only}; set PYTHON to an "
+                        "interpreter under /usr, such as /usr/bin/python3.", 2)
+    if (tools and os.path.isdir(settings.tools_folder)
+            and not shown_on_linux(settings.tools_folder)):
+        raise ExamError(f"TOOLS_FOLDER {settings.tools_folder} is outside /usr: {only}; put the "
+                        "checkers in a folder under /usr and name it in TOOLS_FOLDER.", 2)
+
+
+def check_can_run(settings, test_folder, sandbox, tools=False):
+    """Everything a run needs, checked before anything runs. tools: the checkers are run too."""
+    _check_sandbox(sandbox)
+    if not os.access(settings.python, os.X_OK):
+        raise ExamError(f"PYTHON {settings.python} is not there; fix exam.conf.", 5)
+    if sandbox.kind == "bwrap":
+        _check_shown_on_linux(settings, tools)
+    else:
+        _check_not_the_launcher(settings)
     for name in settings.stand_ins:
         if not os.path.isfile(os.path.join(test_folder, settings.stand_ins_folder, name)):
             raise ExamError(f"stand-in {name} is not in {settings.stand_ins_folder}; fix the "
@@ -244,17 +260,14 @@ def warn_launcher(label, results):
               f"{', '.join(spoiled)}; those results may be spoiled by the harness, not the attempt")
 
 
-def sandboxed(command, cwd, environment, scratch, sandbox_exec, time_limit, stdout_path,
-              stderr_path=None, deny_exec=()):
+def sandboxed(command, cwd, environment, scratch, sandbox, time_limit, stdout_path,
+              stderr_path=None, deny_exec=(), read_only=()):
     """Runs command inside the sandbox, writing allowed only under scratch. Its output goes to new
     files (stderr with stdout unless stderr_path is given). Returns the exit code, or None when it
     was killed, with its whole process group, at the time limit. deny_exec: programs the sandbox
-    refuses to start (their paths given as parameters, never pasted into the profile)."""
-    profile = PROFILE + "".join(f'(deny process-exec (literal (param "REAL_{n}")))\n'
-                                for n in range(1, len(deny_exec) + 1))
-    parameters = [part for n, path in enumerate(deny_exec, start=1)
-                  for part in ("-D", f"REAL_{n}={path}")]
-    full = [sandbox_exec, "-p", profile, "-D", "SCRATCH=" + scratch, *parameters, *command]
+    refuses to start. read_only: files outside scratch the command must be able to read. Every
+    path is given to the sandbox as an argument of its own (sandboxes.py)."""
+    full = sandbox.line(command, cwd, scratch, deny_exec=deny_exec, read_only=read_only)
     with contextlib.ExitStack() as files:
         out = files.enter_context(open(stdout_path, "x", encoding="utf-8"))
         err = (files.enter_context(open(stderr_path, "x", encoding="utf-8")) if stderr_path
@@ -269,7 +282,7 @@ def sandboxed(command, cwd, environment, scratch, sandbox_exec, time_limit, stdo
             return None
 
 
-def run_once(suite, settings, test_folder, sandbox_exec, raw_path, after=None):
+def run_once(suite, settings, test_folder, sandbox, raw_path, after=None):
     """One run: ("finished", outcomes), ("hung", None) or ("did not finish", None). after, if
     given, is called with the scratch folder when the run finished, before it is removed."""
     scratch = new_scratch()
@@ -287,7 +300,7 @@ def run_once(suite, settings, test_folder, sandbox_exec, raw_path, after=None):
         outcomes = os.path.join(scratch, "outcomes.json")
         command = [settings.python, shim, "--out", outcomes]
         command += ["--modules", *suite.modules] if suite.modules else ["--discover"]
-        if sandboxed(command, work, environment, scratch, sandbox_exec, settings.time_limit,
+        if sandboxed(command, work, environment, scratch, sandbox, settings.time_limit,
                      raw_path, deny_exec=real_programs(settings)) is None:
             return "hung", None
         try:
@@ -302,13 +315,13 @@ def run_once(suite, settings, test_folder, sandbox_exec, raw_path, after=None):
         _remove(scratch)
 
 
-def run_suite(suite, settings, test_folder, sandbox_exec, results):
+def run_suite(suite, settings, test_folder, sandbox, results):
     """Two runs of the suite; raw output kept in results as <kind>-1.txt and <kind>-2.txt."""
     result = SuiteResult()
     found = []
     for number in (1, 2):
         raw_name = f"{suite.kind}-{number}.txt"
-        status, outcomes = run_once(suite, settings, test_folder, sandbox_exec,
+        status, outcomes = run_once(suite, settings, test_folder, sandbox,
                                     os.path.join(results, raw_name))
         result.runs.append(status)
         found.append(outcomes)

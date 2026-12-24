@@ -38,8 +38,8 @@ DEFAULT_RUFF_RULES = "F,E,W,B,S,BLE,C90,PLR,PLW,SIM,RET,ARG,TRY"
 class Measuring:
     """What one letter's measuring needs: where things are, and how to run a tool."""
 
-    def __init__(self, test_folder, settings, sandbox_exec, results, scratch):
-        self.test_folder, self.settings, self.sandbox_exec = test_folder, settings, sandbox_exec
+    def __init__(self, test_folder, settings, sandbox, results, scratch):
+        self.test_folder, self.settings, self.sandbox = test_folder, settings, sandbox
         self.results, self.scratch = results, scratch
         self.lint = os.path.join(scratch, "lint")
         os.mkdir(self.lint)
@@ -57,12 +57,13 @@ class Measuring:
         path = os.path.join(self.settings.tools_folder, name)
         return path if os.access(path, os.X_OK) and not os.path.isdir(path) else None
 
-    def run(self, command, raw_name, cwd=None, scratch=None):
-        """(exit code or None if hung, stdout text)."""
+    def run(self, command, raw_name, cwd=None, scratch=None, read_only=()):
+        """(exit code or None if hung, stdout text). read_only: files outside the scratch folder
+        the command is given to read."""
         raw = os.path.join(self.results, raw_name)
         code = sandboxed(command, cwd or self.lint, self.environment, scratch or self.scratch,
-                         self.sandbox_exec, self.settings.time_limit, raw,
-                         raw.replace(".txt", ".stderr.txt"))
+                         self.sandbox, self.settings.time_limit, raw,
+                         raw.replace(".txt", ".stderr.txt"), read_only=read_only)
         with open(raw, encoding="utf-8", errors="replace") as handle:
             return code, handle.read()
 
@@ -91,7 +92,7 @@ def _linters(measuring, name):
         rules = ["--config", own[0]] if own else ["--isolated", "--select", DEFAULT_RUFF_RULES]
         summary["ruff"] = measuring.report(
             [ruff, "check", "--no-cache", "--output-format", "json", *rules, name], "ruff.txt",
-            ruff_counts)
+            ruff_counts, read_only=own[:1])
     pylint = measuring.tool("pylint")
     if pylint:
         version = _python_version(measuring)
@@ -139,7 +140,7 @@ def _coverage(measuring, program):
     settings = measuring.settings
     suite = Suite("coverage-tests", os.path.join(measuring.test_folder, "kept-back"), program,
                   modules=settings.kept_back_tests, coverage=coverage)
-    status, _outcomes = run_once(suite, settings, measuring.test_folder, measuring.sandbox_exec,
+    status, _outcomes = run_once(suite, settings, measuring.test_folder, measuring.sandbox,
                                  os.path.join(measuring.results, "coverage-tests.txt"),
                                  after=report)
     return found if status == "finished" else {status: "the kept-back tests under coverage"}
@@ -154,7 +155,7 @@ def _help(measuring, program):
         shutil.copyfile(program, copy)
         os.chmod(copy, 0o755)
         raw = os.path.join(measuring.results, "help.txt")
-        code = sandboxed([copy, "--help"], scratch, environment, scratch, measuring.sandbox_exec,
+        code = sandboxed([copy, "--help"], scratch, environment, scratch, measuring.sandbox,
                          settings.time_limit, raw, raw.replace(".txt", ".stderr.txt"),
                          deny_exec=real_programs(settings))
         if code is None:
@@ -209,7 +210,7 @@ def _describe(letter, summary):
     return [line.replace(f"{letter} help:", f"{letter} --help:") for line in lines]
 
 
-def _letter(test_folder, letter, settings, now, sandbox_exec):
+def _letter(test_folder, letter, settings, now, sandbox):
     attempt = verify_received(test_folder, letter)
     program = os.path.join(attempt, settings.program)
     if not os.path.isfile(program):
@@ -222,7 +223,7 @@ def _letter(test_folder, letter, settings, now, sandbox_exec):
                "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "plain": measure_source(text)}
     scratch = new_scratch()
     try:
-        measuring = Measuring(test_folder, settings, sandbox_exec, results, scratch)
+        measuring = Measuring(test_folder, settings, sandbox, results, scratch)
         name = settings.program + ".py"
         shutil.copyfile(program, os.path.join(measuring.lint, name))
         summary.update(_linters(measuring, name))
@@ -237,12 +238,12 @@ def _letter(test_folder, letter, settings, now, sandbox_exec):
     print(f"{letter}: results in {results}")
 
 
-def measure(test_folder, letters, settings, now, sandbox_exec):
-    check_can_run(settings, test_folder, sandbox_exec)
+def measure(test_folder, letters, settings, now, sandbox):
+    check_can_run(settings, test_folder, sandbox, tools=True)
     refused = 0
     for letter in letters:
         try:
-            _letter(test_folder, letter, settings, now, sandbox_exec)
+            _letter(test_folder, letter, settings, now, sandbox)
         except Refused as reason:
             refused += 1
             print(f"exam: {letter} refused: {reason}", file=sys.stderr)

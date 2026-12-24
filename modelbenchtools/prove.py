@@ -23,12 +23,12 @@ def _must_finish(name, result):
         raise ExamError(f"the {name} program's run {result.problem}; nothing is proven.", 5)
 
 
-def _empty(test_folder, settings, sandbox_exec, results, scratch):
+def _empty(test_folder, settings, sandbox, results, scratch):
     program = os.path.join(scratch, "empty", settings.program)
     os.mkdir(os.path.dirname(program))
     open(program, "w").close()
     result = run_suite(_suite("empty", test_folder, settings, program), settings, test_folder,
-                       sandbox_exec, results)
+                       sandbox, results)
     _must_finish("empty", result)
     total = len(result.outcomes)
     listed = set(settings.empty_may_pass)
@@ -51,9 +51,9 @@ def _empty(test_folder, settings, sandbox_exec, results, scratch):
     return result, ok
 
 
-def _throwaway(test_folder, settings, sandbox_exec, results, program):
+def _throwaway(test_folder, settings, sandbox, results, program):
     result = run_suite(_suite("throwaway", test_folder, settings, program), settings,
-                       test_folder, sandbox_exec, results)
+                       test_folder, sandbox, results)
     _must_finish("throwaway", result)
     total = len(result.outcomes)
     passed = sorted(t for t, outcome in result.outcomes.items() if outcome == "passed")
@@ -66,20 +66,20 @@ def _throwaway(test_folder, settings, sandbox_exec, results, program):
     return result, passed, False
 
 
-def _fault(fault, text, passed, test_folder, settings, sandbox_exec, results, scratch):
+def _fault(fault, text, passed, test_folder, settings, sandbox, results, scratch):
     def run_planted(planted):
         program = os.path.join(scratch, f"fault-{fault.number}", settings.program)
         os.mkdir(os.path.dirname(program))
         with open(program, "w", encoding="utf-8") as handle:
             handle.write(planted)
         return run_suite(_suite(f"fault-{fault.number}", test_folder, settings, program),
-                         settings, test_folder, sandbox_exec, results)
+                         settings, test_folder, sandbox, results)
 
     return assess(fault, text, passed, run_planted, settings.time_limit)
 
 
-def prove(test_folder, settings, now, sandbox_exec):
-    check_can_run(settings, test_folder, sandbox_exec)
+def prove(test_folder, settings, now, sandbox):
+    check_can_run(settings, test_folder, sandbox)
     say_refused(settings)
     throwaway = os.path.join(test_folder, "throwaway", settings.program)
     if not os.path.isfile(throwaway):
@@ -90,8 +90,8 @@ def prove(test_folder, settings, now, sandbox_exec):
     results = new_results_folder(test_folder, "prove", now)
     scratch = tempfile.mkdtemp(prefix="exam-prove-")
     try:
-        _empty_result, empty_ok = _empty(test_folder, settings, sandbox_exec, results, scratch)
-        _thrown, passed, throwaway_ok = _throwaway(test_folder, settings, sandbox_exec, results,
+        _empty_result, empty_ok = _empty(test_folder, settings, sandbox, results, scratch)
+        _thrown, passed, throwaway_ok = _throwaway(test_folder, settings, sandbox, results,
                                                    throwaway)
         reasons = []
         if not empty_ok:
@@ -100,7 +100,7 @@ def prove(test_folder, settings, now, sandbox_exec):
             reasons.append("a test does not pass on the throwaway program")
         found = {}
         for fault in faults:
-            outcome, line = _fault(fault, text, passed, test_folder, settings, sandbox_exec,
+            outcome, line = _fault(fault, text, passed, test_folder, settings, sandbox,
                                    results, scratch)
             found[str(fault.number)] = outcome
             print(f"fault {fault.number}: {line}")

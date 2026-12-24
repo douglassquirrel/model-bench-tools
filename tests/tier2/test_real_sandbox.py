@@ -7,7 +7,8 @@ import os
 import pytest
 from conftest import GREET, fixed_now, receive_attempt, set_setting
 
-from modelbenchtools.cli import SANDBOX_EXEC, main
+from modelbenchtools.cli import main
+from modelbenchtools.sandboxes import SANDBOX_EXEC
 
 # The interpreter behind Apple's launcher (exam refuses /usr/bin/python3 itself: request 06).
 _BEHIND = os.path.join(os.path.realpath("/var/db/xcode_select_link"), "usr", "bin", "python3")

@@ -20,13 +20,13 @@ def _baseline_line(letter, result, passed):
     return line
 
 
-def _letter(test_folder, letter, faults, settings, now, sandbox_exec):
+def _letter(test_folder, letter, faults, settings, now, sandbox):
     """Exit code for this letter: 0, 4 (planted wrongly) or 5 (baseline did not finish)."""
     attempt = verify_received(test_folder, letter)
     results = new_results_folder(test_folder, letter, now, prefix="faults-")
     program = os.path.join(attempt, settings.program)
     baseline = run_suite(Suite("baseline", attempt, program, program_inside=True), settings,
-                         test_folder, sandbox_exec, results)
+                         test_folder, sandbox, results)
     summary = {"kind": "faults", "letter": letter,
                "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "baseline": baseline.runs}
     if baseline.problem:
@@ -49,7 +49,7 @@ def _letter(test_folder, letter, faults, settings, now, sandbox_exec):
                     with open(os.path.join(copy, settings.program), "w", encoding="utf-8") as out:
                         out.write(planted)
                     return run_suite(Suite(f"fault-{number}", copy, program, program_inside=True),
-                                     settings, test_folder, sandbox_exec, results)
+                                     settings, test_folder, sandbox, results)
 
                 outcome, words = assess(fault, text, passed, run_planted, settings.time_limit)
                 found[str(fault.number)] = outcome
@@ -70,14 +70,14 @@ def _letter(test_folder, letter, faults, settings, now, sandbox_exec):
     return code
 
 
-def faults(test_folder, letters, settings, now, sandbox_exec):
-    check_can_run(settings, test_folder, sandbox_exec)
+def faults(test_folder, letters, settings, now, sandbox):
+    check_can_run(settings, test_folder, sandbox)
     files = {letter: read_faults(os.path.join(test_folder, "faults", letter + ".json"))
              for letter in letters}
     codes = []
     for letter in letters:
         try:
-            codes.append(_letter(test_folder, letter, files[letter], settings, now, sandbox_exec))
+            codes.append(_letter(test_folder, letter, files[letter], settings, now, sandbox))
         except Refused as reason:
             codes.append(3)
             print(f"exam: {letter} refused: {reason}", file=sys.stderr)

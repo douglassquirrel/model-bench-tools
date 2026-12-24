@@ -59,7 +59,7 @@ def describe(letter, label, result):
     return lines
 
 
-def _run_letter(test_folder, letter, settings, now, sandbox_exec):
+def _run_letter(test_folder, letter, settings, now, sandbox):
     attempt = verify_received(test_folder, letter)
     results = new_results_folder(test_folder, letter, now)
     program = os.path.join(attempt, settings.program)
@@ -73,7 +73,7 @@ def _run_letter(test_folder, letter, settings, now, sandbox_exec):
                "attempt": attempt}
     finished = True
     for suite in suites:
-        result = run_suite(suite, settings, test_folder, sandbox_exec, results)
+        result = run_suite(suite, settings, test_folder, sandbox, results)
         summary[suite.kind] = {"runs": result.runs, "problem": result.problem,
                                "counts": result.counts, "outcomes": result.outcomes}
         finished = finished and not result.problem
@@ -85,13 +85,13 @@ def _run_letter(test_folder, letter, settings, now, sandbox_exec):
     return finished
 
 
-def run(test_folder, letters, settings, now, sandbox_exec):
-    check_can_run(settings, test_folder, sandbox_exec)
+def run(test_folder, letters, settings, now, sandbox):
+    check_can_run(settings, test_folder, sandbox)
     say_refused(settings)
     refused = unfinished = 0
     for letter in letters:
         try:
-            if not _run_letter(test_folder, letter, settings, now, sandbox_exec):
+            if not _run_letter(test_folder, letter, settings, now, sandbox):
                 unfinished += 1
         except Refused as reason:
             refused += 1

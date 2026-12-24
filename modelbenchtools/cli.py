@@ -12,10 +12,9 @@ from modelbenchtools.measure import measure
 from modelbenchtools.prove import prove
 from modelbenchtools.receive import receive
 from modelbenchtools.run import run
+from modelbenchtools.sandboxes import choose
 from modelbenchtools.settings import read_settings
 from modelbenchtools.table import table
-
-SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 
 _LETTER = re.compile(r"[A-Z]{1,2}")
 
@@ -88,7 +87,7 @@ def _utc_now():
     return datetime.now(timezone.utc)
 
 
-def _run_verb(arguments, now, sandbox_exec):
+def _run_verb(arguments, now, sandbox_for):
     folder = os.path.realpath(arguments.test_folder)
     if not os.path.isdir(folder):
         raise ExamError(f"no test folder at {arguments.test_folder}; give the folder that holds "
@@ -99,22 +98,26 @@ def _run_verb(arguments, now, sandbox_exec):
     if arguments.verb == "receive":
         return receive(folder, arguments.letters, arguments.source, arguments.sums, now,
                        dry_run=arguments.dry_run)
+    sandbox = sandbox_for()
     if arguments.verb == "run":
-        return run(folder, arguments.letters, settings, now, sandbox_exec)
+        return run(folder, arguments.letters, settings, now, sandbox)
     if arguments.verb == "faults":
-        return faults(folder, arguments.letters, settings, now, sandbox_exec)
+        return faults(folder, arguments.letters, settings, now, sandbox)
     if arguments.verb == "measure":
-        return measure(folder, arguments.letters, settings, now, sandbox_exec)
-    return prove(folder, settings, now, sandbox_exec)
+        return measure(folder, arguments.letters, settings, now, sandbox)
+    return prove(folder, settings, now, sandbox)
 
 
-def main(argv=None, now=_utc_now, sandbox_exec=SANDBOX_EXEC):
+def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None):
+    """sandbox_exec, bwrap: a sandbox program to use in place of the system's own (the tests'
+    stand-ins); platform: the system, in place of sys.platform."""
     try:
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
         return leaving.code if isinstance(leaving.code, int) else 2
     try:
-        return _run_verb(arguments, now, sandbox_exec)
+        return _run_verb(arguments, now,
+                         lambda: choose(platform or sys.platform, sandbox_exec, bwrap))
     except ExamError as error:
         print(f"exam: {error.message}", file=sys.stderr)
         return error.code

@@ -7,7 +7,6 @@ import os
 import shutil
 import subprocess
 
-import pytest
 from conftest import (
     GREET,
     GREET_PY,
@@ -21,8 +20,6 @@ from conftest import (
 )
 
 from modelbenchtools.cli import main
-
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 FIXED = [
     "--unshare-all", "--die-with-parent", "--new-session", "--uid", "65534", "--gid", "65534",
@@ -66,7 +63,6 @@ def record_started(monkeypatch, forbid_run=True):
     return started
 
 
-@WAITING
 def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments(
         linux_test, bwrap, tmp_path, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -89,7 +85,6 @@ def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments
     assert len({call[len(FIXED) + 1] for call in calls}) == 4
 
 
-@WAITING
 def test_on_linux_each_real_program_is_hidden_behind_an_empty_device_and_named_before_running(
         linux_test, bwrap, tmp_path, capsys):
     (linux_test / "stand-ins" / "ssh").write_text("#!/bin/sh\necho stand-in ssh\n")
@@ -111,7 +106,6 @@ def test_on_linux_each_real_program_is_hidden_behind_an_empty_device_and_named_b
             "--ro-bind", "/dev/null", ssh, "--ro-bind", "/dev/null", ls, "--chdir"]
 
 
-@WAITING
 def test_on_linux_refuses_with_exit_5_when_bubblewrap_is_not_there(linux_test, tmp_path, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET})
     capsys.readouterr()
@@ -125,7 +119,6 @@ def test_on_linux_refuses_with_exit_5_when_bubblewrap_is_not_there(linux_test, t
     assert not (linux_test / "results").exists()
 
 
-@WAITING
 def test_on_linux_refuses_a_python_outside_usr_before_anything_runs(linux_test, bwrap, tmp_path,
                                                                     capsys):
     outside = os.path.join(STUBS, "tools", "ruff")
@@ -140,7 +133,6 @@ def test_on_linux_refuses_a_python_outside_usr_before_anything_runs(linux_test, 
     assert bwrap_calls(bwrap) == []
 
 
-@WAITING
 def test_on_linux_measure_refuses_a_tools_folder_outside_usr_before_anything_runs(
         linux_test, bwrap, tmp_path, capsys):
     tools = tmp_path / "tools"
@@ -156,7 +148,6 @@ def test_on_linux_measure_refuses_a_tools_folder_outside_usr_before_anything_run
     assert bwrap_calls(bwrap) == []
 
 
-@WAITING
 def test_on_linux_run_does_not_mind_a_tools_folder_outside_usr(linux_test, bwrap, tmp_path):
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -165,7 +156,6 @@ def test_on_linux_run_does_not_mind_a_tools_folder_outside_usr(linux_test, bwrap
     assert exam("run", linux_test, bwrap, "A") == 0
 
 
-@WAITING
 def test_on_linux_every_program_run_starts_is_bubblewrap(linux_test, bwrap, tmp_path,
                                                          monkeypatch):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -174,7 +164,6 @@ def test_on_linux_every_program_run_starts_is_bubblewrap(linux_test, bwrap, tmp_
     assert started == [str(bwrap)] * 4
 
 
-@WAITING
 def test_on_linux_every_program_prove_starts_is_bubblewrap(linux_test, bwrap, monkeypatch,
                                                            capsys):
     (linux_test / "faults").mkdir()
@@ -186,7 +175,6 @@ def test_on_linux_every_program_prove_starts_is_bubblewrap(linux_test, bwrap, mo
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
-@WAITING
 def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, tmp_path,
                                                             monkeypatch, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN})
@@ -199,7 +187,6 @@ def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, t
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
-@WAITING
 def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_its_settings(
         linux_test, bwrap, tmp_path, monkeypatch):
     from modelbenchtools import sandboxes
@@ -226,7 +213,6 @@ def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_i
             assert str(settings_file) not in call
 
 
-@WAITING
 def test_on_a_system_that_is_neither_macos_nor_linux_the_run_verbs_refuse_with_exit_5(
         set_test, tmp_path, capsys):
     receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
@@ -241,7 +227,6 @@ def test_on_a_system_that_is_neither_macos_nor_linux_the_run_verbs_refuse_with_e
     assert not (set_test / "results").exists()
 
 
-@WAITING
 def test_receive_and_table_run_on_any_system(set_test, tmp_path, capsys):
     arrival = tmp_path / "arrived"
     sums = make_arrival(arrival, {"A/greet": GREET})

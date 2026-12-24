@@ -4,10 +4,10 @@ Small command-line tools for testing whether language models can write tightly c
 The first is `exam`: it works on one coding test at a time (a task, tests kept back from the model,
 stand-ins for any outside program, faults to plant) and takes each model's attempt through the same
 fixed steps. It proves the kept-back tests, receives attempts checked against their SHA-256 sums,
-runs the kept-back tests and each attempt's own tests twice with the network denied inside macOS's
-sandbox, plants faults to see whether an attempt's own tests catch them, measures each attempt
+runs the kept-back tests and each attempt's own tests twice with the network denied inside a sandbox
+(macOS's `sandbox-exec`, or bubblewrap on Linux), plants faults to see whether an attempt's own tests catch them, measures each attempt
 (plain measures, linters, coverage), and gathers it all into a table of marks. It is for whoever
-runs a model benchmark from Terminal on a Mac. Reading every line of an attempt before it runs,
+runs a model benchmark from a terminal on a Mac or a Linux machine. Reading every line of an attempt before it runs,
 fitting faults to each attempt, and judging code quality stay with a person; `exam` does the
 routine steps the same way every time.
 
@@ -26,6 +26,13 @@ Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, 
 
 ## Requirements
 
+`exam`'s `prove`, `run`, `faults` and `measure` need a sandbox, so one of the two systems below
+(`receive` and `table` start no program and run on either):
+
+- Linux with bubblewrap at `/usr/bin/bwrap` (the package `bubblewrap`, allowed to make
+  unprivileged user namespaces) and a Python 3 under `/usr`: `PYTHON=/usr/bin/python3`. For
+  `measure`, the checkers' folder (`TOOLS_FOLDER`) must be under `/usr` too, since the sandbox
+  shows a program nothing else. Or:
 - macOS with `/usr/bin/sandbox-exec` (it ships with macOS) and Python 3.9 from Xcode or its
   command-line tools. `PYTHON` must name the interpreter itself, not Apple's launcher
   `/usr/bin/python3`, whose cache warning would reach the attempts' output inside the sandbox: exam
@@ -210,8 +217,15 @@ Lists are separated by spaces.
 ### How a suite is run (`prove`, `run`, `faults`, `measure`)
 
 - In a scratch copy, removed afterwards: never in the received files or the test folder.
-- Inside `/usr/bin/sandbox-exec`, with all network denied and all writing outside the scratch
-  folder denied.
+- Inside a sandbox, chosen by the system. On macOS, `/usr/bin/sandbox-exec`, with all network
+  denied and all writing outside the scratch folder denied. On Linux, bubblewrap
+  (`/usr/bin/bwrap`): no network, an unprivileged user, and nothing in sight but `/usr`
+  (read-only: Python, the checkers, the system's programs) and the scratch folder, the only
+  place that can be written. The test folder, the other attempts and the account's home are
+  not there at all. `measure` also shows ruff the test folder's `ruff.toml`, read-only. On any
+  other system these verbs refuse (exit 5).
+- On Linux `PYTHON`, and for `measure` `TOOLS_FOLDER`, must lie under `/usr`, or the sandbox
+  would not show them: refused (exit 2) before anything runs.
 - Every file named in `STAND_INS` is made executable in the scratch copy, wherever it sits (a test
   may link it into a folder of its own), and in an attempt's copy so is every file named in
   `ATTEMPT_EXECUTABLES`; never in the test folder or the received files. If one cannot be, the run
@@ -220,7 +234,9 @@ Lists are separated by spaces.
   program in `/usr/bin:/bin:/usr/sbin:/sbin` (`ssh`) makes that program impossible to start
   inside the sandbox, even by a test's own PATH. So does each program named in `REFUSED_PROGRAMS`,
   for a stand-in kept under another name. A file of the same name inside the scratch folder still
-  runs. `prove` and `run` say first which real programs are refused: `refused in the sandbox:
+  runs. On Linux the real program's file is hidden behind an empty device, so starting it by any
+  of its names fails with "Permission denied". `prove` and `run` say first which real programs
+  are refused: `refused in the sandbox:
   /usr/bin/ssh (REFUSED_PROGRAMS)`.
 - PATH holds only the stand-ins, `python3` (your `PYTHON`) and the allowed tools: never the real
   program a stand-in replaces. The environment is otherwise empty but for `HOME` and `TMPDIR` in the
@@ -830,10 +846,10 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done as asked (for `prove`: proven) | |
-| 2 | bad arguments, settings, sums list or fault file; a `PYTHON` that is Apple's launcher; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
+| 2 | bad arguments, settings, sums list or fault file; a `PYTHON` that is Apple's launcher, or on Linux a `PYTHON` or `TOOLS_FOLDER` outside `/usr`; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
-| 5 | could not run or finish: no sandbox (not a Mac), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | run on the Mac; fix `PYTHON`; look at the raw output |
+| 5 | could not run or finish: no sandbox (no `sandbox-exec` on a Mac, no bubblewrap on Linux, or a system that is neither), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | run on a Mac, or on Linux with bubblewrap; fix `PYTHON`; look at the raw output |
 
 `letter`'s failures are one line on stderr starting `letter:`.
 
@@ -938,7 +954,9 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   and coverage (canned output; the coverage stand-in really runs the program, so the wrapper is
   exercised). `test_real_sandbox.py` runs attempts inside the real `/usr/bin/sandbox-exec` with
   the Python behind Apple's launcher and checks that a socket and a write outside the scratch folder are both
-  refused. It is skipped where they are not there. `test_letter.py` runs `letter` on invented
+  refused. It is skipped where they are not there. `tests/stubs/bwrap-exam` stands in for
+  bubblewrap in the same way (`test_linux_sandbox.py`: the exact arguments, the real programs
+  hidden, the refusals); no test starts the real bubblewrap. `test_letter.py` runs `letter` on invented
   attempts in each test's own folders; it needs no stand-in, since `letter` starts no program.
   `test_round.py` runs `round` against `tests/stubs/server-tools/`: stand-ins for `server-card` and
   `server-copy` that log their arguments and act on a test folder standing for the server.
@@ -1016,7 +1034,12 @@ prompt.
 ## Known limitations and non-goals
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
-- `prove`, `run`, `faults` and `measure` work only on macOS, since the sandbox is `sandbox-exec`.
+- `prove`, `run`, `faults` and `measure` run on macOS and on Linux only. The Linux run is tested
+  against a stand-in for bubblewrap so far: bubblewrap's arguments were tried on a Linux server
+  with harmless commands (24 December 2026), but no test folder has been marked there yet. Until
+  that check is recorded here, treat marks made on Linux as unproven. Marks made under another
+  Python than the one a test was set for may differ. Nothing limits memory or the number of
+  processes, on either system.
 - How pylint's, vulture's and radon's output is read was written from their documentation, not yet
   checked against the real programs. If their output is in another form, `measure` records it as
   unreadable rather than guessing.
@@ -1111,6 +1134,10 @@ prompt.
 - 23 December 2026: new `mark jobs` and `mark take`, for a local marker on the card through `lmt-batch`: the
   marking written as `lmt-batch` questions, and its answers read back as marks for `mark tally`. Nothing else in
   `mark` changed; `mark run --images` gives the same messages as before.
+- 24 December 2026: `exam prove`, `run`, `faults` and `measure` now also run on Linux, inside
+  bubblewrap (`/usr/bin/bwrap`): the sandbox is chosen by the system, and nothing changes on
+  macOS. On Linux `PYTHON` (and for `measure`, `TOOLS_FOLDER`) must be under `/usr`. Not yet
+  checked with a real test folder on a Linux machine (see "Known limitations").
 
 ## Contributing
 
