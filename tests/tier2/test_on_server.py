@@ -271,7 +271,6 @@ def refused_for_its_release(bench, about, tmp_path, capsys):
     return err[len(start):-len(end)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_another_release_there_with_nothing_changed_here_says_so_and_names_the_install(
         bench, about, tmp_path, capsys):
     from modelbenchtools.about import CODE, TOP
@@ -282,7 +281,6 @@ def test_another_release_there_with_nothing_changed_here_says_so_and_names_the_i
         "--no-optional-locks", "-C", TOP, "status", "--porcelain", "--no-renames", "-z", "--", *CODE]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_another_release_there_names_the_marking_files_changed_here_and_not_committed(
         bench, about, tmp_path, capsys):
     bench.steer("git-status", " M modelbenchtools/measure.py\0M  modelbenchtools/toolreports.py\0")
@@ -292,14 +290,12 @@ def test_another_release_there_names_the_marking_files_changed_here_and_not_comm
         f"refused, {INSTALL}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_another_release_there_when_git_cannot_say_what_is_changed_here(bench, about, tmp_path, capsys):
     bench.steer("git-exit", "128")
     assert refused_for_its_release(bench, about, tmp_path, capsys) == (
         f"Whether this checkout has uncommitted changes could not be told (git status failed): {INSTALL}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_without_git_is_told_the_same(tmp_path, monkeypatch):
     from modelbenchtools import onserver
 

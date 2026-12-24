@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-from modelbenchtools.about import code_sum
+from modelbenchtools.about import CODE, TOP, code_sum
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faults import read_faults
 from modelbenchtools.receive import Refused
@@ -39,6 +39,32 @@ if [ -f "$1/pid" ]; then
 fi
 chmod -R u+rwX "$1"
 """
+
+
+def changed_here(top=TOP):
+    """The marking files of this checkout that are changed and not committed; None if git cannot say. git is
+    told to take no lock, so that it writes nothing in the checkout."""
+    try:
+        done = subprocess.run(["git", "--no-optional-locks", "-C", top, "status", "--porcelain", "--no-renames",
+                               "-z", "--", *CODE], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", check=False)
+    except OSError:
+        return None
+    return [entry[3:] for entry in done.stdout.split("\0") if entry] if done.returncode == 0 else None
+
+
+def another_release(there, install):
+    """What to say when the marking code on the server is not this checkout's: which differs, and what to do."""
+    changed = changed_here()
+    if changed is None:
+        advice = f"Whether this checkout has uncommitted changes could not be told (git status failed): {install}"
+    elif changed:
+        advice = (f"This checkout has uncommitted changes to its marking files ({', '.join(changed)}), which may "
+                  f"be the cause: finish or undo them, and if it is still refused, {install}")
+    else:
+        advice = f"This checkout has no uncommitted change to its marking files: {install}"
+    return ("the release of model-bench-tools there is not this checkout's (the sum of its marking code is "
+            f"{str(there)[:12]}, this checkout's {code_sum()[:12]}). {advice}")
 
 
 class _Stopped(Exception):
@@ -216,7 +242,7 @@ class _Server:
                             f"{code}): see any message above, or {install}. Nothing was sent.", 25) from None
         problems = []
         if not same:
-            problems.append(f"the release of model-bench-tools there is not this checkout's: {install}")
+            problems.append(another_release(found["code"], install))
         if python is None:
             problems.append("its Python could not be started inside the sandbox")
         elif not (python + ".").startswith(machine.python_said + "."):

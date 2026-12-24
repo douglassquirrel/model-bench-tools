@@ -384,7 +384,8 @@ used. This checkout must be installed there, at `SERVER_FOLDER/current` (server-
    sums is refused and left out (exit 3 at the end); the others are marked.
 2. The server is asked what it is (`exam about`, below). It is refused, and nothing is sent (exit 25), if the code
    that marks there is not this checkout's, if its Python is not `PYTHON_SAID`'s, or, for `measure`, if a checker is
-   not `CHECKERS_SAID`'s. With `--dry-run` it stops here, saying what it would copy.
+   not `CHECKERS_SAID`'s. If the code is another, the refusal gives both sums and names the marking files changed here and
+   not committed (it asks `git status`, which writes nothing). With `--dry-run` it stops here, saying what it would copy.
 3. A copy of what the verb needs, and no more, goes to a new folder `SERVER_FOLDER/rounds/x-<8 figures>` that only the
    running account can read: `exam.conf` (with the server's `PYTHON` and `TOOLS_FOLDER`), `kept-back/`, the
    stand-ins, and as the verb needs the named attempts, their fault files, `throwaway/`, the given suite or
@@ -907,7 +908,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 22 | `on-server`: server-tools refused the server or its settings | see its message; check `SERVER` |
 | 23 | `on-server`: the server cannot be reached | it may be stopped, or its address changed |
 | 24 | `on-server`: a copy to or from the server failed, or its folder could not be made | see the message; run it again |
-| 25 | `on-server`: the server is not as expected (its release, Python or a checker); nothing was sent | install this checkout there, or correct `PYTHON_SAID` or `CHECKERS_SAID` |
+| 25 | `on-server`: the server is not as expected (its release, Python or a checker); nothing was sent | finish or undo uncommitted changes the message names, install this checkout there, or correct `PYTHON_SAID` or `CHECKERS_SAID` |
 | 26 | `on-server`: the run there did not end properly (the connection lost, or `exam` failed) | run it again |
 | 27 | `on-server`: a copy is still on a server | `exam on-server clean TEST-FOLDER` once it can be reached |
 | 130, 143 | `on-server` was stopped (Ctrl-C, or a signal); the copy there is removed | |
@@ -1238,6 +1239,9 @@ prompt.
   says `no function or class to grade`, and `summary.json` has no average and 0 blocks. No figure in the table of
   marks comes from radon, so none changes. The marking code changed: install this release on a server before
   using `exam on-server` with it.
+- 24 December 2026: when `exam on-server` refuses a server whose release is another (exit 25), it now gives the sum
+  of the marking code there and here, and says whether this checkout has uncommitted changes to its marking files,
+  naming them. What is refused has not changed, and no new release is needed on the server for this.
 
 ## Contributing
 
