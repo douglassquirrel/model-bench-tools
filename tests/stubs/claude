@@ -31,6 +31,8 @@ echo "$$" > "$stub/pid-$n.log"
 [ -f "$stub/look-$n" ] && cp -R . "$stub/saw-$n"
 [ -d "$stub/answer-$n" ] && cp -R "$stub/answer-$n/." .
 if [ -f "$stub/reply-$n.json" ]; then cat "$stub/reply-$n.json"; else cat "$stub/reply.json"; fi
+# With "child-N" there it leaves a program running that does not end when asked to.
+if [ -f "$stub/child-$n" ]; then (trap '' TERM INT HUP; exec /bin/sleep 30) > /dev/null 2>&1 & echo $! > "$stub/child-$n.log"; fi
 if [ -f "$stub/stop-me-$n" ]; then read -r pid signal < "$stub/stop-me-$n"; kill -s "$signal" "$pid"; exec /bin/sleep 30; fi
 [ -f "$stub/hang-$n" ] && exec /bin/sleep 30
 code=

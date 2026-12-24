@@ -41,19 +41,14 @@ def test_one_that_does_not_is_stopped_with_all_it_started_though_that_will_not_l
     assert gone(int((tmp_path / "child").read_text()))
 
 
-@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
-def test_a_signal_to_us_stops_it_too_and_is_heeded(tmp_path, number):
-    earlier = signal.getsignal(number)
-    with pytest.raises(SystemExit) as leaving:
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_asked_to_end_we_stop_it_too(tmp_path, number):
+    from modelbenchtools.stopping import Stopped
+
+    with pytest.raises(Stopped) as stopped:
         run(tmp_path, f"echo $$ > pid; kill -{int(number)} {os.getpid()}; exec /bin/sleep 30")
-    assert leaving.value.code == 128 + number
-    assert gone(int((tmp_path / "pid").read_text()))
-    assert signal.getsignal(number) == earlier
-
-
-def test_ctrl_c_stops_it_too(tmp_path):
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, f"echo $$ > pid; kill -INT {os.getpid()}; exec /bin/sleep 30")
+    assert stopped.value.code == 128 + number
     assert gone(int((tmp_path / "pid").read_text()))
 
 

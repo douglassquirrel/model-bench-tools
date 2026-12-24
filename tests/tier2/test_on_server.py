@@ -387,7 +387,7 @@ def test_an_exam_that_fails_on_the_server_is_said(bench, about, tmp_path, capsys
     assert bench.left() == [] and bench.records() == []
 
 
-@pytest.mark.parametrize("name, code", [("SIGINT", 130), ("SIGTERM", 143)])
+@pytest.mark.parametrize("name, code", [("SIGINT", 130), ("SIGTERM", 143), pytest.param("SIGHUP", 129, marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
 def test_a_run_that_is_stopped_leaves_nothing_on_the_server(bench, about, tmp_path, capsys, name,
                                                            code):
     about()
@@ -400,6 +400,47 @@ def test_a_run_that_is_stopped_leaves_nothing_on_the_server(bench, about, tmp_pa
     assert out.endswith(GONE[6:])
     assert bench.did() == ["about", "make", "put", "run", "tidy", "rm"]
     assert bench.left() == [] and bench.records() == [] and bench.results() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_run_whose_terminal_closes_leaves_nothing_on_the_server(bench, about, tmp_path, monkeypatch):
+    """The terminal is gone before the signal comes, so that not a word can be printed any more."""
+    about()
+    received(bench, tmp_path)
+    bench.steer("stop-me", f"{os.getpid()} SIGHUP")
+    ours, terminal = os.openpty()
+
+    def close_it():
+        heard = b""
+        while b"marking on the server" not in heard:
+            heard += os.read(ours, 1000)
+        os.close(ours)
+
+    closing = threading.Thread(target=close_it)
+    closing.start()
+    with open(terminal, "w", encoding="utf-8") as screen:
+        monkeypatch.setattr(sys, "stdout", screen)
+        monkeypatch.setattr(sys, "stderr", screen)
+        assert bench.exam("run", "A") == 129
+        monkeypatch.undo()
+    closing.join()
+    assert bench.did() == ["about", "make", "put", "run", "tidy", "rm"]
+    assert bench.left() == [] and bench.records() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_copy_is_removed_too_when_this_machine_fails(bench, about, tmp_path, monkeypatch):
+    from modelbenchtools import onserver
+
+    def full(*_arguments):
+        raise OSError(28, "No space left on device", "results")
+
+    about()
+    received(bench, tmp_path)
+    monkeypatch.setattr(onserver, "bring_in", full)
+    with pytest.raises(OSError):
+        bench.exam("run", "A")
+    assert bench.left() == [] and bench.records() == []
 
 
 def test_a_copy_that_cannot_be_removed_is_said_recorded_and_removed_by_clean(bench, about, tmp_path,

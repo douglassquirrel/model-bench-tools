@@ -198,9 +198,10 @@ def test_a_claude_that_never_ends_is_stopped_and_no_marks_are_written(marker, ca
     assert main(line, call_seconds=20) == 0
 
 
-def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker):
-    (marker / "stub" / "stop-me-1").write_text(f"{os.getpid()} TERM\n", encoding="utf-8")
-    with pytest.raises(SystemExit) as stopped:
-        main(["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")], call_seconds=20)
-    assert stopped.value.code == 143
+@pytest.mark.parametrize("name, code", [("TERM", 143), ("HUP", 129)])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker, capsys, name, code):
+    (marker / "stub" / "stop-me-1").write_text(f"{os.getpid()} {name}\n", encoding="utf-8")
+    assert main(["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")], call_seconds=20) == code
+    assert capsys.readouterr().err == "mark: stopped; no marks written.\n"
     assert is_gone(marker) and not list(marker.glob("marks.jsonl*"))

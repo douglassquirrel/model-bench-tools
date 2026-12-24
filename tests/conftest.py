@@ -4,6 +4,7 @@ model-bench's test bank (CLAUDE.md, rule L1)."""
 import contextlib
 import hashlib
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -37,6 +38,17 @@ def fixed_now():
 
 def sha256(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+@pytest.fixture(autouse=True)
+def a_hang_up_nobody_heeds_fails_the_test():
+    """Left alone, SIGHUP would end pytest; or, where pytest was started with it ignored, do nothing."""
+    def heard(_number, _frame):
+        raise AssertionError("SIGHUP, and nobody heeded it")
+
+    earlier = signal.signal(signal.SIGHUP, heard)
+    yield
+    signal.signal(signal.SIGHUP, earlier)
 
 
 @pytest.fixture

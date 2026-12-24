@@ -250,7 +250,7 @@ def test_the_claudes_money_does_not_stop_a_coder_nor_the_card_a_claude(bench):
     assert bench.replay("--tasks", "jam-jars", now=fixed_now) == 0
 
 
-@pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143)])
+@pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143), pytest.param("HUP", 129, marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
 def test_a_run_that_is_stopped_leaves_no_lmt_code_and_no_copy_and_carries_on(bench, capsys, signal, code):
     bench.steer("coder-stop-me-1", f"{os.getpid()} {signal}\n")
     began = time.monotonic()

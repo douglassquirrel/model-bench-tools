@@ -163,8 +163,9 @@ def mark_by_content(folder, letter, now, code=0):
 FIVE = ["Edit", "Glob", "Grep", "Read", "Write"]
 
 
-def said(usd=0.02, tools=FIVE, servers=(), subtype="success", start=True, message=True, end=True, model="claude-invented-1"):
-    """What a headless Claude prints: its start, one message, its result; of the shape seen by hand on 24 December 2026."""
+def said(usd=0.02, tools=FIVE, servers=(), subtype="success", start=True, message=True, end=True, model="claude-invented-1", before=""):
+    """What a headless Claude prints: its start, one message, its result; of the shape seen by hand on 24 December 2026. before: what comes
+    before all that."""
     lines = []
     if start:
         lines.append({"type": "system", "subtype": "init", "cwd": "/private/invented", "tools": list(tools),
@@ -177,7 +178,7 @@ def said(usd=0.02, tools=FIVE, servers=(), subtype="success", start=True, messag
                       "total_cost_usd": usd, "permission_denials": [{"tool_name": "Read"}],
                       "usage": {"input_tokens": 46, "cache_creation_input_tokens": 9492, "cache_read_input_tokens": 233270,
                                 "output_tokens": 3796}})
-    return "".join(json.dumps(line) + "\n" for line in lines)
+    return before + "".join(json.dumps(line) + "\n" for line in lines)
 
 
 def claude_will(bench, number, files=None, exit_code=None, **what):
