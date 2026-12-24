@@ -15,13 +15,13 @@ from dataclasses import dataclass, field
 TOOLS = ("Edit", "Glob", "Grep", "Read", "Write")
 
 
-def question(replay, past):
-    """All a Claude is sent on standard input, the same for every Claude."""
+def question(replay, past, faults=""):
+    """All a Claude is sent on standard input, the same for every Claude; for a mend, faults comes last."""
     parts = [replay.texts["wrapper.md"].strip(), past.text.strip(),
              "\n".join(["The files you may change:", *(f"- {name}" for name in past.task.may_change)])]
     if past.shown:
         parts.append("\n".join(["Other files that belong to the task:", *(f"- {name}" for name in past.shown)]))
-    return "\n\n".join(parts) + "\n"
+    return "\n\n".join([*parts, *filter(None, [faults.strip()])]) + "\n"
 
 
 def own_claude_md(past):

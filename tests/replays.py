@@ -119,7 +119,7 @@ FAULTS = "# What is still wrong\n\nThese tests should pass with the change, and 
 
 
 def marked_by_content(bench, monkeypatch):
-    """In place of exam on-server: GOOD passes, anything else has a fault. exam receive is the real one. bench.exam_ends holds the exits of
+    """In place of exam on-server: GOOD passes, anything else has a fault, in which its lines "# try ..." are named. exam receive is the real one. bench.exam_ends holds the exits of
     the markings that shall fail, by their number (1, 2, ...); bench.marked lists each marking's (task, letter)."""
     from modelbenchtools import replaymark
     from modelbenchtools.cli import main
@@ -143,11 +143,12 @@ def mark_by_content(folder, letter, now, code=0):
     from modelbenchtools.run import new_results_folder
 
     with open(os.path.join(folder, "attempts", letter, "jam", "spread.py"), encoding="utf-8") as handle:
-        passes = handle.read() == GOOD
+        text = handle.read()
+    passes = text == GOOD
     results = new_results_folder(folder, letter, now)
     if not passes:
         with open(os.path.join(results, "faults-for-the-maker.md"), "x", encoding="utf-8") as handle:
-            handle.write(FAULTS)
+            handle.write(FAULTS + "".join(line + "\n" for line in text.splitlines() if line.startswith("# try")))
     failing = {} if passes else {"tests/test_jars.py::test_jars[100-1]": "failed"}
     summary = {"letter": letter, "passes": passes,
                "suite": {"given": {"pass": ["one", "two"], "fail": failing, "unsteady": []}, "broken": {}, "problem": ""},

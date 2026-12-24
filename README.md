@@ -1020,9 +1020,8 @@ Give `mark sheets` `--id id`: `lmt-batch` and `yardstick` both name a question's
 replay FOLDER --work WORK [--dry-run] [--past-half] [--only MAKER...] [--tasks TASK...]
 ```
 
-**Being built. So far: every check, `--dry-run`, and every maker's first answers. Marking and mends are still to come.** When it
-is finished, every maker answers every past task, each answer is marked on a server by `exam`, and the faults go back to the maker for at
-most two mends. A maker is a **coder** (a model on the server's card, through in-house-tools' `lmt-code`) or a **claude** (a headless
+**Being built: it does the whole run; the table of its results is still to come, and no real model has been asked through it yet.** Every
+maker answers every past task, each answer is marked on a server by `exam`, and the faults go back to the maker for at most two mends. A maker is a **coder** (a model on the server's card, through in-house-tools' `lmt-code`) or a **claude** (a headless
 Claude Code that can read and edit files in one folder and do nothing else).
 
 FOLDER is only read:
@@ -1094,17 +1093,31 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **What a coder is sent** is what `lmt-code write` sends: the task's `task.md`, the module it may change and the files in `shown`. `lmt-code` runs in a
   fresh copy too, made a git checkout with one invented commit, since it asks that its files are committed. A module that does not parse or uses names defined nowhere is
   an answer all the same: the marking says what is wrong with it. An answer `lmt-code` could not use, asked twice, or one cut at its room, is the maker's own doing.
+- **The order:** a maker at a time; all its first answers, then their marks, then all first mends, their marks, and the second ones.
+- **Marking** is `exam receive` and `exam on-server run`, never on this machine, in a copy of the task's folder in `WORK/marking/TASK/`, each
+  answer under a letter of its own (`A`, `B`, `C` are the first maker's answer and mends, `D`, `E`, `F` the next one's). A run of its tests that
+  does not finish is a marking too.
+- **A mend** is asked for when a given test fails, something that passed before is broken, or the answer cannot be used; never because a
+  kept-back test fails: the maker is not told there are any. What a maker is sent is kept in `WORK/faults/MAKER/TASK-N.md`: `mend.md`, then the
+  faults file `exam` makes for the maker, or why the answer could not be used. Nothing else of the marking goes to a maker.
+  - A Claude is a fresh one, in a fresh copy that holds its own last answer, and is sent the first question again, then that file.
+  - A coder is asked by `lmt-code mend`. From an answer `lmt-code` could not use, or one that does not parse, it cannot mend: then the coder goes
+    on from its answer before that, or from the module as it was in the tree, and is told so. That uses up a turn, as for any maker.
 - **Not done is not wrong.** A Claude's call that ends in an error, gives no result in 30 minutes, reaches its cap or is cut, and a coder's job that never ran, was
   stopped at its limit or lost its connection, is held against no maker: it is said, and asked again
-  when the same command is run again. What is done is never asked again. After two bad ends in a row it stops.
+  when the same command is run again. What is done is never asked again. After two bad ends in a row it stops. A marking that did not come home
+  is not done either, and is done again without asking the maker.
+- **Carrying on:** cut at any moment, `replay` ends, when the same command is run again, as if it had never been cut. A Claude's call that was cut
+  is asked, and paid for, again.
 - **The money:** `WORK/money.jsonl` has a line before each call and one after it; a call that was cut counts at its cap. At half of `USD_CEILING` it stops
   (exit 29) and goes on only with `--past-half`; it begins no call whose cap would pass the ceiling (exit 30). Claude Code can pass a call's cap by a
   little, in its last turn.
 - **The card's time** is kept the same way, in `WORK/card.jsonl`, with `CARD_SECONDS_CEILING`. A job counts what the card ran for it, or what its answer took where `lmt-code`
   did not see the times. One whose connection was lost counts its whole `LIMIT_NAME`, though its answer is brought home by the next run. `lmt-code` may ask once more by
   itself, so a call can take longer than its limit. `--past-half` is for both ceilings.
-- `WORK/steps.jsonl` has a line for each answer: when, how long, how often asked, the command, and from the maker's own record the model, settings, tokens and
-  cost, a coder's wait for the card apart from its running. The records are in `WORK/answers/MAKER/`.
+- `WORK/steps.jsonl` has a line for each answer and one for each marking. Of an answer: when, how long, how often asked, the command, and from the maker's own record the model, settings, tokens and
+  cost, a coder's wait for the card apart from its running. The records are in `WORK/answers/MAKER/`. Of a marking: when, how long, whether it
+  passes, the counts of the given and the kept-back tests, what broke, the form, and where the results are.
 - **`--dry-run`** reaches the server, through server-tools, to ask what it is and what services it has. It asks no maker anything, and sends
   and writes nothing. From an invented replay of two tasks (24 December 2026; the commands, which are shown in full, cut here):
 
@@ -1242,7 +1255,8 @@ has passed.
 | 20 | server-tools, `lmt-code`, its profiles file or Claude Code is not there, or `lmt-code` is in no git checkout | as the message says |
 | 22, 23 | server-tools refused the server or its settings; the server cannot be reached | see the message above it; `replay` never starts a server |
 | 25 | the server would mark otherwise than this checkout, or a coder's service is not there or not usable | as the message says |
-| 26 | some answers are not done, or two calls in a row ended badly | read the reasons, and run the same command again |
+| 26 | some answers or markings are not done, or two in a row ended badly | read the reasons, and run the same command again |
+| 27 | the copy an answer was marked in, with the kept-back tests, may still be on the server | once the server can be reached, run the same command again: it removes that copy before it marks |
 | 28 | the replay in WORK began with something else: a release, a setting, a task or a text changed | put it back as it was, or begin again with a new `--work` |
 | 29 | half of `USD_CEILING` is spent, or of `CARD_SECONDS_CEILING` used | the same command with `--past-half` |
 | 30 | the next call could pass `USD_CEILING`, or the next job `CARD_SECONDS_CEILING` | raise it, if you mean to |
@@ -1283,8 +1297,9 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   it was started in, what that folder held and its standard input, and answers from a canned reply.
   It also numbers its runs and keeps each run's records apart (`args-N.log`, `stdin-N.txt`, …), with
   a reply or an exit for run N if one is given, for `test_yardstick.py`.
-  `test_replay.py`, `test_replay_claude.py` and `test_replay_coder.py` run `replay` on `tests/replays.py`'s invented replay, against those stand-ins,
-  `tests/stubs/git` and `tests/stubs/in-house-tools/lmt-code`.
+  `test_replay.py`, `test_replay_claude.py`, `test_replay_coder.py` and `test_replay_mark.py` run `replay` on `tests/replays.py`'s invented replay,
+  against those stand-ins, `tests/stubs/git` and `tests/stubs/in-house-tools/lmt-code`. One test cuts a whole replay at every moment there is, in
+  turn, and runs it again.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
@@ -1519,8 +1534,9 @@ repository's task has been tried yet.
   apart from those that are not steady, and `summary.json` has them as `skipped`. An answer's `summary.json` gives `attempt` as its folder
   in the test folder, `attempts/A`, never the server's. Proofs made before still count. The marking code for a task on a tree changed:
   install this release on a server before using `exam on-server` with it.
-- 24 December 2026: `replay`, begun: past coding tasks through several makers. So far: every check, `--dry-run`, and the
-  every maker's first answers. No real model has been asked through it yet.
+- 24 December 2026: `replay`, begun: past coding tasks through several makers. It makes every check,
+  asks every maker, marks each answer on a server and asks for the mends; the table of the results is still to come. No real model has been asked
+  through it yet.
 
 ## Contributing
 

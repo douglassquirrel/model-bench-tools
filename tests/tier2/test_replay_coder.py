@@ -14,6 +14,7 @@ from replays import (
     coder_runs,
     coder_will,
     make_bench,
+    marked_by_content,
     write_conf,
 )
 from tasks import BEFORE, GOOD
@@ -23,7 +24,10 @@ FIXED = {"jam/spread.py": GOOD}
 
 @pytest.fixture
 def bench(tmp_path, monkeypatch):
-    return make_bench(tmp_path, monkeypatch)
+    made = make_bench(tmp_path, monkeypatch)
+    marked_by_content(made, monkeypatch)
+    write_conf(made.folder, MENDS="0")
+    return made
 
 
 def ask(bench, *arguments):
@@ -31,8 +35,10 @@ def ask(bench, *arguments):
 
 
 def steps(bench):
+    """The answers on record; their markings are test_replay_mark.py's."""
     path = bench.work / "steps.jsonl"
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    found = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    return [step for step in found if step["do"] == "ask"]
 
 
 def card(bench):
@@ -45,7 +51,6 @@ def seen(bench, name, number):
     return (bench.stub / f"coder-{name}-{number}.log").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_is_asked_each_task_once_and_the_claudes_after_it(bench, capsys):
     for number in (1, 2):
         coder_will(bench, number)
@@ -159,7 +164,6 @@ def test_a_module_given_back_as_it_was_changes_nothing(bench):
     assert steps(bench)[0]["cannot_be_used"] == "it changes nothing"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code, seconds, words", [
     (2, 0, "it did not take the command"), (10, 0, "its profiles file or its service is not right"),
     (11, 0, "a file it was given is not right"), (12, 0, "the server's settings are not right"),

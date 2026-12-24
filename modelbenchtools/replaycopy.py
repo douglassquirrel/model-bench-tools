@@ -23,6 +23,15 @@ def _open_up(folder):
                 os.chmod(path, os.stat(path).st_mode | (0o700 if name in folders else 0o200))
 
 
+def remove(path):
+    """A file, or a folder with all that is in it, though it be closed to writing."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        _open_up(path)
+        shutil.rmtree(path)
+    else:
+        os.remove(path)
+
+
 @contextlib.contextmanager
 def fresh_copy(task):
     """A new copy of the tree, and nothing else of the task, in a folder of its own away from every project; removed at the end."""
@@ -34,8 +43,7 @@ def fresh_copy(task):
         yield copy
     finally:
         with _unstoppable():
-            _open_up(outside)
-            shutil.rmtree(outside)
+            remove(outside)
 
 
 def _files(folder):
@@ -62,6 +70,15 @@ def changes(tree, copy):
     changed = [name for name in after
                if name not in before or not _same(os.path.join(tree, name), os.path.join(copy, name))]
     return sorted(changed), sorted(before - after)
+
+
+def lay_over(copy, arrived, letter, names):
+    """Those of the files names that this answer changed, put into the copy as it had them."""
+    for name in names:
+        source, path = os.path.join(arrived, letter, name), os.path.join(copy, name)
+        if os.path.isfile(source):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            shutil.copyfile(source, path)
 
 
 def put_in_place(copy, names, arrived, letter):

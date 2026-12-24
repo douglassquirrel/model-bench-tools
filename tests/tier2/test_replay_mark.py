@@ -70,7 +70,6 @@ def stdin(bench, number):
     return (bench.stub / f"stdin-{number}.txt").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_answer_is_marked_and_one_that_passes_gets_no_mend(bench, capsys):
     for number in (1, 2):
         coder_will(bench, number)
@@ -90,7 +89,6 @@ def test_every_answer_is_marked_and_one_that_passes_gets_no_mend(bench, capsys):
     assert "nothing left to do: every answer is in and marked; USD 0.04" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_with_faults_is_mended_at_most_twice(bench, capsys):
     for number in (1, 2, 3):
         claude_will(bench, number, FAULTY)
@@ -104,7 +102,6 @@ def test_an_answer_with_faults_is_mended_at_most_twice(bench, capsys):
     assert "3 answers asked for and 3 marked, nothing left to do" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_mended_right_is_not_mended_again(bench):
     claude_will(bench, 1, FAULTY)
     claude_will(bench, 2, RIGHT)
@@ -113,7 +110,6 @@ def test_an_answer_mended_right_is_not_mended_again(bench):
     assert [step["passes"] for step in steps(bench) if step["do"] == "mark"] == [False, True]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_first_answers_are_all_marked_before_any_mend(bench):
     for number, files in enumerate((FAULTY, FAULTY, RIGHT, RIGHT), start=1):
         claude_will(bench, number, files)
@@ -122,7 +118,6 @@ def test_first_answers_are_all_marked_before_any_mend(bench):
         (number, do, task) for number in (0, 1) for do in ("ask", "mark") for task in ("jam-jars", "jam-lids")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_mends_an_answer_is_marked_and_that_is_all(bench, capsys):
     write_conf(bench.folder, MENDS="0")
     claude_will(bench, 1, FAULTY)
@@ -131,7 +126,6 @@ def test_with_no_mends_an_answer_is_marked_and_that_is_all(bench, capsys):
     assert "small jam-jars: marked: it has faults\n" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_claude_mends_its_own_last_answer_and_is_sent_exactly_this(bench):
     claude_will(bench, 1, FAULTY)
     claude_will(bench, 2, RIGHT)
@@ -147,7 +141,6 @@ def test_a_claude_mends_its_own_last_answer_and_is_sent_exactly_this(bench):
     assert steps(bench)[2]["record"] == "answers/small/jam-jars/1-call-1.jsonl"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("files, why", [
     ({}, "it changes nothing."),
     ({"jam/spread.py": WRONG, "jam/other.py": "x = 1\n"},
@@ -165,6 +158,25 @@ def test_an_answer_that_cannot_be_used_is_not_marked_and_goes_back_with_the_reas
     assert not (saw / "other.py").exists()
 
 
+def test_a_second_mend_is_of_the_first_ones_answer_and_faults(bench):
+    for number in (1, 2):
+        claude_will(bench, number, {"jam/spread.py": f"{WRONG}# try {number}\n"})
+    claude_will(bench, 3, RIGHT)
+    bench.steer("look-3", "")
+    assert small(bench) == 0
+    assert (bench.stub / "saw-3" / "jam" / "spread.py").read_text(encoding="utf-8") == f"{WRONG}# try 2\n"
+    assert faults(bench, "small", 2) == f"{MEND}{FAULTS}# try 2\n"
+
+
+def test_a_second_mend_of_an_answer_that_could_not_be_used_says_why_that_one_could_not(bench):
+    claude_will(bench, 1, {"jam/other.py": "x = 1\n"})
+    claude_will(bench, 2, {})
+    claude_will(bench, 3, RIGHT)
+    assert small(bench) == 0
+    assert "it changes jam/other.py" in faults(bench, "small", 1)
+    assert "it changes nothing" in faults(bench, "small", 2)
+
+
 def rounds(bench, number):
     return (bench.stub / f"coder-rounds-{number}.log").read_text(encoding="utf-8").split()
 
@@ -173,7 +185,6 @@ def coder_round(bench, number):
     return (bench.work / "answers" / "flash" / "jam-jars" / f"round-{number}" / "spread.py").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_coder_mends_by_lmt_code_from_its_last_round(bench):
     coder_will(bench, 1, module=WRONG)
     coder_will(bench, 2, mended=1)
@@ -189,7 +200,6 @@ def test_the_coder_mends_by_lmt_code_from_its_last_round(bench):
     assert (bench.work / "answers/flash/jam-jars-1-call-1.txt").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_whose_answer_could_not_be_used_mends_from_the_trees_module(bench):
     why = "lmt-code could not use it, asked twice: it has no marks"
     coder_will(bench, 1, module=None, exit_code=20, usable=False, parses=None, unusable="it has no marks")
@@ -201,7 +211,6 @@ def test_a_coder_whose_answer_could_not_be_used_mends_from_the_trees_module(benc
     assert [step["do"] for step in steps(bench)] == ["ask", "ask", "mark"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_whose_module_does_not_parse_mends_from_the_one_before_it(bench):
     coder_will(bench, 1, module=WRONG)
     coder_will(bench, 2, module="def (:\n", exit_code=21, parses=False, mended=1)
@@ -215,7 +224,15 @@ def test_a_coder_whose_module_does_not_parse_mends_from_the_one_before_it(bench)
     assert len(bench.marked) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_coder_that_gave_the_module_back_as_it_was_mends_that_and_not_its_answer_before(bench):
+    coder_will(bench, 1, module=WRONG)
+    coder_will(bench, 2, module=BEFORE, mended=1)
+    coder_will(bench, 3, mended=2)
+    assert flash(bench) == 0
+    assert faults(bench, "flash", 2) == f"{MEND}# What is still wrong\n\nYour last answer could not be used: it changes nothing.\n"
+    assert coder_round(bench, 2) == BEFORE
+
+
 def test_a_round_a_cut_run_left_is_not_mended_in_its_turn(bench):
     coder_will(bench, 1, module=WRONG)
     coder_will(bench, 2, module=None, exit_code=17, record=False)
@@ -226,7 +243,6 @@ def test_a_round_a_cut_run_left_is_not_mended_in_its_turn(bench):
     assert rounds(bench, 3) == ["round-1"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_that_says_it_answered_and_left_no_module_is_not_done(bench, capsys):
     coder_will(bench, 1, module=None, exit_code=0)
     assert flash(bench) == 26
@@ -234,7 +250,6 @@ def test_a_coder_that_says_it_answered_and_left_no_module_is_not_done(bench, cap
     assert steps(bench) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_kept_of_a_marking(bench):
     claude_will(bench, 1, FAULTY)
     claude_will(bench, 2, RIGHT)
@@ -251,7 +266,6 @@ def test_what_is_kept_of_a_marking(bench):
     assert steps(bench)[3]["faults"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_of_its_tests_that_does_not_finish_is_a_marking(bench):
     claude_will(bench, 1, FAULTY)
     claude_will(bench, 2, RIGHT)
@@ -260,7 +274,6 @@ def test_a_run_of_its_tests_that_does_not_finish_is_a_marking(bench):
     assert steps(bench)[1]["exit"] == 5 and claude_runs(bench) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_given_test_that_is_only_unsteady_is_no_reason_for_a_mend(bench, monkeypatch, capsys):
     from modelbenchtools import replaymark
 
@@ -280,7 +293,6 @@ def test_a_given_test_that_is_only_unsteady_is_no_reason_for_a_mend(bench, monke
     assert "small jam-jars: marked: no fault, but a given test is unsteady\n" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", [2, 3, 4, 20, 22, 23, 24, 25, 26])
 def test_a_marking_that_ends_badly_is_not_done_and_done_by_the_next_run(bench, capsys, code):
     claude_will(bench, 1, FAULTY)
@@ -298,7 +310,6 @@ def test_a_marking_that_ends_badly_is_not_done_and_done_by_the_next_run(bench, c
     assert done(bench)[3:] == [("small", 0, "mark", "jam-jars"), ("small", 1, "ask", "jam-jars"), ("small", 1, "mark", "jam-jars")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_markings_in_a_row_that_end_badly_stop_the_replay(bench, capsys):
     write_conf(bench.folder, MAKERS="flash small big", KIND_big="claude", MODEL_big="claude-invented-2", EFFORT_big="high", CALL_USD_big="0.25")
     claude_will(bench, 1, RIGHT)
@@ -310,7 +321,6 @@ def test_two_markings_in_a_row_that_end_badly_stop_the_replay(bench, capsys):
                                        "run the same command again.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_copy_left_on_the_server_stops_the_replay_at_once(bench, capsys):
     for number in (1, 2):
         claude_will(bench, number, RIGHT)
@@ -319,11 +329,10 @@ def test_a_copy_left_on_the_server_stops_the_replay_at_once(bench, capsys):
     assert len(bench.marked) == 1
     assert capsys.readouterr().err == (
         "replay: small jam-jars: the copy it was marked in, with the kept-back tests, may still be on the server (exam's message above says "
-        "where). Once the server can be reached, run the same command again: it removes that copy first.\n")
+        "where). Once the server can be reached, run the same command again: it removes that copy before it marks.\n")
     assert small(bench, tasks=("jam-jars", "jam-lids")) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", [130, 143])
 def test_a_marking_that_is_stopped_stops_the_replay(bench, capsys, code):
     claude_will(bench, 1, RIGHT)
@@ -335,7 +344,6 @@ def test_a_marking_that_is_stopped_stops_the_replay(bench, capsys, code):
     assert claude_runs(bench) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marking_with_no_results_is_not_done(bench, monkeypatch, capsys):
     from modelbenchtools import replaymark
 
@@ -346,7 +354,6 @@ def test_a_marking_with_no_results_is_not_done(bench, monkeypatch, capsys):
     assert "small jam-jars: not marked: exam on-server brought no results home\n" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_exam_will_not_take_is_not_marked(bench, capsys):
     claude_will(bench, 1, RIGHT, end=True)
     bench.exam_ends[1] = 23
@@ -359,7 +366,6 @@ def test_an_answer_exam_will_not_take_is_not_marked(bench, capsys):
     assert "small jam-jars: not marked: exam receive ended with exit 3 (see its message above)\n" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_a_cut_run_left_of_an_answers_marking_is_taken_out_first(bench):
     claude_will(bench, 1, RIGHT)
     bench.exam_ends[1] = 23
@@ -373,7 +379,6 @@ def test_what_a_cut_run_left_of_an_answers_marking_is_taken_out_first(bench):
     assert sorted(os.listdir(attempts)) == ["D", "D.received.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_marking_folder_is_the_task_with_its_proof_and_the_replays_own_folder_is_not_touched(bench):
     task = bench.folder / "tasks" / "jam-jars"
     write(task, {"results/A/20261201T000000Z/summary.json": "{}", "notes.md": "ours\n", "tree/__pycache__/x.pyc": "x"})
@@ -393,14 +398,23 @@ def test_the_marking_folder_is_the_task_with_its_proof_and_the_replays_own_folde
     assert {str(path): path.lstat().st_mtime_ns for path in bench.folder.rglob("*")} == before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_marking_folder_that_a_cut_run_left_half_made_is_made_anew(bench):
+    write(bench.work / "marking" / "jam-jars.new", {"tree/jam/spread.py": "half"})
+    (bench.work / "marking").rename(bench.stub / "left")
+    claude_will(bench, 1, RIGHT, exit_code=1, start=False, message=False, end=False)
+    assert small(bench) == 26
+    (bench.stub / "left").rename(bench.work / "marking")
+    claude_will(bench, 2, RIGHT)
+    assert small(bench) == 0
+    assert os.listdir(bench.work / "marking") == ["jam-jars"]
+
+
 def test_an_answer_not_done_keeps_its_marking_and_mends_waiting(bench):
     claude_will(bench, 1, exit_code=1, start=False, message=False, end=False)
     assert small(bench) == 26
     assert steps(bench) == [] and bench.marked == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_money_is_looked_at_before_each_mend(bench, capsys):
     write_conf(bench.folder, USD_CEILING="1")
     claude_will(bench, 1, FAULTY, usd=0.5)
@@ -472,7 +486,6 @@ def what_there_is(work):
                   for part in ("arrived", "faults") for path in sorted((work / part).rglob("*")) if path.is_file()}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, monkeypatch):
     from modelbenchtools import replayclaude, replaycoder, replaymark, replayrun, replaysteps
     from modelbenchtools.replayfolder import read_replay
@@ -500,6 +513,7 @@ def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, m
         return around
 
     monkeypatch.setattr(replaycoder, "make_checkout", lambda copy: None)
+    monkeypatch.setattr(os, "fsync", lambda handle: None)
     monkeypatch.setattr(replaycoder, "_run", may_be_cut(coder.run))
     monkeypatch.setattr(replayclaude, "ask", may_be_cut(claude.ask))
     monkeypatch.setattr(replaymark, "exam", may_be_cut(replaymark.exam))
@@ -528,10 +542,8 @@ def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, m
         assert what_there_is(work) == wanted, number
         assert sorted(before[0] + after[0]) == sorted(coders), number
         assert len(claudes) <= len(before[1] + after[1]) <= len(claudes) + 1, number
-        shutil.rmtree(work / "marking")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_real_exam_marks_on_the_server_and_no_kept_back_name_reaches_a_maker(tmp_path, monkeypatch, capsys):
     from modelbenchtools.cli import main
 
@@ -567,7 +579,6 @@ def test_the_real_exam_marks_on_the_server_and_no_kept_back_name_reaches_a_maker
     assert os.listdir(bench.stub / "server/data/work/model-bench-tools/rounds") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_exam_is_run_by_its_own_command_line(tmp_path, capsys):
     from modelbenchtools.replaymark import exam
 

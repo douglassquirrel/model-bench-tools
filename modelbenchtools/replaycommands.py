@@ -43,6 +43,11 @@ class Answers:
         """What the maker is sent for that mend: mend.md, then the faults exam made for it."""
         return os.path.join(self.work, "faults", self.maker.name, f"{self.past.name}-{number}.md")
 
+    @property
+    def coder_out(self):
+        """lmt-code's own folder for this maker and task, all its rounds."""
+        return os.path.join(self.work, "answers", self.maker.name, self.past.name)
+
     def coder(self, number):
         """lmt-code's line, run in the copy, so that the paths the coder reads are the tree's own."""
         machine, task = self.machine, self.past.task
@@ -56,7 +61,7 @@ class Answers:
         line += ["--profiles", self.conf.lmt_profiles]
         for word in self.maker.sampling:
             line += ["--sampling", word]
-        line += ["--out", os.path.join(self.work, "answers", self.maker.name, self.past.name)]
+        line += ["--out", self.coder_out]
         return line + (["--faults", self.faults(number)] if number else [])
 
     def claude(self, own_claude_md):

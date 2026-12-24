@@ -1,5 +1,5 @@
 """replay: past coding tasks through several makers, each answer marked on a server and mended at most twice (PLAN.md,
-"replay"). So far its checks, its dry run and every maker's first answers."""
+"replay")."""
 
 import argparse
 import os
@@ -24,7 +24,7 @@ def _parser():
         prog="replay", allow_abbrev=False,
         description="Put past coding tasks to several makers (in-house-tools' coder, or a headless Claude held to one folder), "
         "mark every answer on a server with exam, and give the faults back for at most two mends. Run again, "
-        "it carries on. So far: the checks, --dry-run, and every maker's first answers.")
+        "it carries on.")
     parser.add_argument("folder", metavar="FOLDER", help="replay.conf, tasks/, wrapper.md and mend.md (only read)")
     parser.add_argument("--work", metavar="WORK", required=True,
                         help="the replay's own folder: new, or as an earlier run left it. It names the makers")
@@ -139,11 +139,11 @@ def _dry_run(replay, found, work, machine):
     print("nothing was asked, sent or written (a dry run)")
 
 
-def _run(replay, found, work, machine, arguments, now, call_seconds):
+def _run(replay, found, work, server, home, arguments, now, call_seconds):
     try:
         with only_run(work):
             begin(work, as_begun(replay, found), now().strftime("%Y-%m-%dT%H:%M:%SZ"))
-            run(replay, machine, work, now, arguments.past_half, call_seconds)
+            run(replay, server.machine, work, home, now, arguments.past_half, call_seconds)
     except OSError as error:
         raise ExamError(f"cannot write {error.filename}: {error.strerror}.", 2) from None
 
@@ -160,7 +160,7 @@ def _replay(arguments, home, now, call_seconds):
     if arguments.dry_run:
         _dry_run(replay, found, work, server.machine)
     else:
-        _run(replay, found, work, server.machine, arguments, now, call_seconds)
+        _run(replay, found, work, server, home, arguments, now, call_seconds)
     return 0
 
 

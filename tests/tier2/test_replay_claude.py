@@ -11,7 +11,16 @@ from datetime import datetime, timezone
 
 import pytest
 from conftest import fixed_now
-from replays import CLAUDE, FIVE, claude_runs, claude_will, make_bench, prove, write_conf
+from replays import (
+    CLAUDE,
+    FIVE,
+    claude_runs,
+    claude_will,
+    make_bench,
+    marked_by_content,
+    prove,
+    write_conf,
+)
 from tasks import GOOD, write
 
 LIMITS = ["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--permission-prompts", "none",
@@ -21,7 +30,10 @@ FIXED = {"jam/spread.py": GOOD}
 
 @pytest.fixture
 def bench(tmp_path, monkeypatch):
-    return make_bench(tmp_path, monkeypatch)
+    made = make_bench(tmp_path, monkeypatch)
+    marked_by_content(made, monkeypatch)
+    write_conf(made.folder, MENDS="0")
+    return made
 
 
 def ask(bench, *arguments, **keywords):
@@ -29,8 +41,10 @@ def ask(bench, *arguments, **keywords):
 
 
 def steps(bench):
+    """The answers on record; their markings are test_replay_mark.py's."""
     path = bench.work / "steps.jsonl"
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    found = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    return [step for step in found if step["do"] == "ask"]
 
 
 def spent(bench):
@@ -57,7 +71,6 @@ def is_gone(bench, number):
     return False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_claude_is_asked_each_task_once_in_order(bench, capsys):
     two_claudes(bench)
     for number in (1, 2, 3, 4):
@@ -187,7 +200,6 @@ def test_an_answer_that_cannot_be_used_is_the_makers_own_and_is_not_asked_again(
     assert claude_runs(bench) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ends, why, usd", [
     ({"exit_code": 1, "start": False, "message": False, "end": False}, "Claude Code ended with exit 1 and no result (claude: the stand-in was told to fail)", 0.5),
     ({"end": False}, "Claude Code ended with exit 0 and no result", 0.5),
@@ -283,7 +295,6 @@ def test_a_replay_with_nothing_left_to_ask_does_not_stop_at_half(bench):
     assert ask(bench, "--tasks", "jam-jars") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143)])
 def test_a_run_that_is_stopped_leaves_no_claude_and_no_copy_and_carries_on(bench, capsys, signal, code):
     claude_will(bench, 1, FIXED)
@@ -325,7 +336,7 @@ def test_a_calls_cap_may_be_raised_in_the_middle(bench):
     claude_will(bench, 1, FIXED)
     claude_will(bench, 2, FIXED)
     assert ask(bench, "--tasks", "jam-jars") == 0
-    write_conf(bench.folder, CALL_USD_small="0.75")
+    write_conf(bench.folder, CALL_USD_small="0.75", MENDS="0")
     assert ask(bench) == 0
     assert seen(bench, "args", 2).endswith("--max-budget-usd\n0.75\n")
 

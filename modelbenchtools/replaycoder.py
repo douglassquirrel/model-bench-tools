@@ -6,17 +6,21 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
+from modelbenchtools.replaycopy import remove
 
 GIT = "git"
 # lmt-code's exits, from its README. Those that wrote a changed module: what is wrong with it is for the marking to say.
 ANSWERED = (0, 21, 27)
 CANNOT_BE_USED, CUT_OR_FAILED = 20, 3
+# Those whose module lmt-code can mend: one that does not parse (21) it cannot.
+CAN_BE_MENDED = (0, 27)
 # Those with no answer, which are no maker's failure: why, and whether a job may have run on the card.
 NOT_DONE = {
     2: ("it did not take the command", False),
@@ -33,6 +37,7 @@ NOT_DONE = {
 }
 UNKNOWN = ("it ended with an exit replay does not know", True)
 _AT = "2000-01-01T00:00:00Z"
+_ROUND = re.compile(r"round-([0-9]+)")
 
 
 @dataclass
@@ -63,6 +68,36 @@ def make_checkout(copy):
         if code != 0:
             raise ExamError(f"its copy could not be made a git checkout, which lmt-code needs (git {words[0]} failed). Nothing was "
                             "asked.", 20)
+
+
+def can_be_mended(asked):
+    """Whether lmt-code can mend this answer. asked: what was kept of asking for it."""
+    return asked["exit"] in CAN_BE_MENDED
+
+
+def _module_to_mend(answers, number, asked):
+    """The path of the maker's last answer before this mend that can be mended, or of the tree's own module. asked: what was kept of each
+    answer before it, the first one first."""
+    module = answers.past.task.may_change[0]
+    for earlier in reversed(range(number)):
+        if can_be_mended(asked[earlier]):
+            if asked[earlier]["changed"]:
+                return os.path.join(answers.work, "arrived", answers.past.name, answers.letter(earlier), module)
+            break
+    return os.path.join(answers.past.task.tree, module)
+
+
+def prepare_mend(answers, number, asked):
+    """lmt-code mends the newest round in its --out: made the one before this mend, with the module to be mended in it. A later one is what a run
+    that was cut left; its answer is at home still, and is not asked for twice."""
+    out = answers.coder_out
+    for name in os.listdir(out) if os.path.isdir(out) else []:
+        found = _ROUND.fullmatch(name)
+        if found and int(found.group(1)) > number:
+            remove(os.path.join(out, name))
+    target = os.path.join(out, f"round-{number}", os.path.basename(answers.past.task.may_change[0]))
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copyfile(_module_to_mend(answers, number, asked), target)
 
 
 def _run(line, copy, said):
@@ -124,7 +159,7 @@ def ask(answers, number, copy, said):
     """Asks for the first answer (number 0) or a mend, in copy, which is a checkout already; the changed module is put in copy. said: the
     file lmt-code's words go to."""
     line = answers.coder(number)
-    out, module = line[line.index("--out") + 1], answers.past.task.may_change[0]
+    out, module = answers.coder_out, answers.past.task.may_change[0]
     record = os.path.join(out, "record.jsonl")
     before = len(_lines(record))
     code = _run(line, copy, said)
@@ -134,7 +169,11 @@ def ask(answers, number, copy, said):
     last = asked[-1] if asked else {}
     if code in ANSWERED:
         ended.card = _card(new, False)
-        shutil.copyfile(os.path.join(out, f"round-{number + 1}", os.path.basename(module)), os.path.join(copy, module))
+        changed = os.path.join(out, f"round-{number + 1}", os.path.basename(module))
+        if os.path.isfile(changed):
+            shutil.copyfile(changed, os.path.join(copy, module))
+        else:
+            ended.problem = f"it left no changed module (lmt-code exit {code}{_last_words(said)})"
     elif code == CANNOT_BE_USED:
         ended.card = _card(new, False)
         ended.unusable = f"lmt-code could not use it, asked twice: {last.get('unusable') or 'see its words'}"

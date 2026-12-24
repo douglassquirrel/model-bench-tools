@@ -1,5 +1,4 @@
-"""A replay's run: each step that is still to be done, in order, and on record when it has ended (PLAN.md, "replay"). So far
-every maker's first answers."""
+"""A replay's run: each step that is still to be done, in order, and on record when it has ended (PLAN.md, "replay")."""
 
 from __future__ import annotations
 
@@ -12,15 +11,15 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Callable
 
-from modelbenchtools import replayclaude, replaycoder
+from modelbenchtools import replayclaude, replaycoder, replaymark
 from modelbenchtools.errors import ExamError
 from modelbenchtools.onserver import _Stopped
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
-from modelbenchtools.replaycopy import changes, fresh_copy, put_in_place
+from modelbenchtools.replaycopy import changes, fresh_copy, lay_over, put_in_place
 from modelbenchtools.replayfolder import Replay
 from modelbenchtools.replaymoney import Money, card_seconds
-from modelbenchtools.replaysteps import ASK, LOCK, Record, in_order
+from modelbenchtools.replaysteps import ASK, LOCK, MARK, Record, in_order
 from modelbenchtools.roundconf import Machine
 
 # The longest a Claude may take over one answer, in seconds: a call whose connection has died never ends by itself.
@@ -66,10 +65,14 @@ class Run:
     replay: Replay
     machine: Machine
     work: str
+    home: str
     now: Callable[[], datetime]
     past_half: bool = False
     call_seconds: float = CALL_SECONDS
     not_done: list[str] = field(default_factory=list)
+    # By kind of step: how many were done in this run, and how many of the last ones ended badly.
+    ended: dict[str, int] = field(default_factory=lambda: {ASK: 0, MARK: 0})
+    in_a_row: dict[str, int] = field(default_factory=lambda: {ASK: 0, MARK: 0})
 
     def __post_init__(self):
         self.record, self.money, self.card = Record(self.work), Money(self.work), card_seconds(self.work)
@@ -100,14 +103,14 @@ class Run:
         os.makedirs(os.path.dirname(os.path.join(self.work, kept)), exist_ok=True)
         return kept
 
-    def _claude(self, who, answers, copy):
+    def _claude(self, who, answers, copy, number, faults):
         maker, past = answers.maker, answers.past
-        call = self.money.begin(maker.name, 0, past.name, maker.call_usd)
-        times = self.money.times(maker.name, 0, past.name)
-        kept = self._kept_at(answers, os.path.join(past.name, f"0-call-{times}"))
+        call = self.money.begin(maker.name, number, past.name, maker.call_usd)
+        times = self.money.times(maker.name, number, past.name)
+        kept = self._kept_at(answers, os.path.join(past.name, f"{number}-call-{times}"))
         own = replayclaude.own_claude_md(past)
         ended = replayclaude.ask(answers.claude(own), copy, os.path.join(self.work, kept),
-                                 replayclaude.question(self.replay, past), maker.call_usd, self.call_seconds)
+                                 replayclaude.question(self.replay, past, faults), maker.call_usd, self.call_seconds)
         if ended.usd is not None:
             self.money.end(call, ended.usd)
         if ended.other_tools:
@@ -120,85 +123,150 @@ class Run:
                      {"asked": times, "seconds": ended.seconds, "sent": answers.claude(OWN_CLAUDE_MD if own else ""),
                       "record": kept + ".jsonl", **replayclaude.of_the_record(ended)})
 
-    def _coder(self, who, answers, copy):
+    def _coder(self, who, answers, copy, number):
         maker, past = answers.maker, answers.past
         try:
             replaycoder.make_checkout(copy)
         except ExamError as error:
             raise ExamError(f"{who}: {error.message}", error.code) from None
-        call = self.card.begin(maker.name, 0, past.name, str(maker.limit_seconds))
-        times = self.card.times(maker.name, 0, past.name)
-        said, began = self._kept_at(answers, f"{past.name}-0-call-{times}.txt"), time.monotonic()
-        ended = replaycoder.ask(answers, 0, copy, os.path.join(self.work, said))
+        call = self.card.begin(maker.name, number, past.name, str(maker.limit_seconds))
+        times = self.card.times(maker.name, number, past.name)
+        said, began = self._kept_at(answers, f"{past.name}-{number}-call-{times}.txt"), time.monotonic()
+        ended = replaycoder.ask(answers, number, copy, os.path.join(self.work, said))
         seconds = round(time.monotonic() - began, 3)
         if ended.card is not None:
             self.card.end(call, ended.card)
         waited = ended.kept["waited"]
         return Taken(ended.problem, False, ended.unusable, f"{int(self.card.cost_of(call))} seconds of the card"
                      + (f" ({int(waited)} waiting for it)" if waited is not None else ""),
-                     {"asked": times, "seconds": seconds, "sent": answers.coder(0),
+                     {"asked": times, "seconds": seconds, "sent": answers.coder(number),
                       "record": os.path.join("answers", maker.name, past.name, "record.jsonl"), **ended.kept})
 
-    def _ask(self, step, answers):
+    def _stamp(self):
+        return self.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _before(self, step, answers, copy):
+        """For a mend: what the maker is sent of its last answer's marking, and that answer put where it will find it. For a first answer nothing."""
+        number = step.round
+        if not number:
+            return ""
+        asked = [self.record.done[step._replace(round=earlier)] for earlier in range(number)]
+        marked = self.record.done.get(step._replace(round=number - 1, do=MARK))
+        if answers.maker.kind == CODER:
+            replaycoder.prepare_mend(answers, number, asked)
+        else:
+            lay_over(copy, os.path.join(self.work, "arrived", step.task), answers.letter(number - 1), answers.past.task.may_change)
+        return replaymark.write_faults(answers, number, self.replay.texts["mend.md"], asked[-1], marked)
+
+    def _ask(self, who, step, answers):
         """The answer asked for, taken from the copy and on record. How the call went."""
-        who, past = f"{step.maker} {step.task}", answers.past
-        start, began = self.now().strftime("%Y-%m-%dT%H:%M:%SZ"), time.monotonic()
+        past, letter = answers.past, answers.letter(step.round)
+        start, began = self._stamp(), time.monotonic()
         with fresh_copy(past.task) as copy:
+            faults = self._before(step, answers, copy)
             prepared = time.monotonic()
-            taken = (self._coder if answers.maker.kind == CODER else self._claude)(who, answers, copy)
+            taken = (self._coder(who, answers, copy, step.round) if answers.maker.kind == CODER else
+                     self._claude(who, answers, copy, step.round, faults))
             if taken.problem:
                 print(f"{who}: not done: {taken.problem}", flush=True)
                 return taken
             answered = time.monotonic()
             changed, gone = changes(past.task.tree, copy)
-            put_in_place(copy, changed, os.path.join(self.work, "arrived", past.name), answers.letter(0))
+            put_in_place(copy, changed, os.path.join(self.work, "arrived", past.name), letter)
         why = taken.unusable or _why_not_usable(changed, gone, past.task.may_change)
         self.record.add(step, {
-            "letter": answers.letter(0), "start": start, "seconds_to_prepare": round(prepared - began, 3),
+            "letter": letter, "start": start, "seconds_to_prepare": round(prepared - began, 3),
             "seconds_to_take_in": round(time.monotonic() - answered, 3), **taken.kept, "changed": changed, "gone": gone,
             "cannot_be_used": why})
         print(f"{who}: answered, {taken.cost}" + (f", and cannot be used: {why}" if why else f": {', '.join(changed)}"), flush=True)
         return taken
 
-    def first_answers(self):
+    def _mark(self, who, step, answers):
+        """The answer marked on the server, and its marking on record. How that went."""
+        start = self._stamp()
+        marked = replaymark.mark(answers, step.round, self.now, self.home)
+        if marked.exit in replaymark.STOPPED:
+            raise _Stopped(marked.exit - 128)
+        replaymark.refuse_if_still_there(who, marked.exit)
+        if marked.problem:
+            print(f"{who}: not marked: {marked.problem}", flush=True)
+            return marked
+        self.record.add(step, {"letter": answers.letter(step.round), "start": start, **marked.kept})
+        if marked.kept["faults"]:
+            said = "it has faults" + (", and goes back for a mend" if step.round < self.replay.conf.mends else "")
+        else:
+            said = "it passes" if marked.kept["passes"] else "no fault, but a given test is unsteady"
+        print(f"{who}: marked: {said}", flush=True)
+        return marked
+
+    def _is_due(self, step):
+        """Whether step is still to be done, and what it stands on is done: an answer that can be used is marked; one that cannot, or that has
+        faults, is mended."""
+        done = self.record.done
+        if step in done:
+            return False
+        if step.do == MARK:
+            asked = done.get(step._replace(do=ASK))
+            return asked is not None and not asked["cannot_be_used"]
+        if step.round == 0:
+            return True
+        asked = done.get(step._replace(round=step.round - 1))
+        marked = done.get(step._replace(round=step.round - 1, do=MARK))
+        return bool(asked and asked["cannot_be_used"]) or bool(marked and marked["faults"])
+
+    def every_step(self):
         makers = {maker.name: maker for maker in self.replay.makers}
         tasks = {past.name: past for past in self.replay.tasks}
-        left = [step for step in in_order(makers, 0, tasks) if step.do == ASK and step not in self.record.done]
-        in_a_row = 0
-        for step in left:
+        for step in in_order(makers, self.replay.conf.mends, tasks):
+            if not self._is_due(step):
+                continue
             answers = Answers(self.replay.conf, self.machine, self.work, makers[step.maker], tasks[step.task])
-            self._check_money(answers.maker)
-            print(f"{step.maker} {step.task}: asking", flush=True)
-            taken = self._ask(step, answers)
-            if taken.problem:
-                self.not_done.append(f"{step.maker} {step.task}")
-            in_a_row = in_a_row + 1 if taken.problem and not taken.at_cap else 0
-            if in_a_row == 2:
-                raise ExamError("two calls in a row ended badly, so the others were not begun: look at the reasons above (a login or "
-                                "an allowance that has run out ends every call), then run the same command again.", 26)
-        self._say_how_it_went(len(left))
+            who = f"{step.maker} {step.task}" + (f", mend {step.round}" if step.round else "")
+            if step.do == ASK:
+                self._check_money(answers.maker)
+                print(f"{who}: asking", flush=True)
+                went = self._ask(who, step, answers)
+            else:
+                print(f"{who}: marking", flush=True)
+                went = self._mark(who, step, answers)
+            self._count(who, step, went)
+        self._say_how_it_went()
 
-    def _say_how_it_went(self, asked):
+    def _count(self, who, step, went):
+        """Notes how a step went; stops the replay at the second in a row, of asking or of marking, that ended badly."""
+        if not went.problem:
+            self.ended[step.do] += 1
+            self.in_a_row[step.do] = 0
+            return
+        self.not_done.append(who + (", its marking" if step.do == MARK else ""))
+        at_cap = step.do == ASK and went.at_cap
+        self.in_a_row[step.do] = 0 if at_cap else self.in_a_row[step.do] + 1
+        if self.in_a_row[step.do] == 2:
+            raise ExamError("two calls in a row ended badly, so the others were not begun: look at the reasons above (a login or "
+                            "an allowance that has run out ends every call), then run the same command again." if step.do == ASK else
+                            "two markings in a row ended badly, so nothing more was begun: see exam's messages above, then run the same "
+                            "command again.", 26)
+
+    def _say_how_it_went(self):
         if self.not_done:
             count = len(self.not_done)
-            raise ExamError(f"{count} answer{' is' if count == 1 else 's are'} not done ({', '.join(self.not_done)}), and "
-                            f"{'is' if count == 1 else 'are'} held against no maker: run the same command again to ask for "
-                            f"{'it' if count == 1 else 'them'}.", 26)
-        parts = [f"{asked} answer{'' if asked == 1 else 's'} asked for, all in" if asked else
-                 "nothing left to ask: every answer is in"]
+            raise ExamError(f"{count} step{' is' if count == 1 else 's are'} not done ({'; '.join(self.not_done)}), and "
+                            f"{'is' if count == 1 else 'are'} held against no maker: run the same command again to go on.", 26)
+        asked, marked = self.ended[ASK], self.ended[MARK]
+        parts = [f"{asked} answer{'' if asked == 1 else 's'} asked for and {marked} marked, nothing left to do" if asked or marked else
+                 "nothing left to do: every answer is in and marked"]
         kinds = {maker.kind for maker in self.replay.makers}
         if CLAUDE in kinds:
             parts.append(f"USD {self.money.spent:.2f} spent in this replay, of at most {self._ceiling('USD_CEILING'):.2f}")
         if CODER in kinds:
             parts.append(f"{int(self.card.spent)} seconds of the card, of at most {self._ceiling('CARD_SECONDS_CEILING')}")
         print("; ".join(parts))
-        print("marking and mends are not built yet")
 
 
-def run(replay, machine, work, now, past_half, call_seconds):
+def run(replay, machine, work, home, now, past_half, call_seconds):
     """The run itself, WORK being locked and the replay begun there. Raises ExamError, with its exit code, unless all is done."""
     try:
-        Run(replay, machine, work, now, past_half, call_seconds).first_answers()
+        Run(replay, machine, work, home, now, past_half, call_seconds).every_step()
     except _Stopped as stopped:
-        raise ExamError("stopped; what was done is kept, and the call that was cut counts at its cap: run the same command again to "
+        raise ExamError("stopped; what was done is kept, and a call that was cut counts at its cap: run the same command again to "
                         "carry on.", stopped.code) from None
