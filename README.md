@@ -1237,6 +1237,12 @@ fresh `claude -p --system-prompt ""` asked to quote what it had been given named
 system prompt and the account's context note; without `--system-prompt` it quoted Claude Code's whole
 prompt.
 
+**A task on a tree, by hand** (24 December 2026): on the same rented Linux server, with its own Python 3.14.4, pytest and ruff
+0.17.6, `exam on-server` proved the tests' invented task and marked three answers written by hand. The right one passed; the
+wrong one was marked so, and its tries to change the tests, write in the account's home folder and reach the network were refused; the third
+listed every file it could see, and saw nothing of the test folder but its own copy of the tree. Nothing was left on the server. No real
+repository's task has been tried yet.
+
 ## Known limitations and non-goals
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
