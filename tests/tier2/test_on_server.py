@@ -88,6 +88,7 @@ def bench(set_test, tmp_path, monkeypatch):
     os.symlink(os.path.join(STUBS, "server-tools", "release-exam"), installed / "current" / "exam")
     os.symlink(os.path.join(STUBS, "bwrap-exam"), stub / "bwrap")
     monkeypatch.setenv("ROUND_STUB", str(stub))
+    monkeypatch.setenv("PATH", os.path.join(STUBS, "git") + os.pathsep + os.environ["PATH"])
     home = tmp_path / "home"
     home.mkdir()
     (home / ".model-bench-tools.conf").write_text(
@@ -247,6 +248,70 @@ def test_a_server_that_is_not_as_expected_is_refused_before_anything_is_sent(
     assert "Nothing was sent." in err
     assert bench.did() == ["about"]
     assert bench.records() == []
+
+
+INSTALL = ("have this checkout installed there (server-tools' server-card install --who model-bench-tools "
+           "--checkout THIS-CHECKOUT)")
+
+
+def refused_for_its_release(bench, about, tmp_path, capsys):
+    """What is said, between the two sums and "Nothing was sent.", when the server's marking code is another."""
+    from modelbenchtools.about import code_sum
+
+    about(code="0123456789abcdef" * 4)
+    received(bench, tmp_path)
+    capsys.readouterr()
+    assert bench.exam("run", "A") == 25
+    assert bench.did() == ["about"]
+    err = capsys.readouterr().err
+    start = ("exam: the server is not as expected: the release of model-bench-tools there is not this "
+             f"checkout's (the sum of its marking code is 0123456789ab, this checkout's {code_sum()[:12]}). ")
+    end = ". Nothing was sent.\n"
+    assert err.startswith(start) and err.endswith(end)
+    return err[len(start):-len(end)]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_another_release_there_with_nothing_changed_here_says_so_and_names_the_install(
+        bench, about, tmp_path, capsys):
+    from modelbenchtools.about import CODE, TOP
+
+    assert refused_for_its_release(bench, about, tmp_path, capsys) == (
+        f"This checkout has no uncommitted change to its marking files: {INSTALL}")
+    assert (bench.stub / "git-call").read_text(encoding="utf-8").split("\n")[:-1] == [
+        "--no-optional-locks", "-C", TOP, "status", "--porcelain", "--no-renames", "-z", "--", *CODE]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_another_release_there_names_the_marking_files_changed_here_and_not_committed(
+        bench, about, tmp_path, capsys):
+    bench.steer("git-status", " M modelbenchtools/measure.py\0M  modelbenchtools/toolreports.py\0")
+    assert refused_for_its_release(bench, about, tmp_path, capsys) == (
+        "This checkout has uncommitted changes to its marking files (modelbenchtools/measure.py, "
+        "modelbenchtools/toolreports.py), which may be the cause: finish or undo them, and if it is still "
+        f"refused, {INSTALL}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_another_release_there_when_git_cannot_say_what_is_changed_here(bench, about, tmp_path, capsys):
+    bench.steer("git-exit", "128")
+    assert refused_for_its_release(bench, about, tmp_path, capsys) == (
+        f"Whether this checkout has uncommitted changes could not be told (git status failed): {INSTALL}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_machine_without_git_is_told_the_same(tmp_path, monkeypatch):
+    from modelbenchtools import onserver
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert onserver.changed_here() is None
+
+
+def test_git_is_asked_only_when_the_release_there_is_another(bench, about, tmp_path):
+    about(python="3.2.1")
+    received(bench, tmp_path)
+    assert bench.exam("run", "A") == 25
+    assert not (bench.stub / "git-call").exists()
 
 
 def test_the_checkers_are_minded_only_by_measure(bench, about, tmp_path):
