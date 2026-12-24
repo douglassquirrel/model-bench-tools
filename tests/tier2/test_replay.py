@@ -470,3 +470,12 @@ def test_the_command_starts_from_any_folder(tmp_path):
     done = subprocess.run([sys.executable, os.path.join(TOP, "replay"), "--help"], cwd=tmp_path, capture_output=True, text=True,
                           check=False)
     assert done.returncode == 0 and done.stdout.startswith("usage: replay ")
+
+
+def test_a_work_folder_that_is_a_file_and_a_file_that_cannot_be_read_are_said_plainly(bench, capsys):
+    bench.work.write_text("mine\n", encoding="utf-8")
+    assert bench.dry() == 2
+    assert capsys.readouterr().err == f"replay: --work {bench.work} is a file: give a folder.\n"
+    os.remove(bench.work)
+    os.chmod(bench.folder / "replay.conf", 0o000)
+    assert refused(bench, capsys, 2) == f"cannot read {bench.folder}/replay.conf: Permission denied."
