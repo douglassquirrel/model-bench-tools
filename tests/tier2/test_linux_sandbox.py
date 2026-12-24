@@ -7,7 +7,6 @@ import os
 import shutil
 import subprocess
 
-import pytest
 from conftest import (
     GREET,
     GREET_PY,
@@ -64,7 +63,6 @@ def record_started(monkeypatch, forbid_run=True):
     return started
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments(
         linux_test, bwrap, tmp_path, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -88,7 +86,6 @@ def test_on_linux_each_suite_runs_inside_bubblewrap_with_exactly_these_arguments
     assert len({call[len(FIXED) + 1] for call in calls}) == 4
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_each_real_program_is_hidden_behind_an_empty_device_and_named_before_running(
         linux_test, bwrap, tmp_path, capsys):
     (linux_test / "stand-ins" / "ssh").write_text("#!/bin/sh\necho stand-in ssh\n")
@@ -152,7 +149,6 @@ def test_on_linux_measure_refuses_a_tools_folder_outside_usr_before_anything_run
     assert bwrap_calls(bwrap) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_run_does_not_mind_a_tools_folder_outside_usr(linux_test, bwrap, tmp_path):
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -161,7 +157,6 @@ def test_on_linux_run_does_not_mind_a_tools_folder_outside_usr(linux_test, bwrap
     assert exam("run", linux_test, bwrap, "A") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_run_starts_is_bubblewrap(linux_test, bwrap, tmp_path,
                                                          monkeypatch):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
@@ -170,7 +165,6 @@ def test_on_linux_every_program_run_starts_is_bubblewrap(linux_test, bwrap, tmp_
     assert started == [str(bwrap)] * 4
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_prove_starts_is_bubblewrap(linux_test, bwrap, monkeypatch,
                                                            capsys):
     (linux_test / "faults").mkdir()
@@ -182,7 +176,6 @@ def test_on_linux_every_program_prove_starts_is_bubblewrap(linux_test, bwrap, mo
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, tmp_path,
                                                             monkeypatch, capsys):
     receive_attempt(main, linux_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN})
@@ -195,7 +188,6 @@ def test_on_linux_every_program_faults_starts_is_bubblewrap(linux_test, bwrap, t
     assert all(call[:len(FIXED)] == FIXED for call in bwrap_calls(bwrap))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_linux_every_program_measure_starts_is_bubblewrap_and_ruff_is_shown_its_settings(
         linux_test, bwrap, tmp_path, monkeypatch):
     from modelbenchtools import sandboxes

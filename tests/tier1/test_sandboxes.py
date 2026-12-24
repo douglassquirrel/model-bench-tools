@@ -57,7 +57,6 @@ def test_the_sandbox_exec_line_is_the_profile_the_scratch_folder_and_each_refuse
     assert "(deny network*)" in PROFILE and "(deny file-write*)" in PROFILE
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_bubblewrap_line_shows_only_usr_and_the_scratch_folder_and_ends_with_the_command():
     from modelbenchtools.sandboxes import Sandbox
 
@@ -66,7 +65,6 @@ def test_the_bubblewrap_line_shows_only_usr_and_the_scratch_folder_and_ends_with
                     "/usr/bin/python3", "run.py"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_bubblewrap_line_binds_a_file_to_read_and_hides_each_real_program_once(tmp_path):
     from modelbenchtools.sandboxes import Sandbox
 
@@ -86,7 +84,6 @@ def test_the_bubblewrap_line_binds_a_file_to_read_and_hides_each_real_program_on
                     "--remount-ro", "/", "--chdir", "/s", "/usr/bin/python3"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_quotes_newlines_dollars_and_other_scripts_reach_bubblewrap_as_single_arguments():
     from modelbenchtools.sandboxes import Sandbox
 

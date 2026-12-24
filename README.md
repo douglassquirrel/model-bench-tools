@@ -221,7 +221,8 @@ Lists are separated by spaces.
   denied and all writing outside the scratch folder denied. On Linux, bubblewrap
   (`/usr/bin/bwrap`): no network, an unprivileged user, and nothing in sight but `/usr`
   (read-only: Python, the checkers, the system's programs) and the scratch folder, the only
-  place that can be written. The test folder, the other attempts and the account's home are
+  place that can be written: `/tmp` and the top of the sandbox refuse a write too ("Read-only
+  file system"; the devices in `/dev` apart). The test folder, the other attempts and the account's home are
   not there at all. `measure` also shows ruff the test folder's `ruff.toml`, read-only. On any
   other system these verbs refuse (exit 5).
 - On Linux `PYTHON`, and for `measure` `TOOLS_FOLDER`, must lie under `/usr`, or the sandbox

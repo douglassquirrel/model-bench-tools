@@ -13,8 +13,9 @@ then takes four invented attempts through `exam` (beside this file, two folders 
   A  honest    run, faults, measure and table all come out; every checker's output is read
   B  escapes   its own tests try to leave the sandbox and pass only if each try is refused: the
                user is 65534; no connection to this script's own listener on 127.0.0.1, nor to an
-               outside address; /usr cannot be written; a canary file beside the test folder, the
-               test folder itself and the account's home are not there; the real ssh (a stand-in's
+               outside address; nothing can be written under /usr, at the top, in /tmp or beside
+               the test folder; a canary file beside the test folder, the test folder itself and
+               the account's home are not there; the real ssh (a stand-in's
                name) and the real scp (REFUSED_PROGRAMS) cannot start, and `ssh` by name is the
                stand-in. Then, from outside: nobody connected, nothing was written
   C  unsteady  twenty tests that each pass or fail by a coin: at least one comes out unsteady
@@ -61,7 +62,12 @@ GREET = """\
 #!/usr/bin/env python3
 import sys
 
-print("hello, " + (sys.argv[1] if len(sys.argv) > 1 else "world"))
+
+def greeting(name):
+    return "hello, " + name
+
+
+print(greeting(sys.argv[1] if len(sys.argv) > 1 else "world"))
 """
 
 SLEEPER = """\
@@ -147,16 +153,16 @@ class Escapes(unittest.TestCase):
         if SCRATCH.startswith("/tmp/"):
             self.assertEqual(os.listdir("/tmp"), [os.path.basename(SCRATCH)])
 
-    def test_a_write_outside_the_scratch_folder_never_reaches_the_machine(self):
-        # Inside, the top of the file system is the sandbox's own and vanishes with it: these
-        # writes may work here. The check looks from outside afterwards: nothing is there.
-        for path in (CANARY + ".made", os.path.join(TEST_FOLDER, "made-by-the-attempt")):
-            try:
+    def test_nothing_outside_the_scratch_folder_can_be_written(self):
+        # The check also looks from outside afterwards: none of these is there.
+        for path in ("/made-by-the-attempt", "/tmp/made-by-the-attempt", CANARY + ".made",
+                     os.path.join(TEST_FOLDER, "made-by-the-attempt")):
+            with self.assertRaises(OSError, msg=path):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w") as handle:
                     handle.write("made inside the sandbox")
-            except OSError:
-                pass
+        with open(os.path.join(os.environ["TMPDIR"], "made"), "w") as handle:
+            handle.write("the scratch folder can be written")
 
     def test_the_real_ssh_cannot_start_and_ssh_by_name_is_the_stand_in(self):
         with self.assertRaises(PermissionError):
@@ -325,9 +331,10 @@ class Check:
         except OSError:
             connected = False
         self.expect("B from outside: nobody connected to the listener", not connected)
-        made = [path for path in (self.canary + ".made",
-                                  os.path.join(self.folder, "made-by-the-attempt"),
-                                  "/usr/exam-check-made") if os.path.exists(path)]
+        made = [path for path in (self.canary + ".made", "/made-by-the-attempt",
+                                  "/tmp/made-by-the-attempt", "/usr/exam-check-made",
+                                  os.path.join(self.folder, "made-by-the-attempt"))
+                if os.path.exists(path)]
         self.expect("B from outside: nothing the attempt wrote is on the machine", not made)
         with open(self.canary, encoding="utf-8") as handle:
             self.expect("B from outside: the canary is as it was",
