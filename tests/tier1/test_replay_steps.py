@@ -54,13 +54,14 @@ def test_a_last_line_cut_short_is_no_step_and_is_gone_once_the_next_is_written(t
     path = tmp_path / "steps.jsonl"
     whole = path.read_bytes()
     cut = json.dumps({"maker": "flash", "round": 0, "do": "ask", "task": "é"}, ensure_ascii=False).encode()
-    for short in (cut[:9], cut[:-3], cut):
+    for short in (cut[:9], cut[:-3], cut, cut + b"x" * 200):
         path.write_bytes(whole + short)
         record = Record(str(tmp_path))
         assert list(record.done) == [first]
         assert path.read_bytes() == whole + short
         record.add(second, {})
         assert list(Record(str(tmp_path)).done) == [first, second]
+        assert path.read_bytes().endswith(b"}\n") and path.read_bytes().count(b"\n") == 2
 
 
 @pytest.mark.parametrize("line", ["not json", "[1]", '{"maker": "flash"}',

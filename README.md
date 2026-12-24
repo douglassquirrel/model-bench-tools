@@ -1218,7 +1218,7 @@ has passed.
 |---|---|---|
 | 0 | with `--dry-run`: every check passed | |
 | 2 | bad arguments, no `--dry-run`, or something wrong in FOLDER or WORK | fix what the message names |
-| 20 | server-tools, `lmt-code` or Claude Code is not there, or `lmt-code` is in no git checkout | as the message says |
+| 20 | server-tools, `lmt-code`, its profiles file or Claude Code is not there, or `lmt-code` is in no git checkout | as the message says |
 | 22, 23 | server-tools refused the server or its settings; the server cannot be reached | see the message above it; `replay` never starts a server |
 | 25 | the server would mark otherwise than this checkout, or a coder's service is not there or not usable | as the message says |
 | 28 | the replay in WORK began with something else: a release, a setting, a task or a text changed | put it back as it was, or begin again with a new `--work` |
@@ -1227,8 +1227,8 @@ has passed.
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 704 tests; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 698 that start no real program
+.venv/bin/pytest            # 1134 tests; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 1127 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 

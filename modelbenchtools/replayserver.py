@@ -40,9 +40,11 @@ def _said(*line):
     return None if done.returncode else done.stdout
 
 
-def _in_house_tools(program):
+def _in_house_tools(program, profiles):
     if not os.path.isfile(program) or not os.access(program, os.X_OK):
         raise ExamError(f"no lmt-code at {program}: clone in-house-tools, and set LMT_CODE to its lmt-code.", 20)
+    if not os.path.isfile(profiles):
+        raise ExamError(f"no profiles file at {profiles}: set LMT_PROFILES to the one lmt-code is used with.", 20)
     folder = os.path.dirname(os.path.realpath(program))
     # Told to take no lock, git writes nothing in that checkout.
     git = ("git", "--no-optional-locks", "-C", folder)
@@ -65,7 +67,7 @@ def releases(conf):
     """{what: which release of it}, for each program that makes or marks this replay's answers."""
     found = {"this checkout": code_sum(names=CODE)[:12]}
     if conf.of_kind(CODER):
-        found["in-house-tools"] = _in_house_tools(conf.lmt_code)
+        found["in-house-tools"] = _in_house_tools(conf.lmt_code, conf.lmt_profiles)
     if conf.of_kind(CLAUDE):
         found["Claude Code"] = _claude_code(conf.claude)
     return found
