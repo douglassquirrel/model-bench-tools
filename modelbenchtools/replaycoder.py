@@ -8,12 +8,12 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replaycopy import remove
+from modelbenchtools.stopping import end
 
 GIT = "git"
 # lmt-code's exits, from its README. Those that wrote a changed module: what is wrong with it is for the marking to say.
@@ -109,9 +109,7 @@ def _run(line, copy, said):
             return process.wait()
         finally:
             if process.poll() is None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGTERM)
-                process.wait()
+                end(process)
 
 
 def _lines(path):

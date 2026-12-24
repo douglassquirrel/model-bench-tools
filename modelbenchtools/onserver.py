@@ -8,7 +8,6 @@ import json
 import os
 import secrets
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +18,7 @@ from modelbenchtools.faults import read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.roundconf import RoundError, read_machine
 from modelbenchtools.run import verify_received
+from modelbenchtools.stopping import Stopped, end, stoppable, unstoppable
 from modelbenchtools.suites import _copy_folder
 
 VERBS = ("prove", "run", "faults", "measure", "clean")
@@ -67,40 +67,6 @@ def another_release(there, install, names=CODE):
         advice = f"This checkout has no uncommitted change to its marking files: {install}"
     return ("the release of model-bench-tools there is not this checkout's (the sum of its marking code is "
             f"{said}, this checkout's {code_sum(names=names)[:12]}). {advice}")
-
-
-class _Stopped(Exception):
-    """Ctrl-C, or a signal that asks the program to end."""
-
-    def __init__(self, number):
-        super().__init__(number)
-        self.code = 128 + number
-
-
-@contextlib.contextmanager
-def _stoppable():
-    """Both ways of being stopped raise _Stopped, so that the copy on the server is still removed."""
-    def stop(number, _frame):
-        raise _Stopped(number)
-
-    earlier = {number: signal.signal(number, stop) for number in (signal.SIGINT, signal.SIGTERM)}
-    try:
-        yield
-    finally:
-        for number, handler in earlier.items():
-            signal.signal(number, handler)
-
-
-@contextlib.contextmanager
-def _unstoppable():
-    """While the copy is being removed, a second Ctrl-C must not leave it there."""
-    earlier = {number: signal.signal(number, signal.SIG_IGN)
-               for number in (signal.SIGINT, signal.SIGTERM)}
-    try:
-        yield
-    finally:
-        for number, handler in earlier.items():
-            signal.signal(number, handler)
 
 
 def copy_settings(test_folder, target, name, python, tools_folder):
@@ -220,12 +186,9 @@ class _Server:
                 if each_line:
                     each_line(line)
             return process.wait(), "".join(said)
-        except _Stopped:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGTERM)
-            process.wait()
-            raise
         finally:
+            if process.poll() is None:
+                end(process)
             process.stdout.close()
 
     def refuse_if_not_reached(self, program, code):
@@ -324,7 +287,7 @@ class _Marking:
             self._copy("from", "get", self.copy + "/test/results", scratch)
             for name in not_new:
                 shutil.rmtree(os.path.join(scratch, "results", name))
-            with _unstoppable():
+            with unstoppable():
                 bring_in(os.path.join(scratch, "results"), self.test_folder)
 
     def forget(self):
@@ -334,7 +297,7 @@ class _Marking:
 
     def clear(self, ended):
         """The copy removed; whether it is gone. ended: the run there ended by itself."""
-        with _unstoppable():
+        with unstoppable():
             tidied = not ended
             if tidied and self.server.tidy(self.copy) == 3:
                 self.forget()
@@ -434,21 +397,24 @@ def _mark(server, test_folder, verb, letters, kind, copy, dry_run):
                   "nothing was sent (a dry run)")
             return 0
         marking = _Marking(server, test_folder, copy)
-        failed, code, ended = None, 0, False
+        failed, code, ended, gone = None, 0, False, None
         try:
-            marking.send(local)
-            code = marking.run(verb, letters)
-            ended = True
-            marking.fetch(kind.not_new(verb))
-        except ExamError as error:
-            failed = error
-        except _Stopped as stopped:
-            failed = ExamError("stopped; nothing was brought home", stopped.code)
-        if failed:
-            print(f"exam: {failed.message}", file=sys.stderr, flush=True)
-        gone = marking.clear(ended)
-        if marking.held:
-            marking.held.close()
+            try:
+                marking.send(local)
+                code = marking.run(verb, letters)
+                ended = True
+                marking.fetch(kind.not_new(verb))
+            except ExamError as error:
+                failed = error
+            except Stopped as stopped:
+                failed = ExamError("stopped; nothing was brought home", stopped.code)
+            if failed:
+                print(f"exam: {failed.message}", file=sys.stderr, flush=True)
+        finally:
+            # Whatever went wrong here, a full disk say, the kept-back tests do not stay there.
+            gone = marking.clear(ended)
+            if marking.held:
+                marking.held.close()
         if not gone:
             raise marking.still_there()
         print(f"the copy on the server is removed ({copy})", flush=True)
@@ -467,7 +433,7 @@ def on_server(test_folder, verb, letters, read_folder, settings_path, dry_run, h
         if letters and not good:
             return 3
     server = _Server(settings_path, home)
-    with _stoppable():
+    with stoppable():
         try:
             if verb == "clean":
                 if _clear_earlier(server, test_folder) or not os.path.isdir(
@@ -479,7 +445,7 @@ def on_server(test_folder, verb, letters, read_folder, settings_path, dry_run, h
             server.check(verb, kind)
             copy = f"{server.folder}/rounds/x-{(rand or (lambda: secrets.randbits(32)))() & 0xFFFFFFFF:08x}"
             code = _mark(server, test_folder, verb, good, kind, copy, dry_run)
-        except _Stopped as stopped:
+        except Stopped as stopped:
             raise ExamError("stopped; anything left on the server is on record, and removed by the next run or "
                             "by exam on-server clean", stopped.code) from None
     return code if code or good == letters else 3

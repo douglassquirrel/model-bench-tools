@@ -387,7 +387,7 @@ def test_an_exam_that_fails_on_the_server_is_said(bench, about, tmp_path, capsys
     assert bench.left() == [] and bench.records() == []
 
 
-@pytest.mark.parametrize("name, code", [("SIGINT", 130), ("SIGTERM", 143), pytest.param("SIGHUP", 129, marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+@pytest.mark.parametrize("name, code", [("SIGINT", 130), ("SIGTERM", 143), ("SIGHUP", 129)])
 def test_a_run_that_is_stopped_leaves_nothing_on_the_server(bench, about, tmp_path, capsys, name,
                                                            code):
     about()
@@ -402,7 +402,6 @@ def test_a_run_that_is_stopped_leaves_nothing_on_the_server(bench, about, tmp_pa
     assert bench.left() == [] and bench.records() == [] and bench.results() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_whose_terminal_closes_leaves_nothing_on_the_server(bench, about, tmp_path, monkeypatch):
     """The terminal is gone before the signal comes, so that not a word can be printed any more."""
     about()
@@ -428,7 +427,6 @@ def test_a_run_whose_terminal_closes_leaves_nothing_on_the_server(bench, about, 
     assert bench.left() == [] and bench.records() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_copy_is_removed_too_when_this_machine_fails(bench, about, tmp_path, monkeypatch):
     from modelbenchtools import onserver
 

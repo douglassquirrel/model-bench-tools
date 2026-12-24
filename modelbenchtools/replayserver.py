@@ -15,7 +15,7 @@ from modelbenchtools.replayconf import CLAUDE, CODER
 # anything else, its README say, does not stop a replay half-way.
 CODE = (*TASK_CODE, "replay", *(f"modelbenchtools/{name}.py" for name in (
     "cli", "headless", "onserver", "replay", "replayclaude", "replaycoder", "replaycommands", "replayconf", "replaycopy", "replayfolder", "replaymark",
-    "replaymoney", "replayrun", "replayserver", "replaysteps", "roundconf", "taskserver")))
+    "replaymoney", "replayrun", "replayserver", "replaysteps", "roundconf", "stopping", "taskserver")))
 
 
 class EveryTask:

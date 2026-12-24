@@ -42,7 +42,6 @@ def test_one_that_does_not_is_stopped_with_all_it_started_though_that_will_not_l
 
 
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asked_to_end_we_stop_it_too(tmp_path, number):
     from modelbenchtools.stopping import Stopped
 

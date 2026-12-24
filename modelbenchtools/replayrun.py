@@ -14,7 +14,6 @@ from typing import Callable
 from modelbenchtools import replayclaude, replaycoder, replaymark
 from modelbenchtools.errors import ExamError
 from modelbenchtools.headless import CALL_SECONDS
-from modelbenchtools.onserver import _Stopped
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
 from modelbenchtools.replaycopy import changes, fresh_copy, lay_over, put_in_place
@@ -22,6 +21,7 @@ from modelbenchtools.replayfolder import Replay
 from modelbenchtools.replaymoney import Money, card_seconds
 from modelbenchtools.replaysteps import ASK, LOCK, MARK, Record, in_order
 from modelbenchtools.roundconf import Machine
+from modelbenchtools.stopping import Stopped
 
 
 @contextlib.contextmanager
@@ -184,7 +184,7 @@ class Run:
         start = self._stamp()
         marked = replaymark.mark(answers, step.round, self.now, self.home)
         if marked.exit in replaymark.STOPPED:
-            raise _Stopped(marked.exit - 128)
+            raise Stopped(marked.exit - 128)
         replaymark.refuse_if_still_there(who, marked.exit)
         if marked.problem:
             print(f"{who}: not marked: {marked.problem}", flush=True)
@@ -265,6 +265,6 @@ def run(replay, machine, work, home, now, past_half, call_seconds):
     """The run itself, WORK being locked and the replay begun there. Raises ExamError, with its exit code, unless all is done."""
     try:
         Run(replay, machine, work, home, now, past_half, call_seconds).every_step()
-    except _Stopped as stopped:
+    except Stopped as stopped:
         raise ExamError("stopped; what was done is kept, and a call that was cut counts at its cap: run the same command again to "
                         "carry on.", stopped.code) from None

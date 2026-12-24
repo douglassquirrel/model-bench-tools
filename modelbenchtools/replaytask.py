@@ -13,12 +13,12 @@ import tempfile
 from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
-from modelbenchtools.onserver import _unstoppable
 from modelbenchtools.replaycopy import remove
 from modelbenchtools.replaycut import cut
 from modelbenchtools.replayfolder import _check_tree, _sent_text, _shown
 from modelbenchtools.replaygit import Repository
 from modelbenchtools.settings import _parse, _unquote
+from modelbenchtools.stopping import unstoppable
 from modelbenchtools.task import FORM_KEYS, _defines, _words, file_of, read_task
 
 # task.conf's own keys, which go into it as they are given.
@@ -308,7 +308,7 @@ def _already(target):
 
 def _put_in_place(built, target):
     """The folder under its own name, in one step, and never over another: mkdir refuses what is there, and rename takes its empty place."""
-    with _unstoppable():
+    with unstoppable():
         try:
             os.mkdir(target)
         except FileExistsError:
@@ -327,7 +327,7 @@ def _workshop(into, dry_run):
     try:
         yield folder
     finally:
-        with _unstoppable():
+        with unstoppable():
             remove(folder)
 
 

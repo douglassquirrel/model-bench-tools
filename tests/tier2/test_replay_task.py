@@ -488,7 +488,6 @@ def test_nothing_a_maker_sees_names_a_test_that_was_cut(jam):
         assert word not in everything
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stopped_half_way_it_leaves_nothing_of_that_task(jam, monkeypatch, capsys):
     meanwhile(monkeypatch, lambda _tree: os.kill(os.getpid(), signal.SIGTERM))
     assert jam.make() == 128 + signal.SIGTERM

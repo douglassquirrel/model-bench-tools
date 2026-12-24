@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from modelbenchtools.errors import ExamError
-from modelbenchtools.onserver import _Server, _stoppable, _Stopped
+from modelbenchtools.onserver import _Server
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
 from modelbenchtools.replaydiffs import diffs
@@ -20,6 +20,7 @@ from modelbenchtools.replayserver import check_server, releases
 from modelbenchtools.replaysteps import BEGAN, LOCK, Record, begin, check_same, has_begun, in_order
 from modelbenchtools.replaytable import table
 from modelbenchtools.replaytask import make_tasks
+from modelbenchtools.stopping import Stopped, stoppable
 
 # What may stand in FOLDER's place, and then takes only a WORK.
 READERS = ("table", "diffs")
@@ -206,17 +207,17 @@ def main(argv=None, home=None, now=_utc_now, call_seconds=CALL_SECONDS):
     words = sys.argv[1:] if argv is None else argv
     stopped_says = "no maker was asked anything."
     try:
-        with _stoppable():
+        with stoppable():
             if words and words[0] in READERS:
                 return _read(words[0], words[1:])
             if words and words[0] == MAKES_TASKS:
-                stopped_says = "the task folders named above are made, and nothing is left of any other."
+                stopped_says = "every task folder that is there is whole, and nothing is left of any other."
                 return make_tasks(words[1:])
             arguments = _parser().parse_args(words)
             return _replay(arguments, home or os.path.expanduser("~"), now, call_seconds)
     except SystemExit as leaving:
         return leaving.code if isinstance(leaving.code, int) else 2
-    except _Stopped as stopped:
+    except Stopped as stopped:
         print(f"replay: stopped; {stopped_says}", file=sys.stderr)
         return stopped.code
     except ExamError as error:

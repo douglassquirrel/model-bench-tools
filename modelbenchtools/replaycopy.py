@@ -8,7 +8,7 @@ import os
 import shutil
 import tempfile
 
-from modelbenchtools.onserver import _unstoppable
+from modelbenchtools.stopping import unstoppable
 from modelbenchtools.sums import sum_of
 from modelbenchtools.task import LEFT_OVERS
 
@@ -42,7 +42,7 @@ def fresh_copy(task):
         _open_up(copy)
         yield copy
     finally:
-        with _unstoppable():
+        with unstoppable():
             remove(outside)
 
 

@@ -199,7 +199,6 @@ def test_a_claude_that_never_ends_is_stopped_and_no_marks_are_written(marker, ca
 
 
 @pytest.mark.parametrize("name, code", [("TERM", 143), ("HUP", 129)])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker, capsys, name, code):
     (marker / "stub" / "stop-me-1").write_text(f"{os.getpid()} {name}\n", encoding="utf-8")
     assert main(["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")], call_seconds=20) == code

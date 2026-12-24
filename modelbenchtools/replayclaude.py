@@ -11,9 +11,10 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from modelbenchtools.headless import stop
+from modelbenchtools.stopping import end
 
 TOOLS = ("Edit", "Glob", "Grep", "Read", "Write")
+NO_START = "its record does not begin by saying what tools it has"
 
 
 def question(replay, past, faults=""):
@@ -59,23 +60,38 @@ def _environment():
 
 
 def _event(line):
+    """The JSON object the line holds, or None: Claude Code may say a notice in plain words."""
     with contextlib.suppress(ValueError):
         found = json.loads(line)
         if isinstance(found, dict):
             return found
-    return {}
+    return None
 
 
-def _other_tools(first):
-    """What is wrong with the record's first line, or nothing: it must say the five tools, or fewer, and no MCP server."""
-    if (first.get("type"), first.get("subtype")) != ("system", "init") or not isinstance(first.get("tools"), list):
-        # A Claude that could not begin says so in a result, or in no JSON at all: that is a call that ended badly.
-        return "its record does not begin by saying what tools it has" if first and first.get("type") != "result" else ""
-    others = [str(name) for name in first["tools"] if name not in TOOLS]
-    servers = [str(each.get("name") if isinstance(each, dict) else each) for each in first.get("mcp_servers") or []]
+def _is_start(event):
+    return (event.get("type"), event.get("subtype")) == ("system", "init")
+
+
+def _other_tools(start):
+    """What is wrong with a line that says what a Claude has, or nothing: it must say the five tools, or fewer, and no MCP server."""
+    if not isinstance(start.get("tools"), list):
+        return NO_START
+    others = [str(name) for name in start["tools"] if name not in TOOLS]
+    servers = [str(each.get("name") if isinstance(each, dict) else each) for each in start.get("mcp_servers") or []]
     if others:
         return f"it has the tool {', '.join(others)}"
     return f"it has the MCP server {', '.join(servers)}" if servers else ""
+
+
+def _not_held(ended, event):
+    """Why this Claude must be stopped at this object of its record, or nothing. The first must be its start, and every start must say no more than
+    it may have. A Claude that could not begin says so in a result alone: that is a call that ended badly, and there is no answer in it."""
+    if _is_start(event):
+        return NO_START if ended.result and not ended.start else _other_tools(event)
+    if ended.start:
+        return ""
+    failed = event.get("type") == "result" and (event.get("subtype") != "success" or event.get("is_error"))
+    return "" if failed and not ended.result else NO_START
 
 
 def _judge(ended, code, errors, cap):
@@ -94,7 +110,7 @@ def ask(line, copy, kept, words, cap, limit):
     """Asks once, in copy. kept: the path, less its ending, at which the question, the record and any complaint are kept."""
     with open(kept + ".question.md", "x", encoding="utf-8", newline="") as handle:
         handle.write(words)
-    ended, first, late = Ended(), None, threading.Event()
+    ended, late = Ended(), threading.Event()
     began = time.monotonic()
     with open(kept + ".question.md", "rb") as sent, open(kept + ".jsonl", "xb") as record, open(kept + ".errors.txt", "xb") as said:
         process = subprocess.Popen(line, cwd=copy, stdin=sent, stdout=subprocess.PIPE, stderr=said, env=_environment(),
@@ -102,7 +118,7 @@ def ask(line, copy, kept, words, cap, limit):
 
         def too_late():
             late.set()
-            stop(process)
+            end(process)
 
         timer = threading.Timer(limit, too_late)
         timer.start()
@@ -110,18 +126,20 @@ def ask(line, copy, kept, words, cap, limit):
             for text in process.stdout:
                 record.write(text)
                 event = _event(text)
-                if first is None:
-                    first = ended.start = event
-                    ended.other_tools = _other_tools(event)
-                    if ended.other_tools:
-                        break
-                if event.get("type") == "result":
+                if event is None:
+                    continue
+                ended.other_tools = _not_held(ended, event)
+                if ended.other_tools:
+                    break
+                if _is_start(event):
+                    ended.start = ended.start or event
+                elif event.get("type") == "result":
                     ended.result = event
             else:
                 process.wait()
         finally:
             timer.cancel()
-            stop(process)
+            end(process)
             process.stdout.close()
     ended.seconds = round(time.monotonic() - began, 3)
     with open(kept + ".errors.txt", encoding="utf-8", errors="replace") as handle:

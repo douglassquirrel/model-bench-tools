@@ -520,7 +520,6 @@ def test_a_question_that_claude_never_answers_is_an_error_and_the_next_is_asked(
         os.kill(int((yard / "stub" / "pid-1.log").read_text(encoding="utf-8")), 0)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stopped_it_leaves_no_claude_and_keeps_the_answers_there_are(yard, capsys):
     write_jsonl(yard / "set" / "checks.jsonl", JOBS[:2])
     (yard / "stub" / "stop-me-2").write_text(f"{os.getpid()} HUP\n", encoding="utf-8")

@@ -296,7 +296,7 @@ def test_a_replay_with_nothing_left_to_ask_does_not_stop_at_half(bench):
     assert ask(bench, "--tasks", "jam-jars") == 0
 
 
-@pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143), pytest.param("HUP", 129, marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+@pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143), ("HUP", 129)])
 def test_a_run_that_is_stopped_leaves_no_claude_and_no_copy_and_carries_on(bench, capsys, signal, code):
     claude_will(bench, 1, FIXED)
     claude_will(bench, 2, FIXED)
@@ -458,7 +458,6 @@ ERROR = json.dumps({"type": "result", "subtype": "error_during_execution", "is_e
     ({"before": ERROR}, NO_START),
     ({"before": said(message=False, end=False), "tools": [*FIVE, "Bash"]}, "it has the tool Bash"),
 ], ids=["a notice, then Bash", "a notice, then a server", "a good result alone", "a notice, then a good result", "an error, then a start", "a second start"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_answer_is_kept_of_a_claude_whose_tools_were_not_seen_to_be_the_five(bench, capsys, what, why):
     claude_will(bench, 1, FIXED, **what)
     assert ask(bench) == 31
@@ -467,7 +466,6 @@ def test_no_answer_is_kept_of_a_claude_whose_tools_were_not_seen_to_be_the_five(
     assert not (bench.work / "arrived").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_notice_before_a_good_start_is_kept_in_the_record_and_passed_over(bench):
     claude_will(bench, 1, FIXED, before=NOTICE)
     assert ask(bench, "--tasks", "jam-jars") == 0

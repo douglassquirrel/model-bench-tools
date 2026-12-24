@@ -13,6 +13,7 @@ import tempfile
 
 from modelbenchtools import desk, pictures
 from modelbenchtools.headless import CALL_SECONDS, TookTooLong, run_headless
+from modelbenchtools.stopping import Stopped
 
 
 class MarkError(Exception):
@@ -890,6 +891,8 @@ def _run(a, call_seconds):
         done = run_headless(line, given, folder, call_seconds)
     except TookTooLong as late:
         raise MarkError(f"{late}; no marks written. Its connection may have died: run the same command again.", 6) from None
+    except Stopped as stopped:
+        raise MarkError("stopped; no marks written.", stopped.code) from None
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     with open(raw, "x", encoding="utf-8") as handle:

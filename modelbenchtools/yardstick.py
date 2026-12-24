@@ -13,6 +13,7 @@ import time
 
 from modelbenchtools import pictures
 from modelbenchtools.headless import CALL_SECONDS, TookTooLong, run_headless
+from modelbenchtools.stopping import Stopped
 
 ANSWERED = ("stop", "length")
 
@@ -300,6 +301,9 @@ def main(argv=None, clock=None, call_seconds=CALL_SECONDS):
         return leaving.code if isinstance(leaving.code, int) else 2
     try:
         return _run(arguments, clock or time.monotonic, call_seconds)
+    except Stopped as stopped:
+        print("yardstick: stopped; the answers written so far are kept: run the same command again to ask the rest.", file=sys.stderr)
+        return stopped.code
     except YardstickError as error:
         print(f"yardstick: {error.message}", file=sys.stderr)
         return error.code
