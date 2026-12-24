@@ -1,18 +1,15 @@
 """Tier 2: exam run for a task on a tree: three results kept apart, and a file of faults fit for a maker (PLAN.md, "exam
-for a task on a tree, with pytest", step 2). pytest is real; the sandbox is a stand-in, but for the last test."""
+for a task on a tree, with pytest", step 2). Three tests run the real pytest, one of them in macOS's real sandbox; the others a stand-in for it."""
 
 import json
 import os
 import shutil
-import sys
 
 import pytest
 from conftest import fixed_now, make_arrival, sandbox_calls
-from tasks import GOOD, HIDDEN, make_task, set_key, write
+from tasks import GOOD, HIDDEN, SAID_GOOD, make_said, make_task, set_key, write
 
 from modelbenchtools.cli import main
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 J = "tests/test_jars.py::"
 NO_JARS = GOOD.replace("(grams + 299) // 300", "0")
@@ -20,21 +17,34 @@ NO_JARS = GOOD.replace("(grams + 299) // 300", "0")
 
 @pytest.fixture(scope="session")
 def proven(tmp_path_factory):
-    """One proven task, made once: each test has a copy."""
-    folder = make_task(tmp_path_factory.mktemp("proven") / "task", kept_back=True, hidden=HIDDEN + (
-        "\n\ndef test_a_lot_of_jam():\n    assert spread.jars(301) == 2\n"))
+    """Two proven tasks, each made once: "real", its tests run by the real pytest, and "said", by the stand-in."""
     stub = tmp_path_factory.mktemp("stub") / "sandbox-exec"
     os.symlink(os.path.join(os.path.dirname(__file__), "..", "stubs", "sandbox-exec"), stub)
-    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(stub)) == 0
-    return folder
+    tasks = tmp_path_factory.mktemp("proven")
+    make_task(tasks / "real", kept_back=True, hidden=HIDDEN + "\n\ndef test_a_lot_of_jam():\n    assert spread.jars(301) == 2\n")
+    command = (tasks / "real" / "task.conf").read_text(encoding="utf-8").split("TEST_COMMAND=")[1].split("\n")[0]
+    set_key(tasks / "real", "TEST_COMMAND", command + " -s")
+    make_said(tasks / "said", kept_back=True)
+    for kind in ("real", "said"):
+        assert main(["prove", str(tasks / kind)], now=fixed_now, sandbox_exec=str(stub)) == 0
+    return tasks
+
+
+def copy_of(task, tmp_path, capsys):
+    capsys.readouterr()
+    copy = tmp_path / "it's a \"task\" $HOME é"
+    shutil.copytree(task, copy)
+    return copy
 
 
 @pytest.fixture
 def folder(proven, tmp_path, capsys):
-    capsys.readouterr()
-    copy = tmp_path / "it's a \"task\" $HOME é"
-    shutil.copytree(proven, copy)
-    return copy
+    return copy_of(proven / "said", tmp_path, capsys)
+
+
+@pytest.fixture
+def real(proven, tmp_path, capsys):
+    return copy_of(proven / "real", tmp_path, capsys)
 
 
 def receive(folder, tmp_path, letter, files, capsys):
@@ -64,12 +74,12 @@ def for_a_maker(folder, printed):
 
 
 def test_an_answer_that_passes_everything(folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD}, capsys)
     assert run(folder, sandbox, "A") == 0
     out, err = capsys.readouterr()
     assert (out, err) == (
         ("A given tests: 3 of 3 pass\n"
-         "A the rest of the suite: all 3 that passed before still pass\n"
+         "A the rest of the suite: all 2 that passed before still pass\n"
          "A kept-back tests: 2 of 2 pass\n"
          f"A: results in {folder}/results/A/20261206T173005Z\n"), "")
     found = summary(folder)
@@ -82,13 +92,13 @@ def test_an_answer_that_passes_everything(folder, sandbox, tmp_path, capsys):
     assert found["kept_back"] == {"problem": "", "pass": 2, "fail": 0, "unsteady": 0}
     assert found["faults_for_the_maker"] is None
     assert found["proof"] == "results/prove/20261206T173005Z"
-    assert found["where"]["pytest"] == pytest.__version__
+    assert found["where"]["pytest"] == "9.9.9"
     assert sorted(os.listdir(results(folder))) == [
         "kept-back-1.txt", "kept-back-2.txt", "kept-back.json", "suite-1.txt", "suite-2.txt", "summary.json"]
 
 
 def test_the_whole_suite_runs_once_and_only_what_needs_it_a_second_time(folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD}, capsys)
     assert run(folder, sandbox, "A") == 0
     ends = [call[call.index("--continue-on-collection-errors") + 1:] for call in sandbox_calls(sandbox)]
     assert [[word for word in end if word] for end in ends] == [
@@ -96,15 +106,15 @@ def test_the_whole_suite_runs_once_and_only_what_needs_it_a_second_time(folder, 
 
 
 def test_given_tests_that_fail_and_a_test_it_breaks_are_said_apart_and_put_in_plain_words_for_the_maker(
-        folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": NO_JARS.replace("* 10", "* 11")}, capsys)
-    assert run(folder, sandbox, "A") == 0
+        real, sandbox, tmp_path, capsys):
+    receive(real, tmp_path, "A", {"jam/spread.py": NO_JARS.replace("* 10", "* 11")}, capsys)
+    assert run(real, sandbox, "A") == 0
     out = capsys.readouterr().out
     assert (f"A given tests: 1 of 3 pass; not passing: {J}test_jars[100-1] (failed), {J}test_jars[500-2] (failed)\n"
             "A the rest of the suite: 1 that passed before does not now: tests/test_slices.py::test_slices (failed)\n"
             "A kept-back tests: 1 of 2 pass\n"
-            f"A: faults fit for the maker in {results(folder)}/faults-for-the-maker.md\n") in out
-    assert (results(folder) / "faults-for-the-maker.md").read_text(encoding="utf-8") == """\
+            f"A: faults fit for the maker in {results(real)}/faults-for-the-maker.md\n") in out
+    assert (results(real) / "faults-for-the-maker.md").read_text(encoding="utf-8") == """\
 # What is still wrong
 
 The repository's tests were run with your change in place.
@@ -131,7 +141,7 @@ These tests passed before your change, and do not now:
        +  where 22 = <function slices at ADDRESS>(2)
        +    where <function slices at ADDRESS> = spread.slices
 """
-    found = summary(folder)
+    found = summary(real)
     assert found["passes"] is False
     assert found["suite"]["broken"] == {"tests/test_slices.py::test_slices": "failed"}
     assert found["faults_for_the_maker"] == "faults-for-the-maker.md"
@@ -139,7 +149,7 @@ These tests passed before your change, and do not now:
 
 def test_a_kept_back_test_that_fails_is_counted_and_never_named_where_a_maker_could_see(
         folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD.replace("(grams + 299) // 300", "1 + grams // 500")}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD.replace("passed tests/test_hidden", "failed tests/test_hidden")}, capsys)
     assert run(folder, sandbox, "A") == 0
     out = capsys.readouterr().out
     assert "A given tests: 3 of 3 pass\n" in out and "A kept-back tests: 0 of 2 pass\n" in out
@@ -153,21 +163,24 @@ def test_a_kept_back_test_that_fails_is_counted_and_never_named_where_a_maker_co
                             "tests/test_hidden.py::test_a_lot_of_jam": "failed"}
 
 
-def test_an_answer_that_cannot_be_read_is_said_as_that(folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": "def jars(:\n"}, capsys)
-    assert run(folder, sandbox, "A") == 0
+def test_an_answer_that_cannot_be_read_is_said_as_that(real, sandbox, tmp_path, capsys):
+    receive(real, tmp_path, "A", {"jam/spread.py": "def jars(:\n"}, capsys)
+    assert run(real, sandbox, "A") == 0
     out = capsys.readouterr().out
     assert "A given tests: 0 of 3 pass; not passing: " in out and "(not run)" in out
     assert "A could not be collected: tests/test_jars.py (" in out
     assert "SyntaxError" in out
-    faults = (results(folder) / "faults-for-the-maker.md").read_text(encoding="utf-8")
+    faults = (results(real) / "faults-for-the-maker.md").read_text(encoding="utf-8")
     assert "pytest could not read these test files, so their tests did not run:\n\n- `tests/test_jars.py`" in faults
     assert "SyntaxError" in faults
-    assert summary(folder)["kept_back"] == {"problem": "", "pass": 0, "fail": 2, "unsteady": 0}
+    assert summary(real)["kept_back"] == {"problem": "", "pass": 0, "fail": 2, "unsteady": 0}
 
 
 def test_a_test_that_passes_once_and_fails_once_is_counted_neither_way(folder, sandbox, tmp_path, capsys):
-    moody = GOOD.replace("return (grams", "import os\n    return int(os.environ['EXAM_STUB_RUN']) % 2 and (grams")
+    moody = SAID_GOOD
+    for test in ("'tests/test_jars.py::test_jars[100-1]'", "'tests/test_jars.py::test_jars[500-2]'",
+                 "tests/test_hidden.py::test_a_lot_of_jam"):
+        moody = moody.replace(f"passed {test}", f"if [ $((RUN % 2)) = 1 ]; then passed {test}; else failed {test}; fi")
     receive(folder, tmp_path, "A", {"jam/spread.py": moody}, capsys)
     assert run(folder, sandbox, "A") == 0
     out = capsys.readouterr().out
@@ -179,18 +192,18 @@ def test_a_test_that_passes_once_and_fails_once_is_counted_neither_way(folder, s
 
 
 def test_an_answer_that_hangs_is_said_and_told_to_the_maker(folder, sandbox, tmp_path, capsys):
-    set_key(folder, "TIME_LIMIT", "2")
+    set_key(folder, "TIME_LIMIT", "1")
     assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD + "\n\nwhile True:\n    pass\n"}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": "while :; do :; done\n"}, capsys)
     assert run(folder, sandbox, "A") == 5
     out = capsys.readouterr().out
-    assert "A the suite hung (over 2 seconds; see suite-1.txt)\n" in out
-    assert "A kept-back tests hung (over 2 seconds; see kept-back-1.txt)\n" in out
-    assert ("The repository's tests did not come to an end with your change in place: hung (over 2 seconds).\n"
+    assert "A the suite hung (over 1 seconds; see suite-1.txt)\n" in out
+    assert "A kept-back tests hung (over 1 seconds; see kept-back-1.txt)\n" in out
+    assert ("The repository's tests did not come to an end with your change in place: hung (over 1 seconds).\n"
             in (results(folder) / "faults-for-the-maker.md").read_text(encoding="utf-8"))
     found = summary(folder)
     assert found["passes"] is False
-    assert found["suite"]["problem"] == "hung (over 2 seconds; see suite-1.txt)"
+    assert found["suite"]["problem"] == "hung (over 1 seconds; see suite-1.txt)"
 
 
 def test_an_answer_that_changes_nothing_is_said(folder, sandbox, tmp_path, capsys):
@@ -202,9 +215,9 @@ def test_an_answer_that_changes_nothing_is_said(folder, sandbox, tmp_path, capsy
 
 
 def test_a_task_with_no_kept_back_test_says_so(sandbox, tmp_path, capsys):
-    folder = make_task(tmp_path / "task")
+    folder = make_said(tmp_path / "task")
     assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD}, capsys)
     assert run(folder, sandbox, "A") == 0
     assert "A kept-back tests: none in this task\n" in capsys.readouterr().out
     assert summary(folder)["kept_back"] is None
@@ -215,7 +228,7 @@ NO_PROOF = "exam: no proof of this task as it is now: run exam prove first (a pr
 
 
 def test_an_answer_is_marked_only_against_a_proof_of_this_task(folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD}, capsys)
     write(folder / "tree", {"tests/test_slices.py": "def test_other():\n    pass\n"})
     assert run(folder, sandbox, "A") == 2
     assert capsys.readouterr().err == NO_PROOF
@@ -226,7 +239,7 @@ def test_an_answer_is_marked_only_against_a_proof_of_this_task(folder, sandbox, 
 
 
 def test_a_proof_that_did_not_prove_is_none(folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD}, capsys)
     path = folder / "results" / "prove" / "20261206T173005Z" / "summary.json"
     found = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**found, "proven": False}), encoding="utf-8")
@@ -235,21 +248,20 @@ def test_a_proof_that_did_not_prove_is_none(folder, sandbox, tmp_path, capsys):
 
 
 def test_a_proof_made_under_another_python_is_refused(folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD}, capsys)
     path = folder / "results" / "prove" / "20261206T173005Z" / "summary.json"
     found = json.loads(path.read_text(encoding="utf-8"))
     found["where"]["python"] = "3.2.1"
     path.write_text(json.dumps(found), encoding="utf-8")
     assert run(folder, sandbox, "A") == 2
-    here = ".".join(str(part) for part in sys.version_info[:3])
-    assert f"exam: the proof was made under Python 3.2.1, and this is {here}: run exam prove here first.\n" in (
+    assert "exam: the proof was made under Python 3.2.1, and this is 3.14.4: run exam prove here first.\n" in (
         capsys.readouterr().err)
 
 
 def test_a_letter_that_was_not_received_or_was_changed_is_refused_and_the_others_go_ahead(
         folder, sandbox, tmp_path, capsys):
-    receive(folder, tmp_path, "A", {"jam/spread.py": GOOD}, capsys)
-    receive(folder, tmp_path, "B", {"jam/spread.py": GOOD, "jam/extra.py": ""}, capsys)
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD}, capsys)
+    receive(folder, tmp_path, "B", {"jam/spread.py": SAID_GOOD, "jam/extra.py": ""}, capsys)
     os.chmod(folder / "attempts" / "A" / "jam" / "spread.py", 0o644)
     (folder / "attempts" / "A" / "jam" / "spread.py").write_text("changed\n", encoding="utf-8")
     assert run(folder, sandbox, "A", "C", "B") == 3
@@ -283,12 +295,36 @@ print("tmp:", _try(lambda: open(os.path.join(os.environ["TMPDIR"], "x"), "w").cl
 
 @pytest.mark.slow
 @pytest.mark.skipif(not os.access("/usr/bin/sandbox-exec", os.X_OK), reason="macOS's sandbox is not here")
-def test_the_real_sandbox_refuses_an_answer_the_tree_the_home_folder_and_the_network(folder, tmp_path, capsys):
-    set_key(folder, "TEST_COMMAND", (folder / "task.conf").read_text().split("TEST_COMMAND=")[1].split("\n")[0] + " -s")
-    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec="/usr/bin/sandbox-exec") == 0
-    receive(folder, tmp_path, "A", {"jam/spread.py": ATTACK}, capsys)
-    assert main(["run", str(folder), "A"], now=fixed_now, sandbox_exec="/usr/bin/sandbox-exec") == 0
-    said = (results(folder) / "suite-1.txt").read_text(encoding="utf-8")
+def test_the_real_sandbox_refuses_an_answer_the_tree_the_home_folder_and_the_network(real, tmp_path, capsys):
+    receive(real, tmp_path, "A", {"jam/spread.py": ATTACK}, capsys)
+    assert main(["run", str(real), "A"], now=fixed_now, sandbox_exec="/usr/bin/sandbox-exec") == 0
+    said = (results(real) / "suite-1.txt").read_text(encoding="utf-8")
     assert [line for line in said.splitlines() if ": refused" in line or ": DONE" in line] == [
         "tree: refused", "new: refused", "mode: refused", "home: refused", "network: refused", "tmp: DONE"]
-    assert summary(folder)["passes"] is True
+    assert summary(real)["passes"] is True
+
+
+def test_a_proof_that_cannot_be_read_is_passed_over_and_a_file_that_may_no_longer_change_is_refused(
+        folder, sandbox, tmp_path, capsys):
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD, "jam/extra.py": ""}, capsys)
+    set_key(folder, "MAY_CHANGE", "jam/spread.py")
+    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    broken = folder / "results" / "prove" / "20991231T000000Z"
+    broken.mkdir()
+    (broken / "summary.json").write_text("{", encoding="utf-8")
+    capsys.readouterr()
+    assert run(folder, sandbox, "A") == 3
+    assert capsys.readouterr().err == (
+        "exam: A refused: attempts/A/jam/extra.py is not a file an answer may change (MAY_CHANGE)\n")
+
+
+def test_a_second_run_that_hangs_is_said(folder, sandbox, tmp_path, capsys):
+    set_key(folder, "TIME_LIMIT", "1")
+    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    already = int((sandbox.parent / "sandbox-exec.count").read_text())
+    hang = f"while [ $RUN = {already + 2} ]; do :; done\n"
+    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD + hang}, capsys)
+    assert run(folder, sandbox, "A") == 5
+    out = capsys.readouterr().out
+    assert "A the suite hung (over 1 seconds; see suite-2.txt)\n" in out
+    assert "A kept-back tests: 2 of 2 pass\n" in out

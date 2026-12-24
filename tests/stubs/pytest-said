@@ -1,0 +1,20 @@
+#!/bin/sh
+# Stand-in for a Python with pytest, for exam's tests of a task on a tree: a task.conf names it as PYTHON. It runs no
+# test. The changed file, jam/spread.py, is here a shell script that says what pytest would have recorded: the function
+# suite for the tests in the tree, kept for a run of tests/test_hidden.py. They call:
+#   passed TEST...   failed TEST [WHY]   skipped TEST   unread FILE WHY
+# RUN is the number of this run (the stand-in sandbox counts them). Shell built-ins only, so that it takes milliseconds.
+# It writes the lines exam_recorder.py would (tests/tier2/test_task_prove.py checks those with the real pytest).
+say() { printf '%s\n' "$1" >> "$EXAM_OUTCOMES"; }
+phase() { say "{\"test\": \"$1\", \"when\": \"$2\", \"outcome\": \"$3\", \"why\": \"$4\"}"; }
+passed() { for test; do phase "$test" setup passed; phase "$test" call passed; done; }
+failed() { phase "$1" setup passed; phase "$1" call failed "$2"; }
+skipped() { phase "$1" setup skipped; }
+unread() { say "{\"not_collected\": \"$1\", \"why\": \"$2\"}"; }
+RUN=$EXAM_STUB_RUN
+say '{"python": "3.14.4", "pytest": "9.9.9"}'
+runs=suite
+for word; do [ "$word" = tests/test_hidden.py ] && runs=kept; done
+. ./jam/spread.py
+$runs
+say '{"end": 0}'

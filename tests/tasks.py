@@ -1,6 +1,7 @@
 """An invented task on an invented repository, for exam's tests of a task on a tree (PLAN.md, "exam for a task on
 a tree, with pytest"). Nothing here comes from a real repository (CLAUDE.md, rule L1)."""
 
+import os
 import shlex
 import sys
 
@@ -111,3 +112,26 @@ def set_key(folder, key, value):
     lines = [f"{key}={value}" if line.startswith(key + "=") else line
              for line in path.read_text(encoding="utf-8").splitlines()]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# The same task for the stand-in for pytest (tests/stubs/pytest-said): the changed file says each test's outcome.
+SAID_BEFORE = """\
+suite() {
+    failed 'tests/test_jars.py::test_jars[100-1]' 'tests/test_jars.py:8: no jars'
+    failed 'tests/test_jars.py::test_jars[500-2]' 'tests/test_jars.py:8: no jars'
+    failed tests/test_jars.py::test_label_is_trimmed
+    passed tests/test_jars.py::test_label_plain tests/test_slices.py::test_slices
+}
+kept() {
+    failed tests/test_hidden.py::test_no_jam_needs_no_jar
+    failed tests/test_hidden.py::test_a_lot_of_jam
+}
+"""
+SAID_GOOD = SAID_BEFORE.replace("failed", "passed").replace(" 'tests/test_jars.py:8: no jars'", "")
+
+
+def make_said(folder, kept_back=False, good=SAID_GOOD, before=SAID_BEFORE):
+    """make_task's folder, its tests run by the stand-in: for what exam does with outcomes, not pytest itself."""
+    make_task(folder, kept_back=kept_back, good=good, tree={"jam/spread.py": before})
+    set_key(folder, "PYTHON", os.path.join(os.path.dirname(os.path.abspath(__file__)), "stubs", "pytest-said"))
+    return folder

@@ -416,7 +416,7 @@ checkouts with the same `code` mark alike. `on-server` asks it; it runs nothing 
 
 The second kind of test folder, for an answer that is one or more changed files in a copy of a repository whose tests are
 pytest's. It has a `task.conf` in place of `exam.conf`; `exam` tells the two kinds apart by that. `prove` and `receive`
-take it; `faults`, `measure` and `table` do not (exit 2).
+take it, and `run`; `faults`, `measure`, `table` and, for now, `on-server` do not (exit 2).
 
 | In the folder | What it is |
 |---|---|
@@ -473,6 +473,37 @@ PROVEN: the named tests fail before the change and pass with the good one, and n
 
 `exam receive` is as for a program, and an attempt that brings a file not in `MAY_CHANGE` is refused (exit 3): an attempt is
 its changed files only, at their paths in the tree.
+
+`exam run TEST-FOLDER LETTER...` marks answers against the newest proof of this very task (run `prove` first; a proof made
+before the task changed, or under another Python, does not count: exit 2). For each letter the whole suite runs once, then
+once more only the files that hold a given test or a test that passed before the change and did not now; the kept-back tests run
+twice, on a copy of their own. A test with two different outcomes is unsteady, and counted neither way. Three results are kept
+apart; for an invented answer that is wrong in two ways:
+
+```
+A given tests: 1 of 3 pass; not passing: tests/test_jars.py::test_jars[100-1] (failed), tests/test_jars.py::test_jars[500-2] (failed)
+A the rest of the suite: 1 that passed before does not now: tests/test_slices.py::test_slices (failed)
+A kept-back tests: 1 of 2 pass
+A: faults fit for the maker in /…/results/A/20261206T173005Z/faults-for-the-maker.md
+A: results in /…/results/A/20261206T173005Z
+```
+
+In `results/LETTER/<time>/`:
+
+- `faults-for-the-maker.md`, only when a given test fails, something is broken or the suite did not end: the faults in plain
+  words, each with pytest's own message, to hand back for a mend. It is made only from runs in which no kept-back test was there.
+- `summary.json`: `passes` (`true`; `false` when there is a fault; `null` when a given test is unsteady and nothing fails), `suite`
+  (the given tests that pass, fail or are unsteady; what is `broken`; test files that could not be collected), `kept_back` as
+  **counts only**, `changed` (the answer's files that are not the tree's own: empty when it changes nothing), the `proof` used,
+  and `where`, with pytest's version.
+- `kept-back.json` and `kept-back-1.txt`, `kept-back-2.txt`: the kept-back tests by name. **Never hand these to a maker.** Nothing
+  that `run` prints, and no other file here, names one.
+
+The exit code says whether the marking was done, not whether the answer is right: 0 marked, 3 a letter refused, 5 a run that
+did not come to its end (one that hangs, say; `passes` is then `false`, and the maker's file says so).
+
+An answer's code runs in the same process as pytest, so one written to deceive could write false outcomes: read an answer
+before you adopt it, as with any.
 
 ### Never
 
@@ -1308,7 +1339,7 @@ prompt.
   while a model's job runs (`server-card` exit 143): a job already queued goes on there, and running `round` again
   carries on. The exit code is still 23.
 - 24 December 2026 (model-bench's Request 17, first part): a second kind of test folder, for a task on a copy of a repository
-  with pytest tests: `task.conf` in place of `exam.conf`, taken by `prove` and `receive`. Marking such answers comes next.
+  with pytest tests: `task.conf` in place of `exam.conf`, taken by `prove`, `receive` and `run`. `on-server` comes next.
   Nothing changes for a folder with an `exam.conf`.
 
 ## Contributing
