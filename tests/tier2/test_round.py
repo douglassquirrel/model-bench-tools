@@ -405,8 +405,11 @@ def test_refuses_while_a_job_of_the_round_is_still_on_the_card(bench, capsys, wh
               "ended: give LIMIT more room than MINUTES, then run round again to carry on.")),
     (141, 22, ("server-tools refused the server or its settings (server-card exit 141): see its "
               "message above, and check /invented/servers.conf.")),
-    (143, 23, ("the server cannot be reached (server-card exit 143): it may be stopped, or its "
-              "address in /invented/servers.conf out of date; round never starts a server.")),
+    pytest.param(143, 23, (
+        "the connection to the server was lost, or could not be made, for alpha-7b's job (server-card exit 143): "
+        "if the job was queued, it goes on there. When the server can be reached again, run round again to carry "
+        "on: it says if the job is still on the card. round never starts a server."),
+        marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
 ])
 def test_says_plainly_why_a_models_job_failed(bench, capsys, code, wanted, message):
     fail_run(bench, "invented/alpha", code)
