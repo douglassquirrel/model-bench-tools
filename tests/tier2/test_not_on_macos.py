@@ -13,7 +13,6 @@ from modelbenchtools import sandboxes
 from modelbenchtools.cli import main
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["run", "faults", "measure"])
 def test_on_macos_a_received_attempt_is_refused_and_the_server_way_named(
         set_test, sandbox, tmp_path, monkeypatch, capsys, verb):

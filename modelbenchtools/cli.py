@@ -3,6 +3,7 @@
 import argparse
 import os
 import re
+import shlex
 import sys
 from datetime import datetime, timezone
 
@@ -107,6 +108,15 @@ def _utc_now():
     return datetime.now(timezone.utc)
 
 
+def _refuse_an_attempt_on_macos(arguments):
+    if arguments.verb in ("run", "faults", "measure"):
+        there = " ".join(["exam on-server", arguments.verb, shlex.quote(arguments.test_folder),
+                          *arguments.letters])
+        raise ExamError(f"{arguments.verb} does not run on macOS: it runs an attempt's code, and a model's "
+                        f"code is never tested on the Mac. Mark it on a server: {there} (README, \"exam "
+                        "on-server\"), or run exam on a Linux machine.", 5)
+
+
 def _run_verb(arguments, now, sandbox_for, home, rand):
     if arguments.verb == "about":
         return about(arguments.python, arguments.tools_folder, sandbox_for())
@@ -143,9 +153,11 @@ def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None, 
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
         return leaving.code if isinstance(leaving.code, int) else 2
+    system = platform or sys.platform
     try:
-        return _run_verb(arguments, now,
-                         lambda: choose(platform or sys.platform, sandbox_exec, bwrap), home, rand)
+        if system == "darwin" and not (sandbox_exec or bwrap):
+            _refuse_an_attempt_on_macos(arguments)
+        return _run_verb(arguments, now, lambda: choose(system, sandbox_exec, bwrap), home, rand)
     except ExamError as error:
         print(f"exam: {error.message}", file=sys.stderr)
         return error.code

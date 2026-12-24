@@ -26,8 +26,10 @@ Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, 
 
 ## Requirements
 
-`exam`'s `prove`, `run`, `faults` and `measure` need a sandbox, so one of the two systems below
-(`receive` and `table` start no program and run on either):
+`exam`'s `prove`, `run`, `faults` and `measure` need a sandbox. **On macOS only `prove` runs, which
+starts only your own throwaway program: a model's code is never tested on the Mac, so `run`,
+`faults` and `measure` refuse there.** Run them on a Linux machine, or from the Mac on a server
+with `exam on-server`. `receive` and `table` start no program and run on either.
 
 - Linux with bubblewrap at `/usr/bin/bwrap` (the package `bubblewrap`, allowed to make
   unprivileged user namespaces) and a Python 3 under `/usr`: `PYTHON=/usr/bin/python3`. For
@@ -38,8 +40,6 @@ Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, 
   `/usr/bin/python3`, whose cache warning would reach the attempts' output inside the sandbox: exam
   refuses the launcher and names the path to use (with Xcode,
   `/Applications/Xcode.app/Contents/Developer/usr/bin/python3`; `xcrun --find python3` says where).
-  `prove`, `run`, `faults` and `measure` refuse to run without the sandbox; `receive` and `table`
-  run anywhere with Python 3.9 or later.
 - `exam` itself uses only Python's standard library. No Homebrew packages.
 - For `exam measure` only: a folder (`TOOLS_FOLDER`) holding `ruff`, `pylint`, `vulture`, `radon`
   and `coverage`, such as a virtual environment's `bin`. Any that is not there is reported as
@@ -88,6 +88,10 @@ PROVEN: the kept-back tests fail on the empty program, pass on the throwaway pro
 ./exam receive ~/greet-test A B --from ~/greet-test/arrived --sums ~/greet-test/arrived-sums.txt
 ./exam run ~/greet-test A B
 ```
+
+`run`, and below `faults` and `measure`, run an attempt's code, so they work on a Linux machine and are refused
+on a Mac. From a Mac, mark on a server instead: the same words after `on-server`, and the results come home
+(`./exam on-server run ~/greet-test A B`; see "`exam on-server`"). The output here was made before that rule.
 
 ```
 A: would receive 2 files (dry run: nothing copied)
@@ -220,7 +224,7 @@ Lists are separated by spaces.
 ### How a suite is run (`prove`, `run`, `faults`, `measure`)
 
 - In a scratch copy, removed afterwards: never in the received files or the test folder.
-- Inside a sandbox, chosen by the system. On macOS, `/usr/bin/sandbox-exec`, with all network
+- Inside a sandbox, chosen by the system. On macOS (`prove` only), `/usr/bin/sandbox-exec`, with all network
   denied and all writing outside the scratch folder denied. On Linux, bubblewrap
   (`/usr/bin/bwrap`): no network, an unprivileged user, and nothing in sight but `/usr`
   (read-only: Python, the checkers, the system's programs) and the scratch folder, the only
@@ -898,7 +902,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 2 | bad arguments, settings, sums list or fault file; a `PYTHON` that is Apple's launcher, or on Linux a `PYTHON` or `TOOLS_FOLDER` outside `/usr`; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
-| 5 | could not run or finish: no sandbox (no `sandbox-exec` on a Mac, no bubblewrap on Linux, or a system that is neither), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | run on a Mac, or on Linux with bubblewrap; fix `PYTHON`; look at the raw output |
+| 5 | could not run or finish: an attempt on a Mac (`run`, `faults`, `measure`), no sandbox (no `sandbox-exec` on a Mac, no bubblewrap on Linux, or a system that is neither), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | use `exam on-server`, or Linux with bubblewrap; fix `PYTHON`; look at the raw output |
 | 20 | `on-server`: server-tools is not where `SERVER_TOOLS` says | clone it, or set `SERVER_TOOLS` |
 | 22 | `on-server`: server-tools refused the server or its settings | see its message; check `SERVER` |
 | 23 | `on-server`: the server cannot be reached | it may be stopped, or its address changed |
@@ -1108,7 +1112,7 @@ prompt.
 ## Known limitations and non-goals
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
-- `prove`, `run`, `faults` and `measure` run on macOS and on Linux only. The Linux run was checked
+- `run`, `faults` and `measure` run on Linux only, `prove` on Linux and macOS. The Linux run was checked
   by hand on one Linux server with invented attempts (see "Testing"); no real test folder has
   been marked on both systems yet, so whether a mark made under one Python on a Mac comes out the
   same under another on Linux is not known. Nothing limits memory or the number of processes, on
@@ -1222,6 +1226,9 @@ prompt.
 - 24 December 2026 (model-bench's Request 13): new: `exam on-server VERB TEST-FOLDER [LETTER...]` marks on a Linux
   server and removes its copy there whatever happens; `exam about` says what a machine is. New machine settings
   `SERVER_PYTHON` and `CHECKERS_SAID`. Not yet used against a real server: that check comes next.
+- 24 December 2026 (the same request): **on macOS `exam run`, `faults` and `measure` now refuse** (exit 5): a
+  model's code is never tested on the Mac. Use `exam on-server` in their place. `prove`, `receive` and `table`
+  are as before, and results made on the Mac earlier are still read.
 
 ## Contributing
 
