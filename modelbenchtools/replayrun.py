@@ -134,9 +134,10 @@ class Run:
         seconds = round(time.monotonic() - began, 3)
         if ended.card is not None:
             self.card.end(call, ended.card)
-        waited = ended.kept["waited"]
+        waited, unknown = ended.kept["waited"], ended.kept["counted_at_limit"]
         return Taken(ended.problem, False, ended.unusable, f"{int(self.card.cost_of(call))} seconds of the card"
-                     + (f" ({int(waited)} waiting for it)" if waited is not None else ""),
+                     + (f" ({int(waited)} waiting for it)" if waited is not None else "")
+                     + (" (its whole limit, since what it ran is not known)" if unknown else ""),
                      {"asked": times, "seconds": seconds, "sent": answers.coder(number),
                       "record": os.path.join("answers", maker.name, past.name, "record.jsonl"), **ended.kept})
 

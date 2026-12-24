@@ -408,6 +408,9 @@ def _mark(server, test_folder, verb, letters, kind, copy, dry_run):
                 failed = error
             except Stopped as stopped:
                 failed = ExamError("stopped; nothing was brought home", stopped.code)
+            except OSError as error:
+                failed = ExamError(f"this machine failed ({error.filename or 'its output'}: {error.strerror}); nothing more was brought home. Run it "
+                                   "again once that is mended.", 24)
             if failed:
                 print(f"exam: {failed.message}", file=sys.stderr, flush=True)
         finally:

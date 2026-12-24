@@ -140,11 +140,21 @@ def _of_the_record(lines, code):
             "tokens": {"input": _sum(lines, "tokens_in"), "output": _sum(lines, "tokens_out")}}
 
 
-def _card(new, may_have_run):
-    """The card's seconds in this call: of each job what the card ran, or, where lmt-code did not see that, what the answer took."""
+def _never_ran(line):
+    """The card gave this job no number, and there is no answer: it was refused before it was queued."""
+    return "card_job" in line and line["card_job"] is None and not line.get("answer_s")
+
+
+def _is_unknown(line):
+    """What the card ran for this job is not known: lmt-code did not see it begin or end."""
+    return line.get("ran_s") is None and not _never_ran(line)
+
+
+def _card(new, may_have_run, limit):
+    """The card's seconds in this call: of each job what the card ran, or its whole limit where that is not known. Too much rather than too little."""
     if not new:
         return None if may_have_run else 0
-    return round(sum(each.get("ran_s") if each.get("ran_s") is not None else each.get("answer_s") or 0 for each in new), 1)
+    return round(sum(limit if _is_unknown(each) else each.get("ran_s") or 0 for each in new), 1)
 
 
 def _last_words(said):
@@ -163,25 +173,26 @@ def ask(answers, number, copy, said):
     code = _run(line, copy, said)
     every = _lines(record)
     new, asked = every[before:], [each for each in every if each.get("round") == number + 1 and each.get("step") in ("write", "mend")]
-    ended = Ended(kept=_of_the_record(asked, code))
+    limit = answers.maker.limit_seconds
+    ended = Ended(kept={**_of_the_record(asked, code), "counted_at_limit": any(map(_is_unknown, new))})
     last = asked[-1] if asked else {}
     if code in ANSWERED:
-        ended.card = _card(new, False)
+        ended.card = _card(new, False, limit)
         changed = os.path.join(out, f"round-{number + 1}", os.path.basename(module))
         if os.path.isfile(changed):
             shutil.copyfile(changed, os.path.join(copy, module))
         else:
             ended.problem = f"it left no changed module (lmt-code exit {code}{_last_words(said)})"
     elif code == CANNOT_BE_USED:
-        ended.card = _card(new, False)
+        ended.card = _card(new, False, limit)
         ended.unusable = f"lmt-code could not use it, asked twice: {last.get('unusable') or 'see its words'}"
     elif code == CUT_OR_FAILED and last.get("cut"):
-        ended.card, ended.unusable = _card(new, False), "it was cut at the room lmt-code gives an answer"
+        ended.card, ended.unusable = _card(new, False, limit), "it was cut at the room lmt-code gives an answer"
     elif code == CUT_OR_FAILED:
-        ended.card = _card(new, True)
+        ended.card = _card(new, True, limit)
         ended.problem = f"the question failed on the card (lmt-code exit {code}{_last_words(said)})"
     else:
         why, may_have_run = NOT_DONE.get(code, UNKNOWN)
-        ended.card = _card(new, may_have_run)
+        ended.card = _card(new, may_have_run, limit)
         ended.problem = f"{why} (lmt-code exit {code}{_last_words(said)})"
     return ended

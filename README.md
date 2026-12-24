@@ -392,7 +392,7 @@ used. This checkout must be installed there, at `SERVER_FOLDER/current` (server-
    stand-ins, and as the verb needs the named attempts, their fault files, `throwaway/`, the given suite or
    `ruff.toml`. `exam` runs there on that copy, its scratch folders inside it, and what it says is shown as it comes.
 4. The results come home, never over a result that is there (`-2` is added to the name).
-5. **The copy is removed from the server whatever happened**: the run passed, failed, or was stopped by Ctrl-C (then
+5. **The copy is removed from the server whatever happened**: the run passed, failed, or was stopped by Ctrl-C, by a signal or by its terminal closing (then
    the run there is stopped first). The last line says so: `the copy on the server is removed (…)`. If it cannot be,
    the connection being gone, it says `THE COPY IS STILL ON THE SERVER`, where, and exits 27. Each run keeps a
    record in the test folder's `.on-server/` until its copy is gone; the next `exam on-server` in that test folder
@@ -1093,8 +1093,8 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - `--only` and `--tasks` choose some of the makers and tasks; the order stays.
 - **What a Claude is sent:** `wrapper.md`, the task's `task.md`, the names of the files it may change and of those in `shown`; and the tree's own
   `CLAUDE.md`, if there is one, at the end of its system prompt. It works in a fresh copy of the tree in the temporary folder, removed
-  afterwards, with tools to read and edit files there and nothing else. If its record does not begin by saying so, it is stopped and the replay with it
-  (exit 31). It draws on the allowance of the account Claude Code is logged in to: `ANTHROPIC_...` and `CLAUDE...` variables are not passed on.
+  afterwards, with tools to read and edit files there and nothing else. If its record does not begin by saying so (plain words, such as a notice of a new release,
+  may come first), it is stopped, its answer is not kept, and the replay stops with it (exit 31). It draws on the allowance of the account Claude Code is logged in to: `ANTHROPIC_...` and `CLAUDE...` variables are not passed on.
 - **Its answer** is every file it made or changed, kept in `WORK/arrived/TASK/LETTER/` with its sums, as `exam receive` takes them. One that changes nothing, or
   a file it may not change, cannot be used: that is recorded as the maker's own doing.
 - **What a coder is sent** is what `lmt-code write` sends: the task's `task.md`, the module it may change and the files in `shown`. `lmt-code` runs in a
@@ -1119,8 +1119,8 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **The money:** `WORK/money.jsonl` has a line before each call and one after it; a call that was cut counts at its cap. At half of `USD_CEILING` it stops
   (exit 29) and goes on only with `--past-half`; it begins no call whose cap would pass the ceiling (exit 30). Claude Code can pass a call's cap by a
   little, in its last turn.
-- **The card's time** is kept the same way, in `WORK/card.jsonl`, with `CARD_SECONDS_CEILING`. A job counts what the card ran for it, or what its answer took where `lmt-code`
-  did not see the times. One whose connection was lost counts its whole `LIMIT_NAME`, though its answer is brought home by the next run. `lmt-code` may ask once more by
+- **The card's time** is kept the same way, in `WORK/card.jsonl`, with `CARD_SECONDS_CEILING`. A job counts what the card ran for it. Where `lmt-code` did not see that, it counts
+  its whole `LIMIT_NAME`, and the step's line says so (`counted_at_limit`); one the card never took counts nothing. One whose connection was lost counts its whole `LIMIT_NAME`, though its answer is brought home by the next run. `lmt-code` may ask once more by
   itself, so a call can take longer than its limit. `--past-half` is for both ceilings. The time the card takes to load a coder's service (some minutes) is in the
   wait, not in these seconds, though nobody else has the card meanwhile.
 - `WORK/steps.jsonl` has a line for each answer and one for each marking. Of an answer: when, how long, how often asked, the command, and from the maker's own record the model, settings, tokens and
@@ -1267,11 +1267,11 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 20 | `on-server`: server-tools is not where `SERVER_TOOLS` says | clone it, or set `SERVER_TOOLS` |
 | 22 | `on-server`: server-tools refused the server or its settings | see its message; check `SERVER` |
 | 23 | `on-server`: the server cannot be reached | it may be stopped, or its address changed |
-| 24 | `on-server`: a copy to or from the server failed, or its folder could not be made | see the message; run it again |
+| 24 | `on-server`: a copy to or from the server failed, its folder could not be made, or this machine failed (a full disk); the copy there is removed | see the message; run it again |
 | 25 | `on-server`: the server is not as expected (its release, Python or a checker); nothing was sent | finish or undo uncommitted changes the message names, install this checkout there, or correct `PYTHON_SAID` or `CHECKERS_SAID` |
 | 26 | `on-server`: the run there did not end properly (the connection lost, or `exam` failed) | run it again |
 | 27 | `on-server`: a copy is still on a server | `exam on-server clean TEST-FOLDER` once it can be reached |
-| 130, 143 | `on-server` was stopped (Ctrl-C, or a signal); the copy there is removed | |
+| 129, 130, 143 | `on-server` was stopped (its terminal closed, Ctrl-C, or a signal); the copy there is removed | |
 
 `letter`'s failures are one line on stderr starting `letter:`.
 
@@ -1369,7 +1369,7 @@ has passed.
 | 30 | the next call could pass `USD_CEILING`, or the next job `CARD_SECONDS_CEILING` | raise it, if you mean to |
 | 31 | a Claude had other tools than the five it may have, and was stopped | see whether this Claude Code still takes the limits |
 | 32 | another run is at work in WORK | wait, or stop it |
-| 130, 143 | stopped (Ctrl-C, or a signal) | the same command carries on |
+| 129, 130, 143 | stopped (its terminal closed, Ctrl-C, or a signal) | the same command carries on |
 
 ## Testing
 
@@ -1653,6 +1653,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   whatever would give the answer away. `replay` itself does nothing otherwise, but its release has changed: a replay already begun would be refused (exit 28).
 - 24 December 2026: `mark run` and `yardstick` stop a Claude that gives no answer in 30 minutes, as `replay` does: a call whose connection has died never ended by itself.
   Stopped yourself (Ctrl-C, or the terminal closed), they leave no Claude running.
+- 24 December 2026: `replay` and `exam on-server` clear up too when their terminal closes (exit 129): no Claude runs on, and the copy with the kept-back tests is removed from the server, which it is also when this
+  machine's disk is full. `replay` accepts no answer of a Claude whose tools it has not seen to be the five, whatever its record says first. A card job whose time is not known counts its whole limit. `replay`'s release has changed.
 
 ## Contributing
 

@@ -118,7 +118,7 @@ def test_what_is_kept_of_an_answer_comes_from_lmt_codes_own_record(bench):
         "maker": "flash", "round": 0, "do": "ask", "task": "jam-jars", "letter": "A", "start": "2026-12-06T17:30:05Z", "asked": 1,
         "record": "answers/flash/jam-jars/record.jsonl", "model": "flash", "service": "flash-svc",
         "sampling": {"seed": 57, "temperature": 0.6}, "think": False, "format": "marks", "exit": 27, "parses": True,
-        "undefined": ["pots (line 9)"], "asked_again_by_lmt_code": False, "waited": 61.5, "ran": 84.2, "answered_in": 80.1,
+        "undefined": ["pots (line 9)"], "asked_again_by_lmt_code": False, "waited": 61.5, "ran": 84.2, "answered_in": 80.1, "counted_at_limit": False,
         "tokens": {"input": 1200, "output": 300}, "changed": ["jam/spread.py"], "gone": [], "cannot_be_used": None}
     assert (bench.work / "arrived/jam-jars/A/jam/spread.py").read_text(encoding="utf-8") == GOOD
 
@@ -195,7 +195,6 @@ def test_an_answer_that_failed_on_the_card_is_not_done_though_the_card_ran(bench
     assert card(bench) == 30.0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_whose_time_lmt_code_did_not_see_counts_its_whole_limit_and_says_so(bench, capsys):
     coder_will(bench, 1, waited_s=None, ran_s=None)
     assert ask(bench, "--tasks", "jam-jars") == 0
@@ -207,16 +206,14 @@ def test_a_job_whose_time_lmt_code_did_not_see_counts_its_whole_limit_and_says_s
 
 
 @pytest.mark.parametrize("code", [15, 130])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_whose_end_was_not_seen_counts_its_whole_limit_and_the_ceiling_stops_there(bench, capsys, code):
-    write_conf(bench.folder, MENDS="0", CARD_SECONDS_CEILING="1000")
+    write_conf(bench.folder, MENDS="0", CARD_SECONDS_CEILING="1080")
     coder_will(bench, 1, module=None, exit_code=code, ran_s=None, answer_s=0.0, usable=False)
     assert ask(bench) == 29
     assert card(bench) == 540 and coder_runs(bench) == 1
-    assert "half of CARD_SECONDS_CEILING is used (540 seconds of 1000)" in capsys.readouterr().err
+    assert "half of CARD_SECONDS_CEILING is used (540 seconds of 1080)" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_job_of_a_call_whose_time_is_not_known_counts_its_limit(bench):
     coder_will(bench, 1)
     seen = json.loads((bench.stub / "coder-record-1").read_text(encoding="utf-8"))

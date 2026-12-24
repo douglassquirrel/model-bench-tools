@@ -427,7 +427,6 @@ def test_a_run_whose_terminal_closes_leaves_nothing_on_the_server(bench, about, 
     assert bench.left() == [] and bench.records() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_copy_is_removed_too_when_this_machine_fails(bench, about, tmp_path, monkeypatch, capsys):
     from modelbenchtools import onserver
 
