@@ -139,6 +139,12 @@ def set_test(test_folder):
     return test_folder
 
 
+def say_where_compiled_files_are(folder):
+    """For the stand-in sandbox linked in folder: see tests/stubs/sandbox-exec."""
+    if sys.pycache_prefix:
+        (folder / "pycache-prefix").write_text(sys.pycache_prefix + "\n", encoding="utf-8")
+
+
 @pytest.fixture
 def sandbox(tmp_path):
     """A link, named sandbox-exec, to the stand-in; its log lands beside the link."""
@@ -146,6 +152,7 @@ def sandbox(tmp_path):
     folder.mkdir()
     link = folder / "sandbox-exec"
     os.symlink(os.path.join(STUBS, "sandbox-exec"), link)
+    say_where_compiled_files_are(folder)
     return link
 
 
@@ -177,6 +184,7 @@ def bwrap(tmp_path):
     folder.mkdir()
     link = folder / "bwrap"
     os.symlink(os.path.join(STUBS, "bwrap-exam"), link)
+    say_where_compiled_files_are(link.parent)
     return link
 
 

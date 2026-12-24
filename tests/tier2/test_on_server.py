@@ -10,7 +10,14 @@ import subprocess
 import sys
 
 import pytest
-from conftest import GREET, OWN_TESTS, STUBS, receive_attempt, set_setting
+from conftest import (
+    GREET,
+    OWN_TESTS,
+    STUBS,
+    receive_attempt,
+    say_where_compiled_files_are,
+    set_setting,
+)
 
 from modelbenchtools.cli import main
 
@@ -87,6 +94,7 @@ def bench(set_test, tmp_path, monkeypatch):
     (installed / "rounds").mkdir()
     os.symlink(os.path.join(STUBS, "server-tools", "release-exam"), installed / "current" / "exam")
     os.symlink(os.path.join(STUBS, "bwrap-exam"), stub / "bwrap")
+    say_where_compiled_files_are(stub)
     monkeypatch.setenv("ROUND_STUB", str(stub))
     monkeypatch.setenv("PATH", os.path.join(STUBS, "git") + os.pathsep + os.environ["PATH"])
     home = tmp_path / "home"

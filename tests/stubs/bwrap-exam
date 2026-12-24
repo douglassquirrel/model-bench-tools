@@ -19,5 +19,11 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
+# Apple's Python keeps its compiled files under HOME, which exam makes anew for each run: told where they are, by a line in
+# pycache-prefix beside the link, it need not compile the standard library again at every start. Only read: exam forbids writing.
+if [ -f "$here/pycache-prefix" ]; then
+    read -r PYTHONPYCACHEPREFIX < "$here/pycache-prefix"
+    export PYTHONPYCACHEPREFIX
+fi
 if [ -n "$folder" ]; then cd "$folder" || exit 125; fi
 exec "$@"
