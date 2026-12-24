@@ -428,6 +428,11 @@ class _Round:
             raise RoundError(f"the connection to the server was lost while {model} ran (exit "
                              "255): its job goes on there; run round again once it has ended "
                              "(server-card status shows it).", 27)
+        if code == _UNREACHABLE["server-card"]:
+            raise RoundError(f"the connection to the server was lost, or could not be made, for {model}'s job "
+                             f"(server-card exit {code}): if the job was queued, it goes on there. When the server "
+                             "can be reached again, run round again to carry on: it says if the job is still on the "
+                             "card. round never starts a server.", 23)
         self.refused("server-card", code)
         raise RoundError(f"{model}'s job did not end its attempt (exit {code}): see the messages "
                          "above; run round again to carry on from where it got.", 27)

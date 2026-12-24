@@ -952,7 +952,7 @@ again with the same arguments: it carries on from where it got.
 | 3 | the key, a letter's folder in OUT or the sums file is there already | give new names, or a new OUT |
 | 20 | server-tools' `server-card` or `server-copy` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 22 | server-tools refused the server or its settings; the card's status could not be read | read server-tools' message; check `SERVER_SETTINGS` |
-| 23 | virtual Miao cannot be reached | it may be stopped: round never starts it |
+| 23 | the server cannot be reached, or the connection was lost for good (half an hour) while a model's job ran | it may be stopped: round never starts it. A job already queued goes on there: run again once the server can be reached |
 | 24 | a copy to or from the server failed | read server-copy's message; run again |
 | 25 | a model is not a usable card service, or its service file gives no `ENDPOINT` or `MODEL`; the services could not be read | ask model-manager-tools, or leave the model out |
 | 26 | a job of this round is still queued or running on the card | `server-card wait N`, then run again |
@@ -1242,6 +1242,9 @@ prompt.
 - 24 December 2026: when `exam on-server` refuses a server whose release is another (exit 25), it now gives the sum
   of the marking code there and here, and says whether this checkout has uncommitted changes to its marking files,
   naming them. What is refused has not changed, and no new release is needed on the server for this.
+- 24 December 2026: `round` no longer says only that the server may be stopped when the connection is lost for good
+  while a model's job runs (`server-card` exit 143): a job already queued goes on there, and running `round` again
+  carries on. The exit code is still 23.
 
 ## Contributing
 
