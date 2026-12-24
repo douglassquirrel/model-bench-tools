@@ -17,6 +17,8 @@ CLAUDE_LIMITS = ("--restricted", "--strict-mcp-config", "--disable-slash-command
                  "--permission-mode", "acceptEdits", "--tools", "Read,Edit,Write,Glob,Grep")
 # The heading each shown file has in the coder's question; lmt-code puts its path beside it.
 SHOWN = "A file of the repository"
+# What stands for the words of the tree's own CLAUDE.md where a command is shown or kept.
+OWN_CLAUDE_MD = "(the tree's own CLAUDE.md, in full)"
 
 
 @dataclass

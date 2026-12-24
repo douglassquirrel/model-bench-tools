@@ -133,7 +133,6 @@ def test_a_start_that_cannot_be_read_is_refused(tmp_path):
     assert raised.value.code == 2 and f"{tmp_path}/replay.json cannot be read" in raised.value.message
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_calls_cap_may_change_in_the_middle(tmp_path):
     steps().begin(str(tmp_path), BEGAN, "2026-12-24T12:00:00Z")
     steps().check_same(str(tmp_path), other("settings", CALL_USD_small="0.75"))

@@ -4,15 +4,15 @@ for Claude Code. No real Claude is ever asked."""
 import fcntl
 import json
 import os
+import signal
 import socket
 import subprocess
+from datetime import datetime, timezone
 
 import pytest
 from conftest import fixed_now
 from replays import CLAUDE, FIVE, claude_runs, claude_will, make_bench, prove, write_conf
 from tasks import GOOD, write
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 LIMITS = ["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--permission-prompts", "none",
           "--permission-mode", "acceptEdits", "--tools", "Read,Edit,Write,Glob,Grep"]
@@ -46,6 +46,15 @@ def two_claudes(bench, **changes):
 
 def seen(bench, name, number):
     return (bench.stub / f"{name}-{number}{'.txt' if name == 'stdin' else '.log'}").read_text(encoding="utf-8")
+
+
+def is_gone(bench, number):
+    """Whether that run of the stand-in has ended, killed or not."""
+    try:
+        os.kill(int(seen(bench, "pid", number)), 0)
+    except ProcessLookupError:
+        return True
+    return False
 
 
 def test_each_claude_is_asked_each_task_once_in_order(bench, capsys):
@@ -220,6 +229,7 @@ def test_a_call_that_does_not_end_is_stopped_at_the_limit_and_is_not_done(bench,
     assert ask(bench, "--tasks", "jam-jars", call_seconds=0.5) == 26
     assert "small jam-jars: not done: it gave no result in 0.5 seconds, and was stopped\n" in capsys.readouterr().out
     assert steps(bench) == [] and spent(bench) == 0.5
+    assert is_gone(bench, 1)
 
 
 @pytest.mark.parametrize("start, why", [
@@ -230,12 +240,12 @@ def test_a_call_that_does_not_end_is_stopped_at_the_limit_and_is_not_done(bench,
 def test_a_claude_with_other_tools_is_stopped_at_once_and_the_replay_with_it(bench, capsys, start, why):
     claude_will(bench, 1, FIXED, **start)
     bench.steer("hang-1", "")
-    assert ask(bench, call_seconds=20) == 31
+    assert ask(bench, call_seconds=5) == 31
     assert capsys.readouterr().err == (
         f"replay: small jam-jars: the Claude was stopped, and its answer is not kept: {why}. A maker may have Edit, Glob, Grep, Read and "
         "Write and nothing else: see whether this Claude Code still takes the limits replay gives it (--dry-run shows them).\n")
     assert claude_runs(bench) == 1 and steps(bench) == [] and spent(bench) == 0.5
-    assert not (bench.work / "arrived").exists()
+    assert not (bench.work / "arrived").exists() and is_gone(bench, 1)
 
 
 def test_at_half_the_ceiling_it_stops_until_it_is_told_to_go_on(bench, capsys):
@@ -280,7 +290,7 @@ def test_a_run_that_is_stopped_leaves_no_claude_and_no_copy_and_carries_on(bench
     assert capsys.readouterr().err == ("replay: stopped; what was done is kept, and the call that was cut counts at its cap: run the same "
                                        "command again to carry on.\n")
     assert [step["task"] for step in steps(bench)] == ["jam-jars"]
-    assert not os.path.exists(seen(bench, "cwd", 2).strip())
+    assert not os.path.exists(seen(bench, "cwd", 2).strip()) and is_gone(bench, 2)
     assert spent(bench) == 0.52
     claude_will(bench, 3, FIXED)
     assert ask(bench) == 0
@@ -365,3 +375,60 @@ def test_an_answer_that_does_not_say_what_it_cost_counts_at_its_cap(bench, capsy
     assert ask(bench, "--tasks", "jam-jars") == 0
     assert "small jam-jars: answered, its cost not said, so counted at its cap: jam/spread.py\n" in capsys.readouterr().out
     assert steps(bench)[0]["usd"] is None and spent(bench) == 0.5
+
+
+def test_calls_that_reach_their_own_cap_do_not_stop_the_others(bench):
+    two_claudes(bench)
+    for number in (1, 2):
+        claude_will(bench, number, FIXED, subtype="error_max_budget_usd", exit_code=1)
+    claude_will(bench, 3, FIXED)
+    claude_will(bench, 4, FIXED)
+    assert bench.replay("--only", "small", "big", now=fixed_now) == 26
+    assert [(step["maker"], step["task"]) for step in steps(bench)] == [("big", "jam-jars"), ("big", "jam-lids")]
+
+
+def test_a_link_in_the_tree_that_leads_to_a_kept_back_name_is_refused_too(bench, capsys):
+    task = bench.folder / "tasks" / "jam-jars"
+    os.symlink("../test_hidden.py", task / "tree" / "linked")
+    prove(task)
+    assert ask(bench) == 2
+    assert "linked in the tree names a kept-back test (test_hidden)" in capsys.readouterr().err
+
+
+def test_an_answer_that_takes_a_file_away_cannot_be_used():
+    from modelbenchtools.replayrun import _why_not_usable
+
+    assert _why_not_usable(["jam/spread.py"], ["tests/test_jars.py"], ["jam/spread.py"]) == "it takes away tests/test_jars.py"
+
+
+def test_stopped_among_its_checks_it_says_that_nothing_was_asked(bench, monkeypatch, capsys):
+    from modelbenchtools import replay
+
+    monkeypatch.setattr(replay, "releases", lambda conf: os.kill(os.getpid(), signal.SIGINT))
+    assert ask(bench) == 130
+    assert capsys.readouterr().err == "replay: stopped; no maker was asked anything.\n"
+    assert not bench.work.exists()
+
+
+def test_without_a_clock_given_the_start_is_the_time_now(bench):
+    claude_will(bench, 1, FIXED)
+    before = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert bench.replay("--only", "small", "--tasks", "jam-jars") == 0
+    assert before <= steps(bench)[0]["start"] <= datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_a_claude_that_says_something_plain_in_place_of_its_record_is_not_done(bench, capsys):
+    claude_will(bench, 1, exit_code=1)
+    bench.steer("reply-1.json", "Not logged in\n")
+    assert ask(bench, "--tasks", "jam-jars") == 26
+    assert "small jam-jars: not done: Claude Code ended with exit 1 and no result (" in capsys.readouterr().out
+    assert steps(bench) == []
+
+
+def test_a_task_with_no_kept_back_tests_has_nothing_to_give_away(bench):
+    from tasks import set_key
+
+    set_key(bench.folder / "tasks" / "jam-jars", "KEPT_BACK_TESTS", "")
+    prove(bench.folder / "tasks" / "jam-jars")
+    claude_will(bench, 1, FIXED)
+    assert ask(bench, "--tasks", "jam-jars") == 0

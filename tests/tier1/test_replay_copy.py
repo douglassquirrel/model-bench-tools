@@ -8,8 +8,6 @@ from pathlib import Path
 import pytest
 from tasks import make_task, write
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def copies():
     from modelbenchtools import replaycopy

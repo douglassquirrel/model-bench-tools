@@ -10,11 +10,12 @@ from typing import NamedTuple
 from modelbenchtools.errors import ExamError
 
 ASK, MARK = "ask", "mark"
-STEPS, BEGAN = "steps.jsonl", "replay.json"
+STEPS, BEGAN, LOCK = "steps.jsonl", "replay.json", "lock"
 # A maker has letters for its first answer and two mends, whatever MENDS is.
 ROUNDS = 3
 # Where things are and how much may be spent may change in the middle of a replay; what makes an answer may not.
 MAY_CHANGE = ("USD_CEILING", "CARD_SECONDS_CEILING", "SETTINGS", "LMT_CODE", "LMT_PROFILES", "CLAUDE")
+MAY_CHANGE_FOR_A_MAKER = "CALL_USD_"
 
 
 class Step(NamedTuple):
@@ -38,38 +39,27 @@ def letter_of(maker, number):
     return (chr(ord("A") + count // 26 - 1) if count >= 26 else "") + chr(ord("A") + count % 26)
 
 
-class Record:
-    """done: {step: what was kept of it}, for each step in work's steps.jsonl."""
+class Lines:
+    """A file that only grows, a JSON object a line, each on the disk once add returns. read is called with each object there is, and
+    raises when it is not one replay wrote."""
 
-    def __init__(self, work):
-        self.path = os.path.join(work, STEPS)
-        self.done = {}
+    def __init__(self, path, what, read):
+        self.path = path
         data = b""
         if os.path.exists(self.path):
             with open(self.path, "rb") as handle:
                 data = handle.read()
-        # What follows the last line's end was cut short as it was written: its step is not done.
+        # What follows the last line's end was cut short as it was written, and does not count.
         self.end = data.rfind(b"\n") + 1
         for number, line in enumerate(data[:self.end].split(b"\n")[:-1], start=1):
-            step, found = self._read(number, line)
-            self.done[step] = found
+            try:
+                read(json.loads(line))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise ExamError(f"{path}, line {number}, is not {what} replay wrote: put the file back as it was, or begin again "
+                                "with a new --work.", 2) from None
 
-    def _read(self, number, line):
-        try:
-            found = json.loads(line)
-            step = Step(*(found.pop(name) for name in Step._fields))
-            if step.do in (ASK, MARK):
-                return step, found
-        except (ValueError, KeyError, TypeError, AttributeError):
-            pass
-        raise ExamError(f"{self.path}, line {number}, is not a step replay wrote: put the file back as it was, or begin "
-                        "again with a new --work.", 2)
-
-    def add(self, step, found):
-        """The step is done, and its files are in place: on record once this returns."""
-        if step in self.done:
-            raise ValueError(f"{step} is on record already")
-        line = json.dumps({**step._asdict(), **found}, ensure_ascii=False) + "\n"
+    def add(self, found):
+        line = json.dumps(found, ensure_ascii=False) + "\n"
         with open(self.path, "r+b" if os.path.exists(self.path) else "xb") as handle:
             handle.seek(self.end)
             handle.truncate()
@@ -77,13 +67,33 @@ class Record:
             handle.flush()
             os.fsync(handle.fileno())
             self.end = handle.tell()
+
+
+class Record:
+    """done: {step: what was kept of it}, for each step in work's steps.jsonl."""
+
+    def __init__(self, work):
+        self.done = {}
+        self._lines = Lines(os.path.join(work, STEPS), "a step", self._read)
+
+    def _read(self, found):
+        step = Step(*(found.pop(name) for name in Step._fields))
+        if step.do not in (ASK, MARK):
+            raise ValueError(step.do)
+        self.done[step] = found
+
+    def add(self, step, found):
+        """The step is done, and its files are in place: on record once this returns."""
+        if step in self.done:
+            raise ValueError(f"{step} is on record already")
+        self._lines.add({**step._asdict(), **found})
         self.done[step] = found
 
 
 def _changed_values(before, now):
     for name in sorted({*before, *now}):
         then, today = before.get(name), now.get(name)
-        if then != today and name not in MAY_CHANGE:
+        if then != today and name not in MAY_CHANGE and not name.startswith(MAY_CHANGE_FOR_A_MAKER):
             yield f"{name} was {'not given' if then is None else then} and is {'not given' if today is None else today}"
 
 

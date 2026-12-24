@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replayconf import CLAUDE, CODER, Conf, Maker, read_conf
 from modelbenchtools.settings import _is_inside
-from modelbenchtools.task import Task, file_of, read_task, task_sum
+from modelbenchtools.task import LEFT_OVERS, Task, file_of, read_task, task_sum
 from modelbenchtools.taskmark import find_proof
 
 
@@ -66,6 +66,36 @@ def _kept_back_words(task):
     return sorted(words)
 
 
+def _tree_files(tree):
+    for top, folders, names in os.walk(tree):
+        folders[:] = sorted(name for name in folders if name not in LEFT_OVERS)
+        for name in sorted(names):
+            path = os.path.join(top, name)
+            if os.path.islink(path):
+                yield os.path.relpath(path, tree), os.fsencode(os.readlink(path))
+            else:
+                with open(path, "rb") as handle:
+                    yield os.path.relpath(path, tree), handle.read()
+
+
+def _check_tree(task):
+    """No file a maker can read gives a kept-back test away. A name the tree has for a test or a module of its own says nothing."""
+    words = _kept_back_words(task)
+    if not words:
+        return
+    files = dict(_tree_files(task.tree))
+    own = {os.path.splitext(os.path.basename(name))[0] for name in files if name.endswith(".py")}
+    for name, data in files.items():
+        if name.endswith(".py"):
+            own.update(found.decode() for found in re.findall(rb"^[ \t]*(?:async[ \t]+)?def[ \t]+([A-Za-z0-9_]+)", data, re.MULTILINE))
+    for word in words:
+        look = re.compile(rb"(?<![A-Za-z0-9_])" + re.escape(word.encode()) + rb"(?![A-Za-z0-9_])")
+        for name, data in files.items():
+            if word not in own and (look.search(os.fsencode(name)) or look.search(data)):
+                raise ExamError(f"{name} in the tree names a kept-back test ({word}), and makers can read it: take that out of the "
+                                "tree and prove the task again.", 2)
+
+
 def _sent_text(path, tasks):
     """A text that makers are sent: not empty, and naming no kept-back test of these tasks."""
     text = _text(path)
@@ -105,6 +135,7 @@ def _past_task(folder, name):
     try:
         task = read_task(folder)
         find_proof(task)
+        _check_tree(task)
     except ExamError as error:
         raise ExamError(f"the task {name}: {error.message}", error.code) from None
     text = _sent_text(os.path.join(folder, "task.md"), [task])
