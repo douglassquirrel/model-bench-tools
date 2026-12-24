@@ -427,7 +427,8 @@ def test_a_run_whose_terminal_closes_leaves_nothing_on_the_server(bench, about, 
     assert bench.left() == [] and bench.records() == []
 
 
-def test_a_copy_is_removed_too_when_this_machine_fails(bench, about, tmp_path, monkeypatch):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_copy_is_removed_too_when_this_machine_fails(bench, about, tmp_path, monkeypatch, capsys):
     from modelbenchtools import onserver
 
     def full(*_arguments):
@@ -436,8 +437,9 @@ def test_a_copy_is_removed_too_when_this_machine_fails(bench, about, tmp_path, m
     about()
     received(bench, tmp_path)
     monkeypatch.setattr(onserver, "bring_in", full)
-    with pytest.raises(OSError):
-        bench.exam("run", "A")
+    assert bench.exam("run", "A") == 24
+    assert "exam: this machine failed (results: No space left on device); nothing more was brought home. Run it again once that is mended.\n" in (
+        capsys.readouterr().err)
     assert bench.left() == [] and bench.records() == []
 
 

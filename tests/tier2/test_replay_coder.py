@@ -195,11 +195,40 @@ def test_an_answer_that_failed_on_the_card_is_not_done_though_the_card_ran(bench
     assert card(bench) == 30.0
 
 
-def test_a_job_whose_time_lmt_code_did_not_see_counts_what_its_answer_took(bench, capsys):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_whose_time_lmt_code_did_not_see_counts_its_whole_limit_and_says_so(bench, capsys):
     coder_will(bench, 1, waited_s=None, ran_s=None)
     assert ask(bench, "--tasks", "jam-jars") == 0
-    assert "flash jam-jars: answered, 80 seconds of the card: jam/spread.py\n" in capsys.readouterr().out
-    assert card(bench) == 80.1 and steps(bench)[0]["ran"] is None and steps(bench)[0]["waited"] is None
+    assert ("flash jam-jars: answered, 540 seconds of the card (its whole limit, since what it ran is not known): jam/spread.py\n"
+            in capsys.readouterr().out)
+    step, = steps(bench)
+    assert card(bench) == 540 and step["counted_at_limit"] is True
+    assert (step["ran"], step["waited"], step["answered_in"]) == (None, None, 80.1)
+
+
+@pytest.mark.parametrize("code", [15, 130])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_whose_end_was_not_seen_counts_its_whole_limit_and_the_ceiling_stops_there(bench, capsys, code):
+    write_conf(bench.folder, MENDS="0", CARD_SECONDS_CEILING="1000")
+    coder_will(bench, 1, module=None, exit_code=code, ran_s=None, answer_s=0.0, usable=False)
+    assert ask(bench) == 29
+    assert card(bench) == 540 and coder_runs(bench) == 1
+    assert "half of CARD_SECONDS_CEILING is used (540 seconds of 1000)" in capsys.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_each_job_of_a_call_whose_time_is_not_known_counts_its_limit(bench):
+    coder_will(bench, 1)
+    seen = json.loads((bench.stub / "coder-record-1").read_text(encoding="utf-8"))
+    bench.steer("coder-record-1", json.dumps({**seen, "ran_s": None, "answer_s": 0.0}) + "\n" + json.dumps({**seen, "again": True}) + "\n")
+    assert ask(bench, "--tasks", "jam-jars") == 0
+    assert card(bench) == 540 + 84.2 and steps(bench)[0]["counted_at_limit"] is True
+
+
+def test_a_job_that_the_card_never_took_counts_nothing(bench):
+    coder_will(bench, 1, module=None, exit_code=15, card_job=None, waited_s=None, ran_s=None, answer_s=0.0, usable=False)
+    assert ask(bench, "--tasks", "jam-jars") == 26
+    assert card(bench) == 0
 
 
 def test_an_answer_that_was_home_already_costs_nothing_more(bench):
