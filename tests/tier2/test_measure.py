@@ -245,6 +245,17 @@ def test_a_program_with_no_branches_says_so_rather_than_a_percentage():
     assert "A coverage: 100.0% of lines, no branches" in _describe("A", summary)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_program_with_no_function_or_class_is_said_so_rather_than_given_an_average():
+    from modelbenchtools.measure import _describe
+
+    summary = {"plain": {"parses": False, "error": "x"}, "ruff": {"total": 0},
+               "pylint": {"missing": "p"}, "vulture": {"missing": "v"},
+               "radon": {"cc": {"average": None, "blocks": 0, "c_or_worse": []}, "raw": {}},
+               "coverage": {"missing": "c"}, "help": {"lines": 1, "exit": 0}}
+    assert "A radon: no function or class to grade" in _describe("A", summary)
+
+
 REAL_COVERAGE = os.path.join(os.path.dirname(os.path.abspath(os.sys.executable)), "coverage")
 
 HOOKED = """\
