@@ -10,66 +10,13 @@ import subprocess
 import sys
 
 import pytest
-from conftest import STUBS
-from replays import CLAUDE, LMT_CODE, make_replay, prove, write_conf
+from replays import CLAUDE, LMT_CODE, TOP, make_bench, prove, write_conf
 from tasks import set_key, write
-from test_on_server import FOLDER
-
-TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SERVICES = {"services": [{"name": "flash-svc", "endpoint": "http://127.0.0.1:8000/v1", "model": "flash"}],
-            "unusable": [{"name": "broken-svc", "why": "its files are gone"}]}
-
-
-class Bench:
-    def __init__(self, folder, work, home, stub):
-        self.folder, self.work, self.home, self.stub = folder, work, home, stub
-
-    def replay(self, *arguments):
-        from modelbenchtools.replay import main
-
-        return main([str(self.folder), "--work", str(self.work), *arguments], home=str(self.home))
-
-    def dry(self, *arguments):
-        return self.replay("--dry-run", *arguments)
-
-    def steer(self, name, text):
-        (self.stub / name).write_text(text, encoding="utf-8")
-
-    def server(self, **changes):
-        from modelbenchtools import about
-
-        found = {"code": "0" * 64, "task_code": about.code_sum(names=about.TASK_CODE), "machine": "invented",
-                 "system": "Linux 7 x86_64", "sandbox": "/usr/bin/bwrap", "python": "3.14.4", "checkers": {}}
-        self.steer("about.json", json.dumps({**found, **changes}))
-
-    def calls(self):
-        """Every call of a server tool, less this machine's settings."""
-        log = self.stub / "calls.log"
-        text = log.read_text(encoding="utf-8") if log.exists() else ""
-        return [call.split("\n")[:-1] for call in text.split("--- ")[1:]]
 
 
 @pytest.fixture
 def bench(tmp_path, monkeypatch):
-    """A replay in a folder with an awkward name, a stand-in server with the release installed, this machine's settings."""
-    stub = tmp_path / "stub"
-    installed = stub / ("server" + FOLDER)
-    (installed / "current").mkdir(parents=True)
-    os.symlink(os.path.join(STUBS, "server-tools", "release-exam"), installed / "current" / "exam")
-    monkeypatch.setenv("ROUND_STUB", str(stub))
-    monkeypatch.setenv("CLAUDE_STUB", str(stub))
-    monkeypatch.setenv("PATH", os.path.join(STUBS, "git") + os.pathsep + os.environ["PATH"])
-    home = tmp_path / "home"
-    home.mkdir()
-    (home / ".model-bench-tools.conf").write_text(
-        f"SERVER_TOOLS={os.path.join(STUBS, 'server-tools')}\nSERVER=invented\nRUN_AS=miao\nPYTHON_SAID=3.14\n"
-        "CHECKERS_SAID=ruff 0.17.6 pylint 3.3.9\n", encoding="utf-8")
-    (home / "profiles.conf").write_text("[serve]\n", encoding="utf-8")
-    made = Bench(make_replay(tmp_path / "it's a \"replay\" $HOME é"), tmp_path / "work", home, stub)
-    made.steer("git-head", "f0968251aa00f0968251aa00f0968251aa00f096\n")
-    made.steer("services.json", json.dumps(SERVICES))
-    made.server()
-    return made
+    return make_bench(tmp_path, monkeypatch)
 
 
 def refused(bench, capsys, code, *arguments):
@@ -82,14 +29,6 @@ def refused(bench, capsys, code, *arguments):
 
 def snapshot(folder):
     return {path.relative_to(folder): path.read_bytes() for path in sorted(folder.rglob("*")) if path.is_file()}
-
-
-def test_without_dry_run_it_says_what_is_not_built_and_does_nothing(bench, capsys):
-    assert bench.replay() == 2
-    out, err = capsys.readouterr()
-    assert out == "" and err == ("replay: only --dry-run is built so far, which makes every check and shows every command: add it. "
-                                 "Nothing was done.\n")
-    assert bench.calls() == [] and not bench.work.exists()
 
 
 def test_a_dry_run_says_what_there_is_to_do(bench, capsys):

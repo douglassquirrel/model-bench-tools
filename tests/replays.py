@@ -10,6 +10,9 @@ from tasks import make_task, set_key, write
 
 LMT_CODE = os.path.join(STUBS, "in-house-tools", "lmt-code")
 CLAUDE = os.path.join(STUBS, "claude")
+TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Where the release is on the server (test_on_server.py).
+FOLDER = "/data/work/model-bench-tools"
 
 VALUES = {
     "MAKERS": "flash small", "MENDS": "2", "WHO": "jam-bench",
@@ -54,3 +57,91 @@ def make_replay(folder, **changes):
     write(folder, {"wrapper.md": "Change the files you are asked to.\n", "mend.md": "This is still wrong.\n"})
     write_conf(folder, **changes)
     return folder
+
+
+SERVICES = {"services": [{"name": "flash-svc", "endpoint": "http://127.0.0.1:8000/v1", "model": "flash"}],
+            "unusable": [{"name": "broken-svc", "why": "its files are gone"}]}
+
+
+class Bench:
+    def __init__(self, folder, work, home, stub):
+        self.folder, self.work, self.home, self.stub = folder, work, home, stub
+
+    def replay(self, *arguments, **keywords):
+        from modelbenchtools.replay import main
+
+        return main([str(self.folder), "--work", str(self.work), *arguments], home=str(self.home), **keywords)
+
+    def dry(self, *arguments):
+        return self.replay("--dry-run", *arguments)
+
+    def steer(self, name, text):
+        (self.stub / name).write_text(text, encoding="utf-8")
+
+    def server(self, **changes):
+        from modelbenchtools import about
+
+        found = {"code": "0" * 64, "task_code": about.code_sum(names=about.TASK_CODE), "machine": "invented",
+                 "system": "Linux 7 x86_64", "sandbox": "/usr/bin/bwrap", "python": "3.14.4", "checkers": {}}
+        self.steer("about.json", json.dumps({**found, **changes}))
+
+    def calls(self):
+        """Every call of a server tool, less this machine's settings."""
+        log = self.stub / "calls.log"
+        text = log.read_text(encoding="utf-8") if log.exists() else ""
+        return [call.split("\n")[:-1] for call in text.split("--- ")[1:]]
+
+
+def make_bench(tmp_path, monkeypatch):
+    """A replay in a folder with an awkward name, a stand-in server with the release installed, this machine's settings."""
+    stub = tmp_path / "stub"
+    installed = stub / ("server" + FOLDER)
+    (installed / "current").mkdir(parents=True)
+    os.symlink(os.path.join(STUBS, "server-tools", "release-exam"), installed / "current" / "exam")
+    monkeypatch.setenv("ROUND_STUB", str(stub))
+    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    monkeypatch.setenv("PATH", os.path.join(STUBS, "git") + os.pathsep + os.environ["PATH"])
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".model-bench-tools.conf").write_text(
+        f"SERVER_TOOLS={os.path.join(STUBS, 'server-tools')}\nSERVER=invented\nRUN_AS=miao\nPYTHON_SAID=3.14\n"
+        "CHECKERS_SAID=ruff 0.17.6 pylint 3.3.9\n", encoding="utf-8")
+    (home / "profiles.conf").write_text("[serve]\n", encoding="utf-8")
+    made = Bench(make_replay(tmp_path / "it's a \"replay\" $HOME é"), tmp_path / "work", home, stub)
+    made.steer("git-head", "f0968251aa00f0968251aa00f0968251aa00f096\n")
+    made.steer("services.json", json.dumps(SERVICES))
+    made.server()
+    return made
+
+FIVE = ["Edit", "Glob", "Grep", "Read", "Write"]
+
+
+def said(usd=0.02, tools=FIVE, servers=(), subtype="success", start=True, message=True, end=True, model="claude-invented-1"):
+    """What a headless Claude prints: its start, one message, its result; of the shape seen by hand on 24 December 2026."""
+    lines = []
+    if start:
+        lines.append({"type": "system", "subtype": "init", "cwd": "/private/invented", "tools": list(tools),
+                      "mcp_servers": list(servers), "model": model, "permissionMode": "acceptEdits",
+                      "claude_code_version": "2.1.332"})
+    if message:
+        lines.append({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}})
+    if end:
+        lines.append({"type": "result", "subtype": subtype, "is_error": subtype != "success", "num_turns": 3, "result": "Done.",
+                      "total_cost_usd": usd, "permission_denials": [{"tool_name": "Read"}],
+                      "usage": {"input_tokens": 46, "cache_creation_input_tokens": 9492, "cache_read_input_tokens": 233270,
+                                "output_tokens": 3796}})
+    return "".join(json.dumps(line) + "\n" for line in lines)
+
+
+def claude_will(bench, number, files=None, exit_code=None, **what):
+    """Run number of the stand-in for Claude: the files it writes in its folder, what it prints, how it ends."""
+    if files:
+        write(bench.stub / f"answer-{number}", files)
+    bench.steer(f"reply-{number}.json", said(**what))
+    if exit_code is not None:
+        bench.steer(f"exit-{number}", str(exit_code))
+
+
+def claude_runs(bench):
+    path = bench.stub / "count"
+    return int(path.read_text(encoding="utf-8")) if path.exists() else 0

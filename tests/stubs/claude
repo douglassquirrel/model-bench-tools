@@ -6,8 +6,12 @@
 # the code in "$CLAUDE_STUB/exit" (0 if there is none). It also numbers its runs (1, 2, ...) in "count" and
 # keeps each run's own copies as args-N.log, cwd-N.log, listing-N.log and stdin-N.txt; where reply-N.json or
 # exit-N is there, run N prints or exits with that instead.
+# For replay's tests: CLAUDE_STUB may be left out of its environment, and then ROUND_STUB says it; each run also notes every file it
+# can see under its folder (tree-N.log) and which CLAUDE and ANTHROPIC variables it was given (env-N.log). The files of the folder
+# answer-N are copied into its own. With "hang-N" there it prints its reply and then hangs; with "stop-me-N", holding "PID SIGNAL", it
+# sends that signal there first, and hangs.
 # Asked only for its --version, it says one, or exits with the code in "$CLAUDE_STUB/claude-version-exit", and counts no run.
-stub=${CLAUDE_STUB:?CLAUDE_STUB is not set}
+stub=${CLAUDE_STUB:-${ROUND_STUB:?neither CLAUDE_STUB nor ROUND_STUB is set}}
 if [ "$*" = "--version" ]; then
   [ -f "$stub/claude-version-exit" ] && exit "$(cat "$stub/claude-version-exit")"
   echo "2.1.332 (Claude Code)"; exit 0
@@ -21,7 +25,12 @@ ls -A > "$stub/listing.log"
 cat > "$stub/stdin.txt"
 for name in args.log cwd.log listing.log; do cp "$stub/$name" "$stub/${name%.log}-$n.log"; done
 cp "$stub/stdin.txt" "$stub/stdin-$n.txt"
+find . ! -type d | sort > "$stub/tree-$n.log"
+env | grep -E "^(CLAUDE|ANTHROPIC)" > "$stub/env-$n.log"
+[ -d "$stub/answer-$n" ] && cp -R "$stub/answer-$n/." .
 if [ -f "$stub/reply-$n.json" ]; then cat "$stub/reply-$n.json"; else cat "$stub/reply.json"; fi
+if [ -f "$stub/stop-me-$n" ]; then read -r pid signal < "$stub/stop-me-$n"; kill -s "$signal" "$pid"; exec /bin/sleep 30; fi
+[ -f "$stub/hang-$n" ] && exec /bin/sleep 30
 code=
 if [ -f "$stub/exit-$n" ]; then code=$(cat "$stub/exit-$n"); elif [ -f "$stub/exit" ]; then code=$(cat "$stub/exit"); fi
 if [ -n "$code" ]; then
