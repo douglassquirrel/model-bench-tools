@@ -1,0 +1,109 @@
+"""What a replay stands on, asked before any maker is: the server's exam, the coders' services, and which release of each
+program will make and mark the answers (PLAN.md, "replay"). The server is reached only through server-tools."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+
+from modelbenchtools.about import TASK_CODE, code_sum
+from modelbenchtools.errors import ExamError
+from modelbenchtools.replayconf import CLAUDE, CODER
+
+# This checkout's files that have a say in a replay's answers and marks: its release is their sum, so that a commit to
+# anything else, its README say, does not stop a replay half-way.
+CODE = (*TASK_CODE, "replay", *(f"modelbenchtools/{name}.py" for name in (
+    "onserver", "replay", "replaycommands", "replayconf", "replayfolder", "replayserver", "replaysteps", "roundconf",
+    "taskserver")))
+
+
+class EveryTask:
+    """All the tasks at once, as onserver's check sees a test folder: one question to the server, not one a task."""
+
+    sum_key, code = "task_code", TASK_CODE
+
+    def __init__(self, tasks):
+        self.used = {words[0] for past in tasks for words in (past.task.lint, past.task.fix) if words}
+
+    def checkers(self, _verb, said):
+        return {name: version for name, version in said.items() if name in self.used}
+
+
+def _said(*line):
+    """What a program printed, or None if it could not be run or failed."""
+    try:
+        done = subprocess.run(line, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                              encoding="utf-8", errors="replace", check=False)
+    except OSError:
+        return None
+    return None if done.returncode else done.stdout
+
+
+def _in_house_tools(program):
+    if not os.path.isfile(program) or not os.access(program, os.X_OK):
+        raise ExamError(f"no lmt-code at {program}: clone in-house-tools, and set LMT_CODE to its lmt-code.", 20)
+    folder = os.path.dirname(os.path.realpath(program))
+    # Told to take no lock, git writes nothing in that checkout.
+    git = ("git", "--no-optional-locks", "-C", folder)
+    commit = _said(*git, "rev-parse", "HEAD")
+    changed = _said(*git, "status", "--porcelain", "-z", "--untracked-files=no")
+    if not commit or changed is None:
+        raise ExamError(f"the commit of in-house-tools could not be told (git failed in {folder}): replay records which "
+                        "release made each answer, so LMT_CODE must be in a git checkout.", 20)
+    return commit.strip()[:12] + (" with uncommitted changes" if changed else "")
+
+
+def _claude_code(program):
+    said = _said(program, "--version")
+    if not said:
+        raise ExamError(f"{program} --version could not be run: install Claude Code, or set CLAUDE to its program.", 20)
+    return said.strip()
+
+
+def releases(conf):
+    """{what: which release of it}, for each program that makes or marks this replay's answers."""
+    found = {"this checkout": code_sum(names=CODE)[:12]}
+    if conf.of_kind(CODER):
+        found["in-house-tools"] = _in_house_tools(conf.lmt_code)
+    if conf.of_kind(CLAUDE):
+        found["Claude Code"] = _claude_code(conf.claude)
+    return found
+
+
+def _services(server):
+    """({a usable service's name}, {an unusable one's name: why}) from the card."""
+    code, said = server.call("server-card", "services", "--json", run_as=False)
+    if code in (140, 141, 142):
+        raise ExamError(f"server-tools refused the server or its settings (server-card exit {code}): see its message above, "
+                        f"and check {server.machine.server_settings} and SERVER.", 22)
+    if code == 143:
+        raise ExamError(f"the server cannot be reached (server-card exit {code}): it may be stopped, or its address in "
+                        f"{server.machine.server_settings} out of date; replay never starts a server.", 23)
+    if code:
+        raise ExamError(f"server-card services --json failed (exit {code}): see its message above.", 25)
+    try:
+        found = json.loads(said)
+        return {each["name"] for each in found["services"]}, {each["name"]: each["why"] for each in found["unusable"]}
+    except (ValueError, KeyError, TypeError):
+        raise ExamError("server-card services --json gave no list replay can read: check that server-tools is up to date.",
+                        25) from None
+
+
+def check_server(server, replay):
+    """The server marks as this checkout does, and has each chosen coder's service."""
+    server.check("run", EveryTask(replay.tasks))
+    coders = [maker for maker in replay.makers if maker.kind == CODER]
+    if not coders:
+        return
+    usable, unusable = _services(server)
+    for maker in coders:
+        if maker.service in usable:
+            continue
+        if maker.service in unusable:
+            problem = f"cannot be used: {unusable[maker.service]}"
+        else:
+            there = f"there are: {', '.join(sorted(usable))}" if usable else "there are none"
+            problem = f"is not a card service on the server ({there})"
+        raise ExamError(f"{maker.service} ({maker.name}) {problem}: ask model-manager-tools for its service, or leave that "
+                        "maker out.", 25)

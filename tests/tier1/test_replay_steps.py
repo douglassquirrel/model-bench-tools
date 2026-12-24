@@ -6,8 +6,6 @@ import pytest
 
 from modelbenchtools.errors import ExamError
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def steps():
     from modelbenchtools import replaysteps

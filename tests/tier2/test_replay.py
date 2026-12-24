@@ -10,12 +10,10 @@ import subprocess
 import sys
 
 import pytest
-from conftest import STUBS, fixed_now
+from conftest import STUBS
 from replays import CLAUDE, LMT_CODE, make_replay, prove, write_conf
 from tasks import set_key, write
 from test_on_server import FOLDER
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVICES = {"services": [{"name": "flash-svc", "endpoint": "http://127.0.0.1:8000/v1", "model": "flash"}],
@@ -29,7 +27,7 @@ class Bench:
     def replay(self, *arguments):
         from modelbenchtools.replay import main
 
-        return main([str(self.folder), "--work", str(self.work), *arguments], home=str(self.home), now=fixed_now)
+        return main([str(self.folder), "--work", str(self.work), *arguments], home=str(self.home))
 
     def dry(self, *arguments):
         return self.replay("--dry-run", *arguments)
@@ -66,6 +64,7 @@ def bench(tmp_path, monkeypatch):
     (home / ".model-bench-tools.conf").write_text(
         f"SERVER_TOOLS={os.path.join(STUBS, 'server-tools')}\nSERVER=invented\nRUN_AS=miao\nPYTHON_SAID=3.14\n"
         "CHECKERS_SAID=ruff 0.17.6 pylint 3.3.9\n", encoding="utf-8")
+    (home / "profiles.conf").write_text("[serve]\n", encoding="utf-8")
     made = Bench(make_replay(tmp_path / "it's a \"replay\" $HOME é"), tmp_path / "work", home, stub)
     made.steer("git-head", "f0968251aa00f0968251aa00f0968251aa00f096\n")
     made.steer("services.json", json.dumps(SERVICES))
@@ -94,12 +93,12 @@ def test_without_dry_run_it_says_what_is_not_built_and_does_nothing(bench, capsy
 
 
 def test_a_dry_run_says_what_there_is_to_do(bench, capsys):
-    from modelbenchtools import about, replay
+    from modelbenchtools import about, replayserver
 
     assert bench.dry() == 0
     out, err = capsys.readouterr()
     assert err == ""
-    ours = about.code_sum(names=replay.CODE)[:12]
+    ours = about.code_sum(names=replayserver.CODE)[:12]
     assert out.startswith(
         "marking on the server: Python 3.14.4, Linux 7 x86_64\n"
         "2 tasks, each proven: jam-jars, jam-lids\n"
@@ -355,7 +354,7 @@ def test_the_work_folder_is_apart_from_the_replays_and_holds_nothing_else(bench,
 
 def begun(bench, **changes):
     """WORK as an earlier run of this replay left it: begun, with two steps done."""
-    from modelbenchtools import about, replay, replaysteps
+    from modelbenchtools import about, replayserver, replaysteps
 
     def sum_of(name):
         return hashlib.sha256((bench.folder / name).read_bytes()).hexdigest()
@@ -365,7 +364,7 @@ def begun(bench, **changes):
         "task"], "text": sum_of(f"tasks/{name}/task.md"), "shown": sum_of(f"tasks/{name}/shown")} for name in ("jam-jars", "jam-lids")}
     replaysteps.begin(str(bench.work), {
         "settings": values, "tasks": tasks, "texts": {name: sum_of(name) for name in ("wrapper.md", "mend.md")},
-        "releases": {"this checkout": about.code_sum(names=replay.CODE)[:12], "in-house-tools": "f0968251aa00",
+        "releases": {"this checkout": about.code_sum(names=replayserver.CODE)[:12], "in-house-tools": "f0968251aa00",
                      "Claude Code": "2.1.332 (Claude Code)", **changes}}, "2026-12-24T12:00:00Z")
     record = replaysteps.Record(str(bench.work))
     for task in ("jam-jars", "jam-lids"):

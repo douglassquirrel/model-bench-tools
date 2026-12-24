@@ -22,7 +22,7 @@ its answers' write, edit and run blocks is carried out, its commands only inside
 a Linux server that has bubblewrap and the model being served.
 
 Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`,
-`letter`, `attempt`, `attempt-report`, `round` (with Claude as one more model), `claude-relay`, `mark` and `yardstick`.
+`letter`, `attempt`, `attempt-report`, `round` (with Claude as one more model), `claude-relay`, `mark` and `yardstick`. Begun: `replay`.
 
 ## Requirements
 
@@ -1013,6 +1013,105 @@ $ mark sheets --items items.jsonl --sets model=model.jsonl claude=answers/checks
 
 Give `mark sheets` `--id id`: `lmt-batch` and `yardstick` both name a question's id `id`.
 
+### `replay`: past coding tasks through several makers
+
+```
+replay FOLDER --work WORK --dry-run [--only MAKER...] [--tasks TASK...]
+```
+
+**Being built: so far only `--dry-run` works, which makes every check and shows every command. Without it `replay` refuses.** When it
+is finished, every maker answers every past task, each answer is marked on a server by `exam`, and the faults go back to the maker for at
+most two mends. A maker is a **coder** (a model on the server's card, through in-house-tools' `lmt-code`) or a **claude** (a headless
+Claude Code that can read and edit files in one folder and do nothing else).
+
+FOLDER is only read:
+
+```
+FOLDER/
+  replay.conf       the makers and the limits (below)
+  wrapper.md        with a claude: the words every Claude is sent before the task
+  mend.md           with mends: the words every maker is sent before its faults
+  tasks/NAME/       one folder a task, done in the order of their names:
+    task.conf, tree/, good/, kept-back/, results/prove/    a task on a tree, proven by exam ("A task on a tree")
+    task.md         the task, as every maker is given it
+    shown           the other files a maker is shown, a path in the tree a line
+```
+
+`replay.conf` is KEY=value lines, read and never run:
+
+```
+MAKERS=flash sonnet
+MENDS=2
+WHO=model-bench
+
+KIND_flash=coder
+SERVICE_flash=flash-nvfp4
+LIMIT_flash=9m
+LMT_CODE=~/clones/in-house-tools/lmt-code
+LMT_PROFILES=~/lmt-profiles.conf
+CARD_SECONDS_CEILING=3600
+
+KIND_sonnet=claude
+MODEL_sonnet=claude-sonnet-5-6
+EFFORT_sonnet=medium
+CALL_USD_sonnet=0.50
+USD_CEILING=5
+```
+
+| Key | What it says |
+|---|---|
+| `MAKERS` | the makers' names (small letters, digits, `.` and `-`), in the order they go; the keys below end in one of them |
+| `MENDS` | how many mends at most: 0, 1 or 2 |
+| `WHO` | the project the card's jobs are for |
+| `KIND_NAME` | `coder` or `claude` |
+| `SERVICE_NAME`, `LIMIT_NAME` | a coder's card service, and the card's time limit for one job (`9m`) |
+| `SAMPLING_NAME` | may be left out: a coder's sampling, `temperature=0.6 top_p=0.9` |
+| `MODEL_NAME`, `EFFORT_NAME`, `CALL_USD_NAME` | a Claude's model and effort, and the most one call may cost, in US dollars |
+| `LMT_CODE`, `LMT_PROFILES` | with a coder: `lmt-code`, in a git checkout, and its profiles file |
+| `CARD_SECONDS_CEILING`, `USD_CEILING` | the most the whole replay may use: with a coder, the card's seconds; with a claude, US dollars |
+| `CLAUDE` | may be left out: Claude Code's program (`claude`) |
+| `SETTINGS` | may be left out: this machine's settings for `exam on-server` (`~/.model-bench-tools.conf`) |
+
+A key that is missing, unknown, given twice or of a kind no maker is, is refused.
+
+- **Checked before anything is asked:** each task can be read by `exam` and is proven as it is now; the texts are there, and none names a
+  kept-back test; `shown` lists plain files of the tree; for a coder, a task changes one Python module that is in the tree (`lmt-code`
+  changes no more than one); the server's `exam` marks as this checkout does; each coder's service is on the card.
+- **`--work WORK`** is the replay's own folder, outside FOLDER: new, or as an earlier run left it. It says which maker made what: keep it from
+  whoever marks blind.
+- **One release throughout.** A replay goes on only with what it began with: the same settings, tasks and texts, the same commit of
+  in-house-tools, the same version of Claude Code, and the same files of this checkout that make or mark an answer (their sum; a commit to
+  anything else does not matter). Otherwise it stops (exit 28) and says what changed. **So give `LMT_CODE` a clone of its own**, one that nobody
+  commits to or updates while the replay lasts. The two ceilings, `SETTINGS`, `LMT_CODE`, `LMT_PROFILES` and `CLAUDE` may change.
+- `--only` and `--tasks` choose some of the makers and tasks; the order stays.
+- **`--dry-run`** reaches the server, through server-tools, to ask what it is and what services it has. It asks no maker anything, and sends
+  and writes nothing. From an invented replay of two tasks (24 December 2026; the commands, which are shown in full, cut here):
+
+```
+$ replay jam-replay --work jam-work --dry-run
+marking on the server: Python 3.14.4, Linux 7.0.0-56-generic x86_64
+2 tasks, each proven: jam-jars, jam-lids
+2 makers, one after the other: flash (coder on flash-nvfp4, at most 9m a job), small (claude, claude-sonnet-5-6 at medium effort, at most USD 0.50 a call)
+at most 2 mends: at most 12 answers, each marked on the server
+Claude: at most 6 calls, USD 3.00 if each spent its whole cap; the ceiling is USD 5.00
+the card: the ceiling is 3600 seconds
+releases: this checkout 8d8db0a661e7, in-house-tools dbc617f69f9d, Claude Code 2.1.332 (Claude Code)
+done already: nothing
+
+the first task, jam-jars. COPY stands for a fresh copy of its tree in the temporary folder; a mend is taken in and marked as the first answer is, under the next letter
+flash:
+  ask, in COPY: .../lmt-code write --task .../task.md --file 'A file of the repository=tests/test_jars.py' ...
+  take in: .../exam receive .../marking/jam-jars A --from ... --sums ...
+  mark: .../exam on-server run .../marking/jam-jars A --settings ...
+  mend 1, in COPY: .../lmt-code mend --task .../task.md ... --faults .../faults/flash/jam-jars-1.md
+small:
+  ask, in COPY: claude -p --model claude-sonnet-5-6 --effort medium --restricted ... --tools Read,Edit,Write,Glob,Grep ... --max-budget-usd 0.50
+  on its standard input: wrapper.md, the task's task.md, and the list in shown
+  ...
+the same for 1 more task: jam-lids
+nothing was asked, sent or written (a dry run)
+```
+
 ## Errors and exit codes
 
 Every failure is one line on stderr starting `exam:`, saying what happened and what to do.
@@ -1113,6 +1212,17 @@ has passed.
 | 5 | `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
 | 6 | one or more questions failed (claude's exit, no result line, or an error result such as the budget reached); each is written with `finish: error`, and the rest were still asked | run the same command again: it asks only those |
 
+`replay`'s failures are one line on stderr starting `replay:`. Nothing is asked of any maker until every check has passed.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | with `--dry-run`: every check passed | |
+| 2 | bad arguments, no `--dry-run`, or something wrong in FOLDER or WORK | fix what the message names |
+| 20 | server-tools, `lmt-code` or Claude Code is not there, or `lmt-code` is in no git checkout | as the message says |
+| 22, 23 | server-tools refused the server or its settings; the server cannot be reached | see the message above it; `replay` never starts a server |
+| 25 | the server would mark otherwise than this checkout, or a coder's service is not there or not usable | as the message says |
+| 28 | the replay in WORK began with something else: a release, a setting, a task or a text changed | put it back as it was, or begin again with a new `--work` |
+
 ## Testing
 
 ```bash
@@ -1146,6 +1256,8 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   it was started in, what that folder held and its standard input, and answers from a canned reply.
   It also numbers its runs and keeps each run's records apart (`args-N.log`, `stdin-N.txt`, …), with
   a reply or an exit for run N if one is given, for `test_yardstick.py`.
+  `test_replay.py` runs `replay` on `tests/replays.py`'s invented replay, against those stand-ins,
+  `tests/stubs/git` and `tests/stubs/in-house-tools/lmt-code`.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
   real `sandbox-exec` and the Python behind Apple's launcher) and
@@ -1376,6 +1488,8 @@ repository's task has been tried yet.
   release on a server before marking a task there; the form of an answer (lint, its fixes, long lines and functions) is
   recorded where the task asks for it; for a folder with an `exam.conf` the installed one still serves.
   Nothing changes for a folder with an `exam.conf`.
+- 24 December 2026: `replay`, begun: past coding tasks through several makers. So far only `--dry-run` works, which makes every check
+  and shows every command.
 
 ## Contributing
 

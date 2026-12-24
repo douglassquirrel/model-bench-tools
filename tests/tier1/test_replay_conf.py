@@ -5,8 +5,6 @@ from replays import VALUES, write_conf
 
 from modelbenchtools.errors import ExamError
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def read(path):
     from modelbenchtools.replayconf import read_conf

@@ -199,18 +199,18 @@ class _Server:
                     "server only through server-tools (https://github.com/douglassquirrel/server-tools): clone "
                     "it, and set SERVER_TOOLS in the settings file to the folder it is in.", 20)
 
-    def _line(self, program, arguments):
+    def _line(self, program, arguments, run_as=True):
         machine = self.machine
         line = [os.path.join(machine.server_tools, program), "--settings", machine.server_settings]
         if machine.server:
             line += ["--server", machine.server]
-        if machine.run_as:
+        if machine.run_as and run_as:
             line += ["--run-as", machine.run_as]
         return [*line, *arguments]
 
-    def call(self, program, *arguments, each_line=None):
+    def call(self, program, *arguments, each_line=None, run_as=True):
         """(exit code, standard output). Its own session, so that Ctrl-C here reaches it only as we say."""
-        process = subprocess.Popen(self._line(program, arguments), stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(self._line(program, arguments, run_as), stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, text=True, encoding="utf-8",
                                    errors="replace", start_new_session=True)
         said = []
