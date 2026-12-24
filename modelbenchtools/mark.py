@@ -8,11 +8,11 @@ import os
 import random
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 
 from modelbenchtools import desk, pictures
+from modelbenchtools.headless import CALL_SECONDS, TookTooLong, run_headless
 
 
 class MarkError(Exception):
@@ -864,7 +864,7 @@ def _result_line(stream, raw):
                     "written.", 6)
 
 
-def _run(a):
+def _run(a, call_seconds):
     raw = a.out + ".raw.json"
     for path in (a.out, raw):
         if os.path.lexists(path):
@@ -887,8 +887,9 @@ def _run(a):
         given = _with_pictures(given, a.images)
     folder = tempfile.mkdtemp(prefix="mark-")
     try:
-        done = subprocess.run(line, input=given, capture_output=True, text=True, cwd=folder,
-                              check=False)
+        done = run_headless(line, given, folder, call_seconds)
+    except TookTooLong as late:
+        raise MarkError(f"{late}; no marks written. Its connection may have died: run the same command again.", 6) from None
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     with open(raw, "x", encoding="utf-8") as handle:
@@ -931,7 +932,8 @@ def _run(a):
     return 0
 
 
-def main(argv=None, shuffle=None):
+def main(argv=None, shuffle=None, call_seconds=CALL_SECONDS):
+    """shuffle, call_seconds: the letters' order, and the longest a marker may take, for the tests."""
     try:
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
@@ -942,7 +944,7 @@ def main(argv=None, shuffle=None):
         if arguments.verb == "sheets":
             return _sheets(arguments, shuffle or random.SystemRandom().shuffle)
         if arguments.verb == "run":
-            return _run(arguments)
+            return _run(arguments, call_seconds)
         if arguments.verb == "jobs":
             return _jobs(arguments)
         if arguments.verb == "take":

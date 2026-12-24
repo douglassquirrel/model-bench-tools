@@ -883,7 +883,9 @@ For answers that are not code (answers to questions, notes, readings), marked si
   nothing else (never the key). The brief is a file, so every marker of a round is told the same.
   The reply's lines that are JSON objects with `item` and `letter` go to OUT; the whole reply to
   `OUT.raw.json`. It prints the marks kept, the item-and-letter pairs missing, the other lines, the
-  cost and the time. Default model `claude-opus-5-5`, budget USD 2 a marker. It costs money.
+  cost and the time. Default model `claude-opus-5-5`, budget USD 2 a marker. It costs money. A marker
+  that gives no answer in 30 minutes is stopped, with all it started: exit 6, nothing written, and the
+  same command can be run again.
 - **`mark tally`** unblinds. SCHEME is JSON, such as
   `{"mark": "mark", "values": ["right", "partly", "wrong"], "lists": ["errors"], "means":
   ["helpfulness"]}`. Every mark is checked against the key: one of an item or letter the key lacks,
@@ -990,7 +992,8 @@ Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheet
   take away: a one-line system prompt ("You are a Claude agent, built on Anthropic's Claude Agent
   SDK.") and the account's context note on the message. `max_tokens` cannot be given to `claude`: it
   is recorded with the answer, not applied. Default model `claude-opus-5-5`, budget USD 1 a question.
-  It costs money: a short question with a small picture costs about USD 0.01.
+  It costs money: a short question with a small picture costs about USD 0.01. A Claude that gives no
+  answer in 30 minutes is stopped, with all it started; that question has failed, and the next is asked.
 - **Answers:** `FOLDER/NAME.jsonl` for each `NAME.jsonl` (FOLDER is made if it is not there), one line
   an answer: `id`, `model`, `answer`, `raw`, `finish` (`stop`; `length` when cut at Claude's length
   limit; `error`), `max_tokens`, `usage`, `seconds`, `cost_usd`, and `error` when it failed. Lines are
@@ -1337,7 +1340,7 @@ again with the same arguments: it carries on from where it got.
 | 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again, a desk page or the marks read from one, a jobs file) | give a new name |
 | 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers`; `take`: an answers line without `id`, or an answer that is not text | look at the file the message names |
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
-| 6 | `run`: `claude` failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written. `take`: a sheet with no answer, a failed one, or one cut at its `max_tokens`; the other sheets' marks are written | read the message; ask `lmt-batch` again for the sheets named |
+| 6 | `run`: `claude` gave no answer in 30 minutes (nothing is written), or it failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written. `take`: a sheet with no answer, a failed one, or one cut at its `max_tokens`; the other sheets' marks are written | read the message; ask `lmt-batch` again for the sheets named |
 
 `yardstick`'s failures are one line on stderr starting `yardstick:`. Nothing is sent until every check
 has passed.
@@ -1348,7 +1351,7 @@ has passed.
 | 2 | bad arguments: `--budget` not more than 0, `--out` not a folder, two jobs files of one name, a jobs file or picture not there or unreadable, a file that is not a PNG, JPEG, GIF or WebP picture or is over 5 MB | fix what the message names |
 | 4 | a file not in the form expected: a jobs file or answers file not JSON lines; a job without an id, with an id twice, with messages other than one user message after at most one system message, a part neither text nor image, or `max_tokens` not a whole number; an answers line without an id | look at the file and line the message names |
 | 5 | `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
-| 6 | one or more questions failed (claude's exit, no result line, or an error result such as the budget reached); each is written with `finish: error`, and the rest were still asked | run the same command again: it asks only those |
+| 6 | one or more questions failed (claude's exit, no answer in 30 minutes, no result line, or an error result such as the budget reached); each is written with `finish: error`, and the rest were still asked | run the same command again: it asks only those |
 
 `replay`'s failures are one line on stderr starting `replay:`. Nothing is asked of any maker until every check has passed.
 
@@ -1648,6 +1651,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   writes the answers for a blind reading. Tried for real on two invented tasks, a mend by each kind of maker among them.
 - 24 December 2026 (model-bench's Request 19): `replay task` is new. It makes a replay's task folders from a repository's history, with the held-back tests cut out, and refuses
   whatever would give the answer away. `replay` itself does nothing otherwise, but its release has changed: a replay already begun would be refused (exit 28).
+- 24 December 2026: `mark run` and `yardstick` stop a Claude that gives no answer in 30 minutes, as `replay` does: a call whose connection has died never ended by itself.
+  Stopped yourself (Ctrl-C, or the terminal closed), they leave no Claude running.
 
 ## Contributing
 

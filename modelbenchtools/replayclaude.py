@@ -6,11 +6,12 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import signal
 import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
+
+from modelbenchtools.headless import stop
 
 TOOLS = ("Edit", "Glob", "Grep", "Read", "Write")
 
@@ -77,16 +78,6 @@ def _other_tools(first):
     return f"it has the MCP server {', '.join(servers)}" if servers else ""
 
 
-def _stop(process):
-    """The Claude ended, with all it started."""
-    for number in (signal.SIGTERM, signal.SIGKILL):
-        if process.poll() is None:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, number)
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                process.wait(timeout=10)
-
-
 def _judge(ended, code, errors, cap):
     """Why the call gave no answer, put in ended; nothing if it gave one."""
     kind = ended.result.get("subtype")
@@ -111,7 +102,7 @@ def ask(line, copy, kept, words, cap, limit):
 
         def too_late():
             late.set()
-            _stop(process)
+            stop(process)
 
         timer = threading.Timer(limit, too_late)
         timer.start()
@@ -130,7 +121,7 @@ def ask(line, copy, kept, words, cap, limit):
                 process.wait()
         finally:
             timer.cancel()
-            _stop(process)
+            stop(process)
             process.stdout.close()
     ended.seconds = round(time.monotonic() - began, 3)
     with open(kept + ".errors.txt", encoding="utf-8", errors="replace") as handle:

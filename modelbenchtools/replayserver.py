@@ -14,7 +14,7 @@ from modelbenchtools.replayconf import CLAUDE, CODER
 # This checkout's files that have a say in a replay's answers and marks: its release is their sum, so that a commit to
 # anything else, its README say, does not stop a replay half-way.
 CODE = (*TASK_CODE, "replay", *(f"modelbenchtools/{name}.py" for name in (
-    "cli", "onserver", "replay", "replayclaude", "replaycoder", "replaycommands", "replayconf", "replaycopy", "replayfolder", "replaymark",
+    "cli", "headless", "onserver", "replay", "replayclaude", "replaycoder", "replaycommands", "replayconf", "replaycopy", "replayfolder", "replaymark",
     "replaymoney", "replayrun", "replayserver", "replaysteps", "roundconf", "taskserver")))
 
 

@@ -186,7 +186,6 @@ def is_gone(tmp_path, number=1):
     return False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_claude_that_never_ends_is_stopped_and_no_marks_are_written(marker, capsys):
     (marker / "stub" / "hang-1").touch()
     line = ["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")]
@@ -199,7 +198,6 @@ def test_a_claude_that_never_ends_is_stopped_and_no_marks_are_written(marker, ca
     assert main(line, call_seconds=20) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker):
     (marker / "stub" / "stop-me-1").write_text(f"{os.getpid()} TERM\n", encoding="utf-8")
     with pytest.raises(SystemExit) as stopped:

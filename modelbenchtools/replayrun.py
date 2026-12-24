@@ -13,6 +13,7 @@ from typing import Callable
 
 from modelbenchtools import replayclaude, replaycoder, replaymark
 from modelbenchtools.errors import ExamError
+from modelbenchtools.headless import CALL_SECONDS
 from modelbenchtools.onserver import _Stopped
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
@@ -21,9 +22,6 @@ from modelbenchtools.replayfolder import Replay
 from modelbenchtools.replaymoney import Money, card_seconds
 from modelbenchtools.replaysteps import ASK, LOCK, MARK, Record, in_order
 from modelbenchtools.roundconf import Machine
-
-# The longest a Claude may take over one answer, in seconds: a call whose connection has died never ends by itself.
-CALL_SECONDS = 1800
 
 
 @contextlib.contextmanager

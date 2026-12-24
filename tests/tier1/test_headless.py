@@ -7,8 +7,6 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def gone(pid):
     """Whether the process ends within two seconds: one that was killed is a moment on its way."""
@@ -22,9 +20,9 @@ def gone(pid):
 
 
 def run(tmp_path, script, given="", limit=20):
-    from modelbenchtools.headless import run
+    from modelbenchtools.headless import run_headless
 
-    return run(["/bin/sh", "-c", script], given, str(tmp_path), limit)
+    return run_headless(["/bin/sh", "-c", script], given, str(tmp_path), limit)
 
 
 def test_a_program_that_ends_in_time_gives_its_exit_and_what_it_printed(tmp_path):

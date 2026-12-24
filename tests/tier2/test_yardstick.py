@@ -505,7 +505,6 @@ def test_each_question_gets_a_line_with_its_time_and_cost_to_four_places(yard, c
         "3: claude ended with exit 1: claude: the stand-in was told to fail, 4 s, USD ?"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_question_that_claude_never_answers_is_an_error_and_the_next_is_asked(yard, capsys):
     write_jsonl(yard / "set" / "checks.jsonl", JOBS[:2])
     (yard / "stub" / "hang-1").touch()

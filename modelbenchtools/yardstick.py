@@ -7,12 +7,12 @@ import json
 import os
 import shlex
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
 
 from modelbenchtools import pictures
+from modelbenchtools.headless import CALL_SECONDS, TookTooLong, run_headless
 
 ANSWERED = ("stop", "length")
 
@@ -181,13 +181,14 @@ def _result(stdout):
     return None
 
 
-def _ask(line, blocks):
+def _ask(line, blocks, call_seconds):
     """Claude's answer to one question: (finish, text, usage, cost, error)."""
     given = json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
     folder = tempfile.mkdtemp(prefix="yardstick-")
     try:
-        done = subprocess.run(line, input=given, capture_output=True, text=True, cwd=folder,
-                              check=False)
+        done = run_headless(line, given, folder, call_seconds)
+    except TookTooLong as late:
+        return "error", None, None, None, str(late)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     if done.returncode:
@@ -240,7 +241,7 @@ def _plan(a):
     return budget, program, work
 
 
-def _run(a, clock):
+def _run(a, clock, call_seconds):
     budget, program, work = _plan(a)
     total = sum(of for _, _, of in work)
     left = [q for _, questions, _ in work for q in questions]
@@ -266,7 +267,7 @@ def _run(a, clock):
         for name, system, blocks, _, tokens in questions:
             started = clock()
             finish, text, usage, cost, error = _ask(_line(program, a.model, system, budget),
-                                                    blocks)
+                                                    blocks, call_seconds)
             seconds = round(clock() - started, 1)
             row = {"id": name, "model": a.model, "answer": text, "raw": text, "finish": finish,
                    "max_tokens": tokens, "usage": usage, "seconds": seconds, "cost_usd": cost}
@@ -289,7 +290,8 @@ def _run(a, clock):
     return 0
 
 
-def main(argv=None, clock=None):
+def main(argv=None, clock=None, call_seconds=CALL_SECONDS):
+    """clock, call_seconds: the clock, and the longest a question may take, for the tests."""
     try:
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
@@ -297,7 +299,7 @@ def main(argv=None, clock=None):
             raise
         return leaving.code if isinstance(leaving.code, int) else 2
     try:
-        return _run(arguments, clock or time.monotonic)
+        return _run(arguments, clock or time.monotonic, call_seconds)
     except YardstickError as error:
         print(f"yardstick: {error.message}", file=sys.stderr)
         return error.code
