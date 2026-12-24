@@ -983,6 +983,19 @@ F with `--fixed --mends C D`, a given file checked against C and D, a new given 
 listed sum, a diff of `greet`, and `exam receive --dry-run` reading the new list. The output is in
 "Usage".
 
+Tier 3 for `exam` on Linux: `tests/tier3/check_exam_on_linux.py`, to be run on a Linux machine
+with the real bubblewrap, as the account that will mark there. It makes an invented test folder in a
+new folder under `--scratch` and takes four invented attempts through `exam`: an honest one (run,
+faults, measure, table); one whose own tests try to leave the sandbox and pass only if each try is
+refused (the network, a write under `/usr`, a file beside the test folder, the test folder, the
+account's home, the real `ssh` and `scp`), checked again from outside; one with coin-flip tests (at
+least one unsteady); and one that sleeps (hung, and no process left). **Written 24 December 2026 and
+not yet run:** until its result is recorded here, the Linux run is checked only against a stand-in.
+
+```
+python3 -I tests/tier3/check_exam_on_linux.py --scratch FOLDER
+```
+
 Tier 3 for `attempt`, on virtual Miao (11 December 2026): `tests/tier3/check_attempt_on_server.py`,
 run there from the installed release with virtual Miao's own Python 3.14 and the real bubblewrap
 0.11.1, and a stand-in model server on 127.0.0.1 that the script starts itself:
