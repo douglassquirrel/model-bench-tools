@@ -84,6 +84,7 @@ def contents(folder):
             for path in sorted(folder.rglob("*")) if path.is_file()}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sound_task_is_proven_with_the_real_pytest_and_nothing_of_it_is_changed(
         folder, sandbox, capsys, monkeypatch):
     make_task(folder, kept_back=True, tree={
@@ -110,7 +111,7 @@ def test_a_sound_task_is_proven_with_the_real_pytest_and_nothing_of_it_is_change
         "given tests: 4 fail before the change and pass with the good one, twice\n"
         "kept-back tests: 1 fails before the change and passes with the good one, twice\n"
         "the rest of the suite: 5 pass before the change and with the good one\n"
-        "left out of the marks, since they do not pass steadily both before and with the good change: "
+        "left out of the marks, since pytest skips them both times, or expects them to fail: "
         "tests/test_waiting.py::test_expected_to_fail, tests/test_waiting.py::test_skipped\n"
         f"results in {folder}/{RESULTS}\nPROVEN: ")
     found = proof(folder)
@@ -188,6 +189,18 @@ def test_a_good_change_that_breaks_another_test_does_not_prove(folder, sandbox, 
     assert capsys.readouterr().out.endswith(
         "NOT PROVEN: tests/test_slices.py::test_slices passed before and does not with the good change (failed).\n")
     assert proof(folder)["proven"] is False
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_skipped_test_and_an_unsteady_one_are_said_apart(folder, sandbox, capsys):
+    both = "suite() {\n    skipped t.py::elsewhere\n    if [ $((RUN % 2)) = 1 ]; then passed t.py::moody; else failed t.py::moody; fi"
+    make_said(folder, before=SAID_BEFORE.replace("suite() {", both), good=SAID_GOOD.replace("suite() {", both))
+    assert prove(folder, sandbox) == 0
+    assert ("left out of the marks, since pytest skips them both times, or expects them to fail: t.py::elsewhere\n"
+            "left out of the marks, since they do not pass steadily both before and with the good change: t.py::moody\n"
+            ) in capsys.readouterr().out
+    suite = proof(folder)["suite"]
+    assert (suite["skipped"], suite["left_out"]) == (["t.py::elsewhere"], ["t.py::moody"])
 
 
 def test_a_test_that_passes_once_and_fails_once_is_unsteady_and_left_out(folder, sandbox, capsys):

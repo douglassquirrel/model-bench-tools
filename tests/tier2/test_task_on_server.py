@@ -250,3 +250,13 @@ def test_run_minds_the_version_of_the_linter_the_task_names_and_no_other(bench, 
     assert bench.exam("run", "A") == 25
     assert "expected: ruff is 0.1.2, not 0.17.6 (CHECKERS_SAID). Nothing was sent." in capsys.readouterr().err
     assert bench.exam("prove", "--dry-run") == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answers_summary_names_its_folder_from_the_tests_and_nothing_of_the_servers(bench, tmp_path, capsys):
+    received(bench, tmp_path)
+    proven(bench, capsys)
+    assert bench.exam("run", "A") == 0
+    text = (bench.test / "results" / "A" / bench.results()[0] / "summary.json").read_text(encoding="utf-8")
+    assert json.loads(text)["attempt"] == "attempts/A"
+    assert R not in text
