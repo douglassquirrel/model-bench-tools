@@ -49,6 +49,11 @@ class Money:
         """How many times this answer has been asked for."""
         return self._for.count((maker, number, task))
 
+    def of(self, maker):
+        """(how many calls this maker has had, what they cost)."""
+        found = [cost for cost, (who, _number, _task) in zip(self._cost, self._for) if who == maker]
+        return len(found), sum(found, Decimal(0))
+
     def begin(self, maker, number, task, cap):
         """A call is about to begin; the number to end it by."""
         found = {"call": self.calls + 1, "maker": maker, "round": number, "task": task, "cap": cap}

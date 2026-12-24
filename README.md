@@ -22,7 +22,7 @@ its answers' write, edit and run blocks is carried out, its commands only inside
 a Linux server that has bubblewrap and the model being served.
 
 Built: `exam prove`, `exam receive`, `exam run`, `exam faults`, `exam measure`, `exam table`,
-`letter`, `attempt`, `attempt-report`, `round` (with Claude as one more model), `claude-relay`, `mark` and `yardstick`. Begun: `replay`.
+`letter`, `attempt`, `attempt-report`, `round` (with Claude as one more model), `claude-relay`, `mark`, `yardstick` and `replay`.
 
 ## Requirements
 
@@ -1018,9 +1018,11 @@ Give `mark sheets` `--id id`: `lmt-batch` and `yardstick` both name a question's
 
 ```
 replay FOLDER --work WORK [--dry-run] [--past-half] [--only MAKER...] [--tasks TASK...]
+replay table WORK [--json]
+replay diffs WORK
 ```
 
-**Being built: it does the whole run; the table of its results is still to come, and no real model has been asked through it yet.** Every
+**No real model has been asked through it yet: it is tested against stand-ins.** Every
 maker answers every past task, each answer is marked on a server by `exam`, and the faults go back to the maker for at most two mends. A maker is a **coder** (a model on the server's card, through in-house-tools' `lmt-code`) or a **claude** (a headless
 Claude Code that can read and edit files in one folder and do nothing else).
 
@@ -1145,6 +1147,50 @@ small:
 the same for 1 more task: jam-lids
 nothing was asked, sent or written (a dry run)
 ```
+
+**`replay table WORK [--json]`** prints what became of each task with each maker. It reads WORK and nothing else, also while a run goes on. From an
+invented replay (24 December 2026; some of the totals cut here):
+
+```
+$ replay table jam-work
+When the given tests passed, with nothing else broken:
+          flash         small
+jam-jars  after 1 mend  first answer
+jam-lids  not           not done
+
+Kept-back tests that pass, in the last answer marked:
+          flash   small
+jam-jars  1 of 2  2 of 2
+jam-lids  0 of 2  -
+
+Totals:
+                                            flash  small
+first answer                                0      1
+after 1 mend                                1      0
+...
+Differences, in the tasks that both have finished:
+flash and small, 1 task: by the end both 1, only flash 0, only small 0, neither 0; at the first answer both 0, only flash 0, only small 1, neither 0
+
+The same answer, byte for byte:
+jam-jars: flash, small
+```
+
+- `not`: every turn is used up. `not done`: there is more to do, so run the replay again. `unsteady`: no fault, but a given test passes only sometimes; such a task
+  is counted in no difference.
+- The form (lint, long lines, long functions) is said apart, for tasks that ask for it. The totals are also the calls that gave no answer, the seconds to the answers and of waiting for the
+  card, the card's seconds and the US dollars (with calls that were cut, at their cap), `replay`'s own seconds, and the tokens by kind. A `-` is something that maker does not have.
+- It counts and gives no verdict. `--json` has all of it, and every step's line as it was kept.
+
+**`replay diffs WORK`** writes each maker's last marked answer as `WORK/diffs/TASK/MAKER/answer.diff`, a diff against the task's tree that `patch -p1` takes, and makes `WORK/diffs/` anew
+each time. It says which maker has no marked answer, whose last answer could not be used (the diff is of the one before it), and which answers are the same. A diff names no
+maker; its folder does. For a blind reading give the folders to `letter`, a task at a time, and the reader only what `letter` writes to `--out`:
+
+```
+$ letter jam-work/diffs/jam-jars/flash jam-work/diffs/jam-jars/small --letters C D --files answer.diff --exact --out to-reader --sums to-reader/SUMS-jam-jars.txt --key keys/jam-jars.json
+```
+
+If FOLDER, the replay itself, is a folder called `table` or `diffs`, give it as `./table`.
+
 
 ## Errors and exit codes
 
@@ -1298,7 +1344,7 @@ Coverage is 99% of `modelbenchtools/`. Three parts are not counted:
   It also numbers its runs and keeps each run's records apart (`args-N.log`, `stdin-N.txt`, …), with
   a reply or an exit for run N if one is given, for `test_yardstick.py`.
   `test_replay.py`, `test_replay_claude.py`, `test_replay_coder.py` and `test_replay_mark.py` run `replay` on `tests/replays.py`'s invented replay,
-  against those stand-ins, `tests/stubs/git` and `tests/stubs/in-house-tools/lmt-code`. One test cuts a whole replay at every moment there is, in
+  against those stand-ins, `tests/stubs/git` and `tests/stubs/in-house-tools/lmt-code`; `test_replay_table.py` reads folders written as a run writes them. One test cuts a whole replay at every moment there is, in
   turn, and runs it again.
 - `tests/tier3/`: checks run by hand against the real thing, not collected by pytest (below).
 - Marked slow, as they start a real program on purpose: every test in `test_real_sandbox.py` (the
@@ -1534,9 +1580,9 @@ repository's task has been tried yet.
   apart from those that are not steady, and `summary.json` has them as `skipped`. An answer's `summary.json` gives `attempt` as its folder
   in the test folder, `attempts/A`, never the server's. Proofs made before still count. The marking code for a task on a tree changed:
   install this release on a server before using `exam on-server` with it.
-- 24 December 2026: `replay`, begun: past coding tasks through several makers. It makes every check,
-  asks every maker, marks each answer on a server and asks for the mends; the table of the results is still to come. No real model has been asked
-  through it yet.
+- 24 December 2026: `replay` is new: past coding tasks through several makers. It makes every check,
+  asks every maker, marks each answer on a server, asks for the mends and carries on after a cut; `replay table` says what became of each task, and `replay diffs`
+  writes the answers for a blind reading. No real model has been asked through it yet.
 
 ## Contributing
 

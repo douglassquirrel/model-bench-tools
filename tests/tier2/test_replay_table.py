@@ -66,7 +66,6 @@ def as_json(work, capsys):
     return json.loads(capsys.readouterr().out)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_table_for_a_person(tmp_path, capsys):
     work = make_work(tmp_path / "work", STEPS)
     write(work, {"money.jsonl": '{"call": 1, "maker": "small", "round": 0, "task": "jam-jars", "cap": "0.50"}\n{"call": 1, "usd": "0.02"}\n'
@@ -114,7 +113,6 @@ flash and small, 1 task: by the end both 1, only flash 0, only small 0, neither 
 """
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_table_as_json_holds_every_step_as_it_was_kept(tmp_path, capsys):
     found = as_json(make_work(tmp_path / "work", STEPS), capsys)
     assert found["releases"] == {"this checkout": "abc"} and found["settings"]["MENDS"] == "2" and found["began"] == "2026-12-06T17:30:05Z"
@@ -131,7 +129,6 @@ def test_the_table_as_json_holds_every_step_as_it_was_kept(tmp_path, capsys):
                                      "at the first answer": {"both": 0, "only flash": 0, "only small": 1, "neither": 0}}]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("steps, result", [
     ([], "not done"),
     ([ask("small", 0, "x")], "not done"),
@@ -152,20 +149,17 @@ def test_what_became_of_a_task(tmp_path, capsys, steps, result):
     assert found["totals"]["small"]["results"][result] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_mends_a_first_answer_with_faults_is_the_end(tmp_path, capsys):
     steps = [ask("small", 0, "x"), mark("small", 0, "x", False)]
     assert as_json(make_work(tmp_path / "work", steps, makers="small", mends=0, tasks=("x",)), capsys)["tasks"]["x"]["small"]["result"] == "not"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_task_that_is_unsteady_for_one_counts_in_no_difference(tmp_path, capsys):
     steps = [ask("small", 0, "x"), mark("small", 0, "x", None), ask("flash", 0, "x"), mark("flash", 0, "x", True)]
     found = as_json(make_work(tmp_path / "work", steps, tasks=("x",)), capsys)
     assert found["differences"][0]["tasks"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_task_with_no_kept_back_tests_and_one_whose_run_of_them_did_not_end(tmp_path, capsys):
     steps = [ask("small", 0, "x"), mark("small", 0, "x", True, None), ask("small", 0, "y"),
              mark("small", 0, "y", True)]
@@ -178,7 +172,6 @@ def test_a_task_with_no_kept_back_tests_and_one_whose_run_of_them_did_not_end(tm
     assert "Differences" not in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_form_is_said_apart_where_a_task_asks_for_it(tmp_path, capsys):
     form = {"lint": None, "fixes": None, "lines": {"limit": 100, "new": [1, 2]}, "functions": None}
     steps = [ask("small", 0, "x"), mark("small", 0, "x", True, form=form)]
@@ -192,7 +185,6 @@ def same(work):
     arrives(work, "jam-lids", "B", WRONG)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_answers_that_are_the_same_byte_for_byte_are_said(tmp_path, capsys):
     work = make_work(tmp_path / "work", STEPS)
     same(work)
@@ -213,11 +205,10 @@ def files(folder):
     return sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_makers_last_marked_answer_is_a_diff_that_names_nobody(tmp_path, capsys):
     work = make_work(tmp_path / "work", STEPS)
     same(work)
-    write(work, {"diffs/old-task/flash/answer.diff": "from an earlier time\n"})
+    write(work, {"diffs/old-task/flash/answer.diff": "from an earlier time\n", "diffs.new/x": "left by a cut\n"})
     assert diffs(work) == 0
     assert files(work / "diffs") == ["jam-jars/flash/answer.diff", "jam-jars/small/answer.diff", "jam-lids/flash/answer.diff"]
     found = (work / "diffs/jam-lids/flash/answer.diff").read_text(encoding="utf-8")
@@ -230,7 +221,6 @@ def test_each_makers_last_marked_answer_is_a_diff_that_names_nobody(tmp_path, ca
                    "The folders name the makers: give a reader what letter makes of them.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_diff_takes_the_tree_to_the_answer(tmp_path):
     work = make_work(tmp_path / "work", [ask("small", 0, "x", letter="D", changed=["jam/bytes.py", "jam/extra.py", "jam/spread.py"]),
                                          mark("small", 0, "x", True, letter="D")], makers="small", tasks=("x",))
@@ -248,7 +238,6 @@ def test_a_diff_takes_the_tree_to_the_answer(tmp_path):
         assert (tree / name).read_bytes() == (answer / name).read_bytes(), name
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_letter_takes_the_diffs_and_tells_no_one_whose_they_are(tmp_path, capsys):
     from modelbenchtools.letter import main as letter
 
@@ -262,7 +251,6 @@ def test_letter_takes_the_diffs_and_tells_no_one_whose_they_are(tmp_path, capsys
     assert files(tmp_path / "out") == ["C/answer.diff", "D/answer.diff", "SUMS"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["table", "diffs"])
 @pytest.mark.parametrize("text, said", [
     (None, "no replay in {work}: give the folder a replay was given as --work.\n"),
@@ -277,7 +265,6 @@ def test_a_folder_that_holds_no_replay_is_refused(tmp_path, capsys, verb, text, 
     assert capsys.readouterr().err == "replay: " + said.format(work=work)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shortened_flag_is_refused(tmp_path, capsys):
     assert table(tmp_path, "--js") == 2
     assert "unrecognized arguments: --js" in capsys.readouterr().err
@@ -285,7 +272,6 @@ def test_a_shortened_flag_is_refused(tmp_path, capsys):
     assert "no replay in" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_diffs_folder_that_cannot_be_written_is_said_plainly(tmp_path, capsys):
     work = make_work(tmp_path / "work", STEPS)
     same(work)
@@ -297,7 +283,6 @@ def test_a_diffs_folder_that_cannot_be_written_is_said_plainly(tmp_path, capsys)
     assert capsys.readouterr().err == f"replay: cannot write {work}/diffs.new: Permission denied.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_table_and_diffs_of_a_real_run_against_the_stand_ins(tmp_path, monkeypatch, capsys):
     bench = make_bench(tmp_path, monkeypatch)
     marked_by_content(bench, monkeypatch)

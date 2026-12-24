@@ -12,11 +12,16 @@ from modelbenchtools.errors import ExamError
 from modelbenchtools.onserver import _Server, _stoppable, _Stopped
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
+from modelbenchtools.replaydiffs import diffs
 from modelbenchtools.replayfolder import as_begun, read_replay
 from modelbenchtools.replaymoney import Money, card_seconds
 from modelbenchtools.replayrun import CALL_SECONDS, only_run, run
 from modelbenchtools.replayserver import check_server, releases
 from modelbenchtools.replaysteps import BEGAN, LOCK, Record, begin, check_same, has_begun, in_order
+from modelbenchtools.replaytable import table
+
+# What may stand in FOLDER's place, and then takes only a WORK.
+READERS = ("table", "diffs")
 
 
 def _parser():
@@ -24,7 +29,9 @@ def _parser():
         prog="replay", allow_abbrev=False,
         description="Put past coding tasks to several makers (in-house-tools' coder, or a headless Claude held to one folder), "
         "mark every answer on a server with exam, and give the faults back for at most two mends. Run again, "
-        "it carries on.")
+        "it carries on.",
+        epilog="replay table WORK [--json] prints what became of each task with each maker; replay diffs WORK writes each maker's last answer "
+        "as a diff, for letter. Each has its own --help.")
     parser.add_argument("folder", metavar="FOLDER", help="replay.conf, tasks/, wrapper.md and mend.md (only read)")
     parser.add_argument("--work", metavar="WORK", required=True,
                         help="the replay's own folder: new, or as an earlier run left it. It names the makers")
@@ -36,6 +43,29 @@ def _parser():
                         help="make every check, ask the server what it is, show every command for the first task; ask no "
                         "maker, send and write nothing")
     return parser
+
+
+def _reader_parser(verb):
+    parser = argparse.ArgumentParser(prog=f"replay {verb}", allow_abbrev=False, description={
+        "table": "Print what became of each task with each maker, the totals, and the differences between makers as counts. It reads WORK "
+        "and nothing else, also while a run goes on.",
+        "diffs": "Write each maker's last marked answer as WORK/diffs/TASK/MAKER/answer.diff, made anew each time. The diffs name no maker; the "
+        "folders do: give letter the folders and a reader what letter makes of them."}[verb])
+    parser.add_argument("work", metavar="WORK", help="the folder a replay was given as --work")
+    if verb == "table":
+        parser.add_argument("--json", action="store_true", help="as JSON, with every step's line as it was kept")
+    return parser
+
+
+def _read(verb, words):
+    arguments = _reader_parser(verb).parse_args(words)
+    work = os.path.abspath(arguments.work)
+    if verb == "table":
+        return table(work, arguments.json)
+    try:
+        return diffs(work)
+    except OSError as error:
+        raise ExamError(f"cannot write {error.filename}: {error.strerror}.", 2) from None
 
 
 def _inside(path, folder):
@@ -170,13 +200,15 @@ def _utc_now():
 
 def main(argv=None, home=None, now=_utc_now, call_seconds=CALL_SECONDS):
     """home, now, call_seconds: the home folder, the clock, and the longest a Claude may take, for the tests."""
-    try:
-        arguments = _parser().parse_args(argv)
-    except SystemExit as leaving:
-        return leaving.code if isinstance(leaving.code, int) else 2
+    words = sys.argv[1:] if argv is None else argv
     try:
         with _stoppable():
+            if words and words[0] in READERS:
+                return _read(words[0], words[1:])
+            arguments = _parser().parse_args(words)
             return _replay(arguments, home or os.path.expanduser("~"), now, call_seconds)
+    except SystemExit as leaving:
+        return leaving.code if isinstance(leaving.code, int) else 2
     except _Stopped as stopped:
         print("replay: stopped; no maker was asked anything.", file=sys.stderr)
         return stopped.code
