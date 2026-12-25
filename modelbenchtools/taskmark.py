@@ -69,10 +69,6 @@ def _same_python(proof, ran):
                         "first.", 2)
 
 
-def _said(ran):
-    return f"{ran.problem} ({ran.detail}; see {ran.raw})" if ran.problem else ""
-
-
 def _run_suite(task, attempt, names, proof, sandbox, results):
     """(the run, or the one that did not end; each test's outcome over both, or None). The whole suite once; then only the files that hold a
     given test, or one that passed before the change and did not now."""
@@ -103,9 +99,9 @@ def _run_kept_back(task, attempt, names, proof, sandbox, results):
         ran = twice(task, tree, sandbox, results, "kept-back", sorted({file_of(test) for test in tests}))
     found = Sorted() if ran.problem else sort_out(tests, lambda test: ran.outcomes.get(test, NOT_RUN))
     _write_json(os.path.join(results, "kept-back.json"), {
-        "problem": _said(ran), "pass": found.passed, "fail": found.fail, "unsteady": found.unsteady,
+        "problem": ran.said(), "pass": found.passed, "fail": found.fail, "unsteady": found.unsteady,
         "why": {test: ran.why[test] for test in found.fail if test in ran.why}, "not_collected": ran.not_collected})
-    return {"problem": _said(ran), "pass": len(found.passed), "fail": len(found.fail),
+    return {"problem": ran.said(), "pass": len(found.passed), "fail": len(found.fail),
             "unsteady": len(found.unsteady)}
 
 
@@ -209,7 +205,7 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
     missing = {file_of(test) for test in [*given.fail, *rest.fail]}
     not_collected = {name: why for name, why in sorted(ran.not_collected.items()) if name in missing}
     if ran.problem:
-        print(f"{letter} the suite {_said(ran)}")
+        print(f"{letter} the suite {ran.said()}")
     else:
         _say(letter, given, rest, not_collected, len(proof["suite"]["given"]))
     kept = _run_kept_back(task, attempt, names, proof, sandbox, results) if proof["kept_back"] else None
@@ -226,7 +222,7 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
     _write_json(os.path.join(results, "summary.json"), {
         "letter": letter, "kind": "task", "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "attempt": f"attempts/{letter}",
         "changed": changed, "passes": False if faulty else None if given.unsteady else True,
-        "suite": {"problem": _said(ran), "given": {"pass": given.passed, "fail": given.fail, "unsteady": given.unsteady},
+        "suite": {"problem": ran.said(), "given": {"pass": given.passed, "fail": given.fail, "unsteady": given.unsteady},
                   "broken": rest.fail, "unsteady": rest.unsteady, "not_collected": not_collected},
         "kept_back": kept, "form": form, "faults_for_the_maker": FAULTS if faulty else None, "proof": proof_path,
         "where": {**where(sandbox, ran.python), "pytest": ran.pytest}})

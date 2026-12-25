@@ -34,6 +34,10 @@ class Ran:
     detail: str = ""
     raw: str = ""
 
+    def said(self):
+        """What became of a run that did not come to its end, and where its output is; nothing of one that did."""
+        return f"{self.problem} ({self.detail}; see {self.raw})" if self.problem else ""
+
 
 def check_task_can_run(task, sandbox):
     settings = SimpleNamespace(python=task.python, tools_folder=task.tools_folder, stand_ins=[], allowed_tools=[],
