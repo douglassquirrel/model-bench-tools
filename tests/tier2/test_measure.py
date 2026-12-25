@@ -297,3 +297,17 @@ def test_real_coverage_counts_only_the_program_whatever_python_files_the_tests_m
     _folder, summary = results(set_test)
     assert summary["coverage"]["lines"] == 2
     assert summary["coverage"]["lines_percent"] == 100.0
+
+
+@pytest.mark.parametrize("stand_in, reason", [("cannot-parse", "it ended with exit 1"), ("garbled", "a line of vulture's output is not a finding")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_vulture_that_failed_is_not_said_to_have_found_nothing(set_test, sandbox, tools, tmp_path, capsys, stand_in, reason):
+    for name in ("coverage", "vulture"):  # one run saved, as above
+        os.remove(tools / name)
+    os.symlink(os.path.join(STUBS, "tools", stand_in), tools / "vulture")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET})
+    capsys.readouterr()
+    assert measure(set_test, sandbox, "A") == 0
+    _folder, summary = results(set_test)
+    assert summary["vulture"]["unreadable"] == reason and summary["vulture"]["raw"] == "vulture.txt"
+    assert f"A vulture: output unreadable ({reason}); see vulture.txt" in capsys.readouterr().out

@@ -7,3 +7,4 @@ if [ "$1" = --version ]; then printf 'vulture 2.16\n'; exit 0; fi
 for argument in "$@"; do printf '%s\n' "$argument" >> "$here/$name.log"; done
 printf -- '--end of call--\n' >> "$here/$name.log"
 printf '%s\n' "greet.py:2: unused import 'os' (90% confidence)"
+exit 3

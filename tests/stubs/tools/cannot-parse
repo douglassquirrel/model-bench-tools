@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for a vulture that cannot parse the program: it says why on standard error, prints no finding, and ends with exit 1, as
+# vulture 2.16 does (its utils.py: 0 no finding, 1 a file it cannot read, 2 bad arguments, 3 findings).
+echo 'greet.py:1: invalid syntax at "def ("' >&2
+exit 1
