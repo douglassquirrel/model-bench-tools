@@ -1,6 +1,6 @@
 """round: test models on a task, each on the server's card through its service, then letter the
 attempts for blind marking (PLAN.md, "round in detail"). It reaches the server only through
-server-tools' server-card and server-copy."""
+server-tools' server-card, server-copy and, for Claude, server-job."""
 
 import argparse
 import datetime
@@ -25,8 +25,10 @@ from modelbenchtools.roundconf import (
     read_round,
 )
 
-_REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152)}
-_UNREACHABLE = {"server-card": 143, "server-copy": 153}
+_REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152), "server-job": (200, 201, 202)}
+_UNREACHABLE = {"server-card": 143, "server-copy": 153, "server-job": 203}
+# server-job's own: no run of that name; wait: the run was ended by stop, its limit or a signal; the server restarted meanwhile.
+_NO_SUCH_JOB, _JOB_ENDED, _RESTARTED = 242, 124, 243
 # The server-card verbs that touch the queue or a job: with RUN_AS they are run as that account (Request 11).
 _QUEUE_VERBS = ("run", "status")
 # How long round waits for claude-relay to end after Claude's job, before stopping it (seconds).
@@ -131,7 +133,7 @@ class _Round:
         return line + list(arguments)
 
     def check_tools(self):
-        for program in ("server-card", "server-copy"):
+        for program in ("server-card", "server-copy", *(("server-job",) if CLAUDE in self.settings.models else ())):
             if not os.access(os.path.join(self.machine.server_tools, program), os.X_OK):
                 raise RoundError(
                     f"server-tools' {program} is not in {self.machine.server_tools}. round reaches "
@@ -166,8 +168,6 @@ class _Round:
             raise RoundError("server-card services --json gave no list of services that round "
                              "can read; check server-tools' version.", 25) from None
         chosen = {}
-        # Claude's job keeps every card service loaded, so that it unloads nothing.
-        self.kept = [service["name"] for service in found["services"]]
         for model in self.settings.models:
             if model == CLAUDE:
                 chosen[model] = {}
@@ -202,10 +202,15 @@ class _Round:
         return self.tool("server-copy", "put", f"TEMP/{self.id}",
                          f"{self.machine.server_folder}/rounds")
 
+    def job_line(self, verb, *more):
+        """A verb of server-job for Claude's job. Its --who is a name of its own: server-job gives that folder on the server to the account that runs the
+        job, and the project's own holds the release that marks."""
+        return self.tool("server-job", verb, "--who", self.project + "-runs", "--name", f"round-{self.id[-6:]}-{CLAUDE}", *more)
+
     def claude_line(self):
-        """Claude's job: a card job that can be stopped and keeps every service loaded, its
+        """Claude's job: a run on the server that holds no card, since its model is not there, its
         attempt handed over to claude-relay on this Mac (PLAN.md, "The Claude reference
-        attempt", 2c)."""
+        attempt", step 3)."""
         s, r, c = self.settings, self.remote, self.settings.claude
         chosen = {"model": c["model"], "effort": c["effort"], "budget_usd": c["budget_usd"],
                   "relay": "claude-relay"}
@@ -221,10 +226,8 @@ class _Round:
         if s.checkers:
             line.append("--checkers")
         line += ["--max-context", "1000000", *s.options[CLAUDE], "--carry-on"]
-        keeps = [word for name in self.kept for word in ("--keeps", name)]
-        return self.tool("server-card", "run", "--who", self.project,
-                         "--name", job_name(self.id, CLAUDE), "--limit", s.limit, "--stoppable",
-                         *keeps, "--", *line)
+        account = ["--run-as", self.machine.run_as] if self.machine.run_as else []
+        return self.job_line("start", "--limit", s.limit, *account, "--", *line)
 
     def relay_line(self):
         c = self.settings.claude
@@ -232,14 +235,46 @@ class _Round:
                 os.path.join(self.a.work, "claude-relay.jsonl"), "--budget", c["budget"],
                 "--model", c["model"], "--effort", c["effort"], "--settings", self.machine_path]
 
-    def _run_claude(self):
-        """Claude's job on the card, claude-relay beside it on this Mac; the job's exit code."""
+    def _claude_runs(self):
+        """Whether Claude's job of an earlier run still runs on the server."""
+        done = subprocess.run(self.job_line("status", "--json"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
+        if done.returncode == _NO_SUCH_JOB:
+            return False
+        self.refused("server-job", done.returncode)
+        try:
+            if done.returncode == 0:
+                return json.loads(done.stdout)["state"] == "running"
+        except (ValueError, KeyError, TypeError):
+            pass
+        raise RoundError(f"server-job could not say whether claude's job runs (exit {done.returncode}): see its message above. Nothing was "
+                         "started.", 27)
+
+    def _claude(self):
+        """Claude's attempt run to its end on the server, or gone on with where its job still runs."""
+        relayed = f"its turns answered by claude-relay (its log {os.path.join(self.a.work, 'claude-relay.jsonl')})"
+        if self._claude_runs():
+            print(f"claude: its job of an earlier run still runs on the server: going on with it, {relayed}", flush=True)
+        elif f"{CLAUDE}.jsonl" in self._server_logs() and self._ended_on_server(CLAUDE):
+            print("claude: its job ended while round was away", flush=True)
+            return
+        else:
+            print(f"claude: running on the server, holding no card, {relayed}", flush=True)
+            code = subprocess.run(self.claude_line(), stdin=subprocess.DEVNULL, check=False).returncode
+            if code:
+                raise RoundError(f"it is not known that claude's job was started (server-job exit {code}): see its message above. Nothing was asked of "
+                                 "Claude; run round again.", 27)
+        code = self._wait_for_claude()
+        if code:
+            self._claude_failed(code)
+
+    def _wait_for_claude(self):
+        """claude-relay on this Mac for as long as Claude's job runs on the server; the job's exit code."""
         os.makedirs(self.a.work, exist_ok=True)
         out = os.path.join(self.a.work, "claude-relay.out")
         with open(out, "a", encoding="utf-8") as handle:
             relay = subprocess.Popen(self.relay_line(), stdin=subprocess.DEVNULL, stdout=handle,
                                      stderr=subprocess.STDOUT)
-            code = subprocess.run(self.claude_line(), stdin=subprocess.DEVNULL,
+            code = subprocess.run(self.job_line("wait"), stdin=subprocess.DEVNULL,
                                   check=False).returncode
             try:
                 ended = relay.wait(timeout=RELAY_GRACE)
@@ -253,6 +288,19 @@ class _Round:
                     print(f"round: claude-relay ended with exit {ended}: see {out}",
                           file=sys.stderr, flush=True)
         return code
+
+    def _claude_failed(self, code):
+        if code == _JOB_ENDED:
+            raise RoundError(f"claude's job was ended before its attempt was: at LIMIT ({self.settings.limit}), or by server-job stop. Give LIMIT more "
+                             "room than MINUTES if that is why, then run round again to carry on.", 27)
+        if code == _RESTARTED:
+            raise RoundError("the server restarted while claude ran: nothing is lost; run round again to carry on.", 27)
+        if code == _UNREACHABLE["server-job"]:
+            raise RoundError(f"the connection to the server was lost while claude ran (server-job exit {code}): its job goes on there, waiting for its "
+                             "relay. When the server can be reached again, run round again: it goes on with the same job.", 23)
+        self.refused("server-job", code)
+        raise RoundError(f"claude's job did not end its attempt (exit {code}): see the messages above, and server-job output --who "
+                         f"{self.project}-runs --name round-{self.id[-6:]}-{CLAUDE}; run round again to carry on from where it got.", 27)
 
     def card_line(self, model, service, resume=False):
         s, r = self.settings, self.remote
@@ -295,10 +343,9 @@ class _Round:
                 print(f"{model} ended already: skipped")
                 continue
             if model == CLAUDE:
-                print(f"would run {model} on the card, its turns answered by claude-relay on this "
-                      "Mac:")
-                print("  " + _quoted(self.claude_line()))
-                print("  " + _quoted(self.relay_line()))
+                print(f"would run {model} on the server, holding no card, its turns answered by claude-relay on this Mac:")
+                for line in (self.claude_line(), self.relay_line(), self.job_line("wait")):
+                    print("  " + _quoted(line))
                 continue
             print(f"would run {model} on the card:")
             print("  " + _quoted(self.card_line(model, services[model])))
@@ -316,6 +363,11 @@ class _Round:
             if self.ended_at_home(model):
                 print(f"{model} ended already: skipped", flush=True)
                 continue
+            if model == CLAUDE:
+                self._claude()
+                self._fetch(model)
+                print(f"{model}: brought home into {home}", flush=True)
+                continue
             self._not_on_card(model)
             resume = False
             if f"{model}.jsonl" in self._server_logs():
@@ -325,15 +377,10 @@ class _Round:
                           flush=True)
                     continue
                 resume = True
-            if model == CLAUDE:
-                print(f"{model}: running on the card, its turns answered by claude-relay (its log "
-                      f"{os.path.join(self.a.work, 'claude-relay.jsonl')})", flush=True)
-                code = self._run_claude()
-            else:
-                print(f"{model}: carrying on on the card from where it got (--resume)" if resume
-                      else f"{model}: running on the card", flush=True)
-                code = subprocess.run(self.card_line(model, services[model], resume),
-                                      stdin=subprocess.DEVNULL, check=False).returncode
+            print(f"{model}: carrying on on the card from where it got (--resume)" if resume
+                  else f"{model}: running on the card", flush=True)
+            code = subprocess.run(self.card_line(model, services[model], resume),
+                                  stdin=subprocess.DEVNULL, check=False).returncode
             if code:
                 self._job_failed(model, code)
             self._fetch(model)

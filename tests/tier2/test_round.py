@@ -658,7 +658,6 @@ def job_calls(tmp_path):
     return [call[3:] for call in calls(tmp_path) if call[0] == "server-job"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_claudes_job_and_its_relay(with_claude, capsys):
     assert run(with_claude, "--dry-run") == 0
     out = capsys.readouterr().out
@@ -670,7 +669,6 @@ def test_a_dry_run_says_claudes_job_and_its_relay(with_claude, capsys):
     assert not (with_claude / "stub" / "relay.log").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claude_runs_beside_its_relay_and_holds_no_card_and_is_lettered_with_the_others(with_claude, capsys):
     assert run(with_claude) == 0
     assert (with_claude / "stub" / "relay.log").read_text().splitlines() == \
@@ -688,7 +686,6 @@ def test_claude_runs_beside_its_relay_and_holds_no_card_and_is_lettered_with_the
         capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_run_as_claudes_job_is_started_as_that_account(with_claude):
     with open(with_claude / "machine.conf", "a", encoding="utf-8") as handle:
         handle.write("RUN_AS=miao\nSERVER=aws\n")
@@ -712,7 +709,6 @@ def lose_the_connection(tmp_path, capsys):
     (tmp_path / "stub" / "relay.log").unlink()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_of_claudes_that_still_runs_is_gone_on_with_and_not_started_again(with_claude, capsys):
     lose_the_connection(with_claude, capsys)
     (with_claude / "stub" / "job-status.json").write_text(json.dumps(RUNNING))
@@ -724,7 +720,6 @@ def test_a_job_of_claudes_that_still_runs_is_gone_on_with_and_not_started_again(
     assert sorted(os.listdir(with_claude / "out")) == ["C", "D", "SUMS-C-D.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_of_claudes_that_has_ended_meanwhile_is_brought_home_with_nothing_started(with_claude, capsys):
     (with_claude / "stub" / "job-wait-exit").write_text("203")
     assert run(with_claude) == 23
@@ -734,7 +729,6 @@ def test_a_job_of_claudes_that_has_ended_meanwhile_is_brought_home_with_nothing_
     assert job_calls(with_claude) == [STATUS]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code, said", [
     (124, ("claude's job was ended before its attempt was: at LIMIT (9h), or by server-job stop. Give LIMIT more room than MINUTES if that is why, "
           "then run round again to carry on.")),
@@ -754,7 +748,6 @@ def test_a_job_of_claudes_that_ends_early_is_said_and_carried_on(with_claude, ca
     assert [json.loads(line)["event"] for line in log.splitlines()] == ["start", "resume", "end"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb, code, exit_code, said", [
     ("status", 200, 22, ("server-tools refused the server or its settings (server-job exit 200): see its message above, and check "
                         "/invented/servers.conf.")),
@@ -771,7 +764,6 @@ def test_a_job_of_claudes_that_cannot_be_looked_for_or_started_starts_no_relay(w
     assert not (with_claude / "stub" / "relay.log").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_status_of_claudes_job_that_cannot_be_read_starts_nothing(with_claude, capsys):
     (with_claude / "stub" / "job-status.json").write_text("going well")
     assert run(with_claude) == 27
@@ -779,7 +771,6 @@ def test_a_status_of_claudes_job_that_cannot_be_read_starts_nothing(with_claude,
     assert job_calls(with_claude) == [STATUS]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_server_job_must_be_there_for_claude_and_only_for_claude(with_claude, bench, capsys):
     (with_claude / "server tools" / "server-job").unlink()
     assert run(with_claude, "--dry-run") == 20
@@ -823,7 +814,6 @@ def test_claudes_settings_are_checked(with_claude, capsys, change, problem):
                                        "round's settings and run again.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claudes_job_has_no_given_or_checkers_when_the_round_has_none(with_claude, capsys):
     folder = with_claude / "bench" / "round één"
     for name in os.listdir(folder / "given"):

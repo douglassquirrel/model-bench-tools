@@ -831,9 +831,11 @@ CLAUDE_EFFORT=high                # low, medium, high, xhigh or max
 CLAUDE_BUDGET=20                  # the most Claude's attempt may cost, in US dollars
 ```
 
-Claude's job runs the same `attempt` in the same sandbox, but as a card job that can be stopped and
-keeps every card service loaded (it needs no GPU, and unloads nothing), with `--handover` in place of
-an endpoint, `--max-context 1000000` and `--carry-on`. Meanwhile round runs `claude-relay` (below) on
+Claude's job runs the same `attempt` in the same sandbox, but by server-tools' `server-job`, since it needs no GPU: it holds no
+card, waits for no turn, and is not in `card status`. It has `--handover` in place of an endpoint, `--max-context 1000000` and
+`--carry-on`. `LIMIT` ends it as it ends a card job (24 hours at most). Its `--who` is `model-bench-tools-runs`, never `model-bench-tools`:
+`server-job` gives the folder of that name to the account that runs the job, and ours holds the release that marks. If the connection
+is lost, or round is stopped, the job goes on and waits for its answers: run round again, and it goes on with the same job. Meanwhile round runs `claude-relay` (below) on
 this Mac, which answers each turn by asking Claude's API; its log is `WORK/claude-relay.jsonl` and its
 output `WORK/claude-relay.out`. Run round through the key's secret set, so the relay has the key:
 
@@ -1403,13 +1405,13 @@ again with the same arguments: it carries on from where it got.
 | 0 | lettered (or, with `--dry-run`, every check passed) | send OUT to the marking; keep WORK and the key from it |
 | 2 | bad arguments; `round.conf` or the settings file missing a key, holding an unknown one or a bad value; no `task.md`; `given/` holding a folder; OUT not a folder; the key or WORK inside OUT; WORK holding other things; a model's window too small for a turn's allowance | fix what the message names |
 | 3 | the key, a letter's folder in OUT or the sums file is there already | give new names, or a new OUT |
-| 20 | server-tools' `server-card` or `server-copy` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
+| 20 | server-tools' `server-card` or `server-copy` (with `claude`, `server-job` too) is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 22 | server-tools refused the server or its settings; the card's status could not be read | read server-tools' message; check `SERVER_SETTINGS` |
 | 23 | the server cannot be reached, or the connection was lost for good (half an hour) while a model's job ran | it may be stopped: round never starts it. A job already queued goes on there: run again once the server can be reached |
 | 24 | a copy to or from the server failed | read server-copy's message; run again |
 | 25 | a model is not a usable card service, or its service file gives no `ENDPOINT` or `MODEL`; the services could not be read | ask model-manager-tools, or leave the model out |
 | 26 | a job of this round is still queued or running on the card | `server-card wait N`, then run again |
-| 27 | a model's job did not end its attempt: the card could not start its service, the job was taken off with `card stop`, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end | read the messages above; run again to carry on |
+| 27 | a model's job did not end its attempt: the card could not start its service, the job was taken off with `card stop`, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end; or Claude's job could not be looked for, started or waited for to its end | read the messages above; run again to carry on |
 | 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
 
 `claude-relay`'s failures are one line on stderr starting `claude-relay:`.
@@ -1798,6 +1800,9 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 25 December 2026 (model-bench's Request 23): `replay` asks for all of a coder's answers of one round together, so that they wait for the card once and its model is loaded once; before, each answer waited for the one before it, and
   then for its own turn, up to 47 minutes for some seconds of work. What a coder is sent has not changed. The seconds to an answer now hold its wait behind the others of its round, so do not compare them with those of an earlier replay; the card's
   seconds can be compared. Each answer's line and `replay table` say how it was asked, and which releases the server had, and from which answer on others. `replay`'s own files have changed, so one begun before cannot go on (exit 28).
+- 25 December 2026 (model-bench's Request 10): `round` runs Claude's attempt by server-tools' `server-job`, not as a card job, so that it no longer keeps the card empty and its queue waiting for hours. A run that lost the
+  connection goes on with the job that still runs; before, it said to wait for a job that nobody answered. **Until server-tools' mend is on your server (its notice of 25 December 2026), start no `server-job --run-as` under the name of a project that has a release there.**
+  Nothing changes for the card's models. The key and the budget are as they were.
 
 ## Contributing
 
