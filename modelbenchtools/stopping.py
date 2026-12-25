@@ -110,3 +110,22 @@ def end(process):
         with contextlib.suppress(OSError):
             os.killpg(process.pid, signal.SIGKILL)
         process.wait()
+
+
+@contextlib.contextmanager
+def running(line, its_children_too=True, **keywords):
+    """line begun, in a session of its own, for as long as the block lasts; then it is ended and its pipes closed, however the block is left. Asked to
+    end while it starts, we are so once we have it in hand: else it would run on with nobody to end it. its_children_too: what it started is ended also
+    when it has ended by itself."""
+    process = None
+    try:
+        with unstoppable():
+            process = subprocess.Popen(line, start_new_session=True, **keywords)
+        yield process
+    finally:
+        if process is not None:
+            if its_children_too or process.poll() is None:
+                end(process)
+            for pipe in filter(None, (process.stdin, process.stdout, process.stderr)):
+                with contextlib.suppress(OSError):
+                    pipe.close()

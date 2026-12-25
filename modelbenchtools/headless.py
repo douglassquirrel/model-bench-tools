@@ -3,11 +3,10 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 import subprocess
 
-from modelbenchtools.stopping import end, stoppable
+from modelbenchtools.stopping import running, stoppable
 
 # The longest a Claude may take over one answer, in seconds: a call whose connection has died never ends by itself.
 CALL_SECONDS = 1800
@@ -30,16 +29,10 @@ def environment():
 
 def run_headless(line, given, folder, limit):
     """line run once in folder, with given on its standard input: how it ended and what it printed. TookTooLong after limit seconds."""
-    with stoppable():
-        process = subprocess.Popen(line, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                   encoding="utf-8", env=environment(), start_new_session=True)
+    with stoppable(), running(line, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                              encoding="utf-8", env=environment()) as process:
         try:
             printed, complaint = process.communicate(given, timeout=limit)
         except subprocess.TimeoutExpired:
             raise TookTooLong(limit) from None
-        finally:
-            end(process)
-            for pipe in (process.stdin, process.stdout, process.stderr):
-                with contextlib.suppress(OSError):
-                    pipe.close()
     return subprocess.CompletedProcess(line, process.returncode, printed, complaint)

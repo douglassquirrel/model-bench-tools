@@ -18,7 +18,7 @@ from modelbenchtools.faults import read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.roundconf import RoundError, read_machine
 from modelbenchtools.run import verify_received
-from modelbenchtools.stopping import Stopped, end, stoppable, unstoppable
+from modelbenchtools.stopping import Stopped, running, stoppable, unstoppable
 from modelbenchtools.suites import _copy_folder
 
 VERBS = ("prove", "run", "faults", "measure", "clean")
@@ -177,20 +177,14 @@ class _Server:
 
     def call(self, program, *arguments, each_line=None, run_as=True):
         """(exit code, standard output). Its own session, so that Ctrl-C here reaches it only as we say."""
-        process = subprocess.Popen(self._line(program, arguments, run_as), stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                                   errors="replace", start_new_session=True)
         said = []
-        try:
+        with running(self._line(program, arguments, run_as), its_children_too=False, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as process:
             for line in process.stdout:
                 said.append(line)
                 if each_line:
                     each_line(line)
             return process.wait(), "".join(said)
-        finally:
-            if process.poll() is None:
-                end(process)
-            process.stdout.close()
 
     def refuse_if_not_reached(self, program, code):
         if code == (255 if program == "server-run" else 153):

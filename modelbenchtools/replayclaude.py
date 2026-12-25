@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 
 from modelbenchtools.headless import environment
-from modelbenchtools.stopping import end
+from modelbenchtools.stopping import end, running
 
 TOOLS = ("Edit", "Glob", "Grep", "Read", "Write")
 NO_START = "its record does not begin by saying what tools it has"
@@ -108,10 +108,8 @@ def ask(line, copy, kept, words, cap, limit):
         handle.write(words)
     ended, late = Ended(), threading.Event()
     began = time.monotonic()
-    with open(kept + ".question.md", "rb") as sent, open(kept + ".jsonl", "xb") as record, open(kept + ".errors.txt", "xb") as said:
-        process = subprocess.Popen(line, cwd=copy, stdin=sent, stdout=subprocess.PIPE, stderr=said, env=environment(),
-                                   start_new_session=True)
-
+    with open(kept + ".question.md", "rb") as sent, open(kept + ".jsonl", "xb") as record, open(kept + ".errors.txt", "xb") as said, \
+            running(line, cwd=copy, stdin=sent, stdout=subprocess.PIPE, stderr=said, env=environment()) as process:
         def too_late():
             late.set()
             end(process)
@@ -135,8 +133,6 @@ def ask(line, copy, kept, words, cap, limit):
                 process.wait()
         finally:
             timer.cancel()
-            end(process)
-            process.stdout.close()
     ended.seconds = round(time.monotonic() - began, 3)
     with open(kept + ".errors.txt", encoding="utf-8", errors="replace") as handle:
         errors = handle.read()

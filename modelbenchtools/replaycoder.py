@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replaycopy import remove
-from modelbenchtools.stopping import end
+from modelbenchtools.stopping import running
 
 GIT = "git"
 # lmt-code's exits, from its README. Those that wrote a changed module: what is wrong with it is for the marking to say.
@@ -102,14 +102,9 @@ def prepare_mend(answers, number, asked):
 
 def _run(line, copy, said):
     """lmt-code's exit. Its words go to the file said. Stopped here, it is stopped too; a job it has begun goes on on the server."""
-    with open(said, "xb") as handle:
-        process = subprocess.Popen(line, cwd=copy, stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
-                                   start_new_session=True)
-        try:
-            return process.wait()
-        finally:
-            if process.poll() is None:
-                end(process)
+    with open(said, "xb") as handle, running(line, its_children_too=False, cwd=copy, stdin=subprocess.DEVNULL, stdout=handle,
+                                             stderr=subprocess.STDOUT) as process:
+        return process.wait()
 
 
 def _lines(path):
@@ -159,7 +154,8 @@ def _is_unknown(line):
 def _card(new, code, may_have_run, limit):
     """(the card's seconds in this call, how many of its jobs count their whole limit since what the card ran for them is not known): too much
     rather than too little. new: the record's lines of this call, one an asking, the last with lmt-code's own exit, code; if that has another, the last
-    asking, which lmt-code may have made by itself, ended before it had a line."""
+    asking, which lmt-code may have made by itself, ended before it had a line. This relies on lmt-code writing a line for each asking, with that
+    asking's own exit."""
     has_no_line = not new or new[-1].get("exit") != code
     unknown = sum(map(_is_unknown, new)) + (has_no_line and may_have_run)
     return round(sum(each.get("ran_s") or 0 for each in new) + unknown * limit, 1), unknown

@@ -101,7 +101,6 @@ def by_on_server(line, folder):
     server.call("server-run")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("start", [by_headless, by_replays_claude, by_replays_coder, by_on_server])
 def test_asked_to_end_in_the_moment_it_starts_we_stop_it_too(tmp_path, monkeypatch, start):
     from modelbenchtools.stopping import Stopped, stoppable
