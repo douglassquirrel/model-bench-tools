@@ -67,7 +67,6 @@ def test_a_hang_up_that_was_to_be_ignored_still_is(tmp_path):
         signal.signal(signal.SIGHUP, earlier)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_is_given_a_short_list_of_the_accounts_variables(tmp_path, monkeypatch):
     set_the_accounts_variables(monkeypatch)
     monkeypatch.delenv("LC_ALL")

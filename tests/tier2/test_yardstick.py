@@ -536,7 +536,6 @@ def test_stopped_it_leaves_no_claude_and_keeps_the_answers_there_are(yard, capsy
         os.kill(int((yard / "stub" / "pid-2.log").read_text(encoding="utf-8")), 0)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_claude_is_given_a_variable_that_could_take_the_questions_elsewhere(yard, monkeypatch):
     set_the_accounts_variables(monkeypatch)
     assert ask(yard) == 0

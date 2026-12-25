@@ -539,11 +539,16 @@ class _Run:
         return 0
 
 
+# The model is on this machine or on a server of ours: a proxy the account has set would be handed the whole talk, even
+# for 127.0.0.1.
+_NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _ask_over_http(endpoint, body):
     """The model's answer, reasoning, usage and finish, from its chat completions address."""
     request = urllib.request.Request(endpoint, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=3000) as answer:
+    with _NO_PROXY.open(request, timeout=3000) as answer:
         reply = json.load(answer)
     message = reply["choices"][0]["message"]
     return (message.get("content") or "", message.get("reasoning_content")
@@ -554,7 +559,7 @@ def _count_over_http(url, body):
     """The prompt's size in tokens, counted by the model server itself (vLLM's /tokenize)."""
     request = urllib.request.Request(url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=600) as answer:
+    with _NO_PROXY.open(request, timeout=600) as answer:
         return json.load(answer)["count"]
 
 

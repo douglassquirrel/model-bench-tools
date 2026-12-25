@@ -642,7 +642,7 @@ attempt --settings FILE --task FILE --dir FOLDER --log FILE --model NAME --endpo
 attempt --help
 ```
 
-It sends the model a short set of rules, then the task (a first line that is an HTML comment, a note
+It asks the model at `--endpoint` directly, never through a proxy your variables name. It sends the model a short set of rules, then the task (a first line that is an HTML comment, a note
 for whoever set the task, is taken off). Each answer may hold blocks:
 
 ```
@@ -892,6 +892,11 @@ For answers that are not code (answers to questions, notes, readings), marked si
   cost and the time. Default model `claude-opus-5-5`, budget USD 2 a marker. It costs money. A marker
   that gives no answer in 30 minutes is stopped, with all it started: exit 6, nothing written, and the
   same command can be run again.
+
+  Of your environment variables Claude Code is given `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `LC_ALL` and `LC_CTYPE`, and no
+  others, here, in `yardstick` and in `replay`: one that changes its address, sets a proxy, turns telemetry on or names a key does not reach it.
+  (The Claude app sets `ANTHROPIC_BASE_URL` in every session of its own.) It finds its login by `USER`. If your network can be left only
+  through a proxy that a variable names, these commands cannot reach Claude.
 - **`mark tally`** unblinds. SCHEME is JSON, such as
   `{"mark": "mark", "values": ["right", "partly", "wrong"], "lists": ["errors"], "means":
   ["helpfulness"]}`. Every mark is checked against the key: one of an item or letter the key lacks,
@@ -1101,7 +1106,7 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **What a Claude is sent:** `wrapper.md`, the task's `task.md`, the names of the files it may change and of those in `shown`; and the tree's own
   `CLAUDE.md`, if there is one, at the end of its system prompt. It works in a fresh copy of the tree in the temporary folder, removed
   afterwards, with tools to read and edit files there and nothing else. If its record does not begin by saying so (plain words, such as a notice of a new release,
-  may come first), it is stopped, its answer is not kept, and the replay stops with it (exit 31). It draws on the allowance of the account Claude Code is logged in to: `ANTHROPIC_...` and `CLAUDE...` variables are not passed on.
+  may come first), it is stopped, its answer is not kept, and the replay stops with it (exit 31). It draws on the allowance of the account Claude Code is logged in to: it is given eight of your variables and no others (see "`mark`").
 - **Its answer** is every file it made or changed, kept in `WORK/arrived/TASK/LETTER/` with its sums, as `exam receive` takes them. One that changes nothing, or
   a file it may not change, cannot be used: that is recorded as the maker's own doing.
 - **What a coder is sent** is what `lmt-code write` sends: the task's `task.md`, the module it may change and the files in `shown`. `lmt-code` runs in a
@@ -1675,6 +1680,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 - 25 December 2026 (model-bench's Request 22): in `exam` for a task on a tree, a test whose name carries a path of the run's own folders is one test, not a new one each run: the path is said as `<tree>`, `<scratch>` or `<round>`.
   Before, `prove` said of a sound task that such a test "passed before and does not with the good change (not run)", and `run` told a right answer of a fault it did not have. A proof made before stays good. The marking code has
   changed: install this release on a server before using `exam on-server` with a task on a tree. `replay`'s release has changed too.
+- 25 December 2026: `mark run`, `yardstick` and `replay` give Claude Code eight of your environment variables and no others (see "`mark`"); before, the first two gave it all, a changed address or a key among them, and `replay` all but those
+  that begin with `ANTHROPIC` or `CLAUDE`. `attempt` asks its model past any proxy (on a server from the next install). `replay`'s release has changed.
 
 ## Contributing
 

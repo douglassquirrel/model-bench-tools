@@ -58,7 +58,9 @@ def cost(usage, prices):
 
 
 def ask(api, body, key, timeout=3000):
-    """Claude's reply to one request, from API/v1/messages."""
+    """Claude's reply to one request, from API/v1/messages. A proxy the account has set is heeded, unlike in attempt: the API is
+    reached over TLS, so a proxy sees the address and neither the talk nor the key, and on some networks it is the only way
+    out."""
     sent = urllib.request.Request(
         api.rstrip("/") + "/v1/messages", data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "x-api-key": key,

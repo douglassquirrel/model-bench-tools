@@ -212,7 +212,6 @@ def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker, capsys, nam
     assert is_gone(marker) and not list(marker.glob("marks.jsonl*"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marker_is_given_no_variable_that_could_take_the_answers_elsewhere(marker, monkeypatch):
     set_the_accounts_variables(monkeypatch)
     assert run(marker) == 0

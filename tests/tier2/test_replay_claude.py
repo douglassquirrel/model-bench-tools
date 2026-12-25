@@ -474,7 +474,6 @@ def test_a_notice_before_a_good_start_is_kept_in_the_record_and_passed_over(benc
     assert (bench.work / step["record"]).read_text(encoding="utf-8").startswith(NOTICE)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_claude_is_given_no_variable_that_could_take_the_task_elsewhere(bench, monkeypatch):
     set_the_accounts_variables(monkeypatch)
     claude_will(bench, 1, FIXED)

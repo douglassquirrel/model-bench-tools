@@ -11,6 +11,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from modelbenchtools.headless import environment
 from modelbenchtools.stopping import end
 
 TOOLS = ("Edit", "Glob", "Grep", "Read", "Write")
@@ -52,11 +53,6 @@ class Ended:
         """What it says it cost, or None."""
         found = self.result.get("total_cost_usd")
         return found if isinstance(found, (int, float)) and not isinstance(found, bool) and found >= 0 else None
-
-
-def _environment():
-    """This session's own, less what would tell a Claude of the session that started it, or give it a key."""
-    return {key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "ANTHROPIC"))}
 
 
 def _event(line):
@@ -113,7 +109,7 @@ def ask(line, copy, kept, words, cap, limit):
     ended, late = Ended(), threading.Event()
     began = time.monotonic()
     with open(kept + ".question.md", "rb") as sent, open(kept + ".jsonl", "xb") as record, open(kept + ".errors.txt", "xb") as said:
-        process = subprocess.Popen(line, cwd=copy, stdin=sent, stdout=subprocess.PIPE, stderr=said, env=_environment(),
+        process = subprocess.Popen(line, cwd=copy, stdin=sent, stdout=subprocess.PIPE, stderr=said, env=environment(),
                                    start_new_session=True)
 
         def too_late():
