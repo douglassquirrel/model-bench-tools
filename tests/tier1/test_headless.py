@@ -3,6 +3,7 @@
 
 import os
 import signal
+import subprocess
 import time
 
 import pytest
@@ -72,3 +73,51 @@ def test_it_is_given_a_short_list_of_the_accounts_variables(tmp_path, monkeypatc
     monkeypatch.delenv("LC_ALL")
     assert handed_on(run(tmp_path, "env | cut -d= -f1").stdout) == HANDED_ON - {"LC_ALL"}
     assert run(tmp_path, 'printf "%s" "$USER"').stdout == "C"
+
+
+def by_headless(line, folder):
+    from modelbenchtools.headless import run_headless
+
+    run_headless(line, "", folder, 20)
+
+
+def by_replays_claude(line, folder):
+    from modelbenchtools.replayclaude import ask
+
+    ask(line, folder, os.path.join(folder, "kept"), "words", "1", 20)
+
+
+def by_replays_coder(line, folder):
+    from modelbenchtools.replaycoder import _run
+
+    _run(line, folder, os.path.join(folder, "said"))
+
+
+def by_on_server(line, folder):
+    from modelbenchtools.onserver import _Server
+
+    server = _Server.__new__(_Server)
+    server._line = lambda *_arguments: line
+    server.call("server-run")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("start", [by_headless, by_replays_claude, by_replays_coder, by_on_server])
+def test_asked_to_end_in_the_moment_it_starts_we_stop_it_too(tmp_path, monkeypatch, start):
+    from modelbenchtools.stopping import Stopped, stoppable
+
+    begun, real = [], subprocess.Popen
+
+    def asked_as_it_starts(*arguments, **keywords):
+        begun.append(real(*arguments, **keywords))
+        os.kill(os.getpid(), signal.SIGTERM)  # before whoever starts it has it in hand
+        return begun[0]
+
+    monkeypatch.setattr(subprocess, "Popen", asked_as_it_starts)
+    try:
+        with pytest.raises(Stopped), stoppable():
+            start(["/bin/sleep", "30"], str(tmp_path))
+        assert begun[0].poll() is not None
+    finally:
+        begun[0].kill()
+        begun[0].wait()
