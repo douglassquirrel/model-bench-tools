@@ -904,7 +904,8 @@ For answers that are not code (answers to questions, notes, readings), marked si
 - **`mark tally`** unblinds. SCHEME is JSON, such as
   `{"mark": "mark", "values": ["right", "partly", "wrong"], "lists": ["errors"], "means":
   ["helpfulness"]}`. Every mark is checked against the key: one of an item or letter the key lacks,
-  or with a value not in `values`, is **malformed**; a second mark of the same answer is **marked
+  or with a value not in `values`, is **malformed**, and so is one that lacks a field `lists` or `means` names, or has it in another
+  form (a `means` field is a number, a `lists` field a list, or text, which counts as one entry); a second mark of the same answer is **marked
   twice** (neither counted); an answer with no mark is **missing**. Each is listed, and nothing is
   filled in. For each set: the answers marked, the count of each mark, for each `lists` field the
   answers with any entry and the entries in all, and for each `means` field its mean. By group too:
@@ -913,7 +914,7 @@ For answers that are not code (answers to questions, notes, readings), marked si
   group, is named on stderr, and no group at all is refused), or `--group-pattern=REGEX` (the first group of a pattern on the item's
   id; write it with `=` when it starts with `-`). `--item-prefix` reads a key whose items carry a
   prefix (`test/12-en-plain`), and expects only the key's items with it. `--earlier-key` and
-  `--earlier-marks` say how often an earlier marking of the same answers gave the same mark.
+  `--earlier-marks` say how often an earlier marking of the same answers gave the same mark (of the earlier marks only the mark itself is read).
   `--sheets` with `--again FILE` writes a small sheet of the items to mark again.
 - **Pairs** (`--pairs` on `run` and `tally`): the marker answers one JSON object for each item, holding
   an object for each letter and, if asked, a preference:
@@ -923,7 +924,8 @@ For answers that are not code (answers to questions, notes, readings), marked si
   "means": ["usefulness"], "lists": ["errors"], "preferred": "preferred"}` and gives, for each set, its
   answers, each `sums` field's total, each `means` field's mean, each `lists` field's counts, and how
   often it was preferred; then how many items were judged equal. A pair without an object for one of
-  its letters, or with a preference that is not a letter or `equal`, is malformed; an item marked twice
+  its letters, with a preference that is not a letter or `equal`, or where a letter lacks a field the scheme counts or has it
+  in another form, is malformed; an item marked twice
   is counted neither time; each is listed, with the items missing. `--item-from-name=REGEX` reads marks
   files that each hold one object without an item, the item being the first group of the pattern on
   the file's name (`marks-03.json`). With `--earlier-key` and `--earlier-marks` (given together, and with
@@ -1701,6 +1703,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 - 25 December 2026 (gardener's Request 58, point 3), `exam` for a program: a test that did not run is counted. When a class or a module of tests cannot be set up, each test in it has that error, not one entry for them all. When a kept-back file cannot be loaded, `run` counts each of its
   proven tests as an error; `prove` now keeps their names (`kept-back-tests.json` in its results), so **run `prove` once more for a test folder proven before**: without it, such a run is said not to have finished (exit 5). `faults` says a fault is caught, with "(did not run)", by a test
   that passed before planting and did not run after it, and "did not finish" where it said "hung". To see whether an old mark is touched: kept-back totals that differ between attempts, and `setUpClass` or `_FailedTest` in the kept outputs. The marking code has changed: install this release on a server.
+- 25 December 2026 (gardener's Request 58, point 2): `mark tally` counts a mark only when it has every field the scheme names (`sums`, `means`, `lists`), each in its form; one without is malformed, listed with the reason, and in the `--again` sheet. Before, such a field
+  counted as nothing: a total too low, a mean over fewer answers than the column beside it said, a maker with no faults. To see whether an old tally is touched: run it again on the same marks; it is touched if it now names more malformed ones.
 
 ## Contributing
 

@@ -242,7 +242,6 @@ def test_with_a_prefix_only_the_keys_items_with_it_are_expected(marked):
     ({"errors": {"says 3": 1}}, "its errors {'says 3': 1} is not a list"),
     ({"letter": ["A"]}, "the key's item q3 has no letter ['A']"),
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_with_a_field_that_cannot_be_counted_is_malformed(marked, change, why):
     write_jsonl(marked / "marks-1.jsonl", [*MARKS[:4], dict(MARKS[4], **change)])
     assert tally(marked) == 0
@@ -253,7 +252,6 @@ def test_a_mark_with_a_field_that_cannot_be_counted_is_malformed(marked, change,
 
 
 @pytest.mark.parametrize("field", ["errors", "helpfulness"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_without_a_field_the_scheme_names_is_malformed_and_marked_again(marked, field):
     write_jsonl(marked / "marks-1.jsonl", [*MARKS[:4], {k: v for k, v in MARKS[4].items() if k != field}])
     write_jsonl(marked / "sheet-1.jsonl", [{"item": "q3", "answers": {"A": "x", "B": "y"}}])

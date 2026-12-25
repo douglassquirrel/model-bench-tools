@@ -4,6 +4,7 @@ Every mark is counted against what was expected; nothing malformed, doubled or m
 import argparse
 import collections
 import json
+import math
 import os
 import random
 import re
@@ -161,11 +162,36 @@ def _scheme(path):
 
 
 def _entries(value):
-    if isinstance(value, list):
-        return len(value)
-    if isinstance(value, str):
-        return 1 if value.strip() else 0
-    return 0
+    """How many entries a list field holds; text is one entry, or none when it is empty."""
+    return len(value) if isinstance(value, list) else int(bool(value.strip()))
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _why_not_countable(fields, scheme, has, whose):
+    """Why one of the fields the scheme counts cannot be counted, or None: left out, it would make a maker's
+    total or mean another one than its marker gave."""
+    for name in (*scheme.get("sums", []), *scheme.get("means", []), *scheme.get("lists", [])):
+        if name not in fields:
+            return f"{has} no {name}"
+        if name in scheme.get("lists", []):
+            if not isinstance(fields[name], (list, str)):
+                return f"{whose} {name} {fields[name]!r} is not a list"
+        elif not _number(fields[name]):
+            return f"{whose} {name} {fields[name]!r} is not a number"
+    return None
+
+
+def _mean(numbers):
+    numbers = list(numbers)
+    return f"{sum(numbers) / len(numbers):.2f}" if numbers else "-"
+
+
+def _only_compared(scheme):
+    """The scheme an earlier marking is read by: its mark or preference is all that is compared."""
+    return {name: value for name, value in scheme.items() if name not in ("sums", "means", "lists")}
 
 
 class _Tally:
@@ -207,12 +233,12 @@ class _Tally:
         item = self.prefix + str(mark["item"])
         if item not in self.key:
             return f"the key has no item {mark['item']}"
-        if mark["letter"] not in self.key[item]:
+        if mark["letter"] not in list(self.key[item]):
             return f"the key's item {mark['item']} has no letter {mark['letter']}"
         value = mark.get(self.scheme["mark"])
         if value not in self.scheme["values"]:
             return (f"the mark {value!r} is not one of {', '.join(self.scheme['values'])}")
-        return None
+        return _why_not_countable(mark, self.scheme, "it has", "its")
 
     def table(self, rows):
         s = self.scheme
@@ -226,12 +252,9 @@ class _Tally:
             counts = collections.Counter(row[s["mark"]] for row in mine)
             cells = [name, str(len(mine)), *[str(counts[value]) for value in s["values"]]]
             for field in s.get("lists", []):
-                entries = [_entries(row.get(field)) for row in mine]
+                entries = [_entries(row[field]) for row in mine]
                 cells += [str(sum(1 for n in entries if n)), str(sum(entries))]
-            for field in s.get("means", []):
-                numbers = [row[field] for row in mine if isinstance(row.get(field), (int, float))
-                           and not isinstance(row.get(field), bool)]
-                cells.append(f"{sum(numbers) / len(numbers):.2f}" if numbers else "-")
+            cells += [_mean(row[field] for row in mine) for field in s.get("means", [])]
             lines.append("| " + " | ".join(cells) + " |")
         return "\n".join(lines) + "\n"
 
@@ -240,7 +263,7 @@ class _Tally:
 
 
 def _agreement(tally, earlier_key_path, earlier_paths):
-    earlier = _Tally(_key(earlier_key_path), tally.scheme, tally.prefix)
+    earlier = _Tally(_key(earlier_key_path), _only_compared(tally.scheme), tally.prefix)
     earlier.read(earlier_paths)
     before = {(row["_item"], row["_set"]): row[tally.scheme["mark"]] for row in earlier.rows}
     lines = ["## Agreement with the earlier marking", ""]
@@ -377,10 +400,6 @@ def _pairs_scheme(path):
     return scheme
 
 
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 class _PairTally(_Tally):
     """Pairs marked as one object an item: one object for each letter, and a preference."""
 
@@ -433,7 +452,9 @@ class _PairTally(_Tally):
         if field and mark.get(field) not in [*letters, "equal"]:
             return (f"the preferred {mark.get(field)!r} is not one of {', '.join(letters)} or "
                     "equal")
-        return None
+        unfit = (_why_not_countable(mark[letter], self.scheme, f"letter {letter} has", f"letter {letter}'s")
+                 for letter in letters)
+        return next((why for why in unfit if why), None)
 
     def table(self, rows):
         s = self.scheme
@@ -448,13 +469,10 @@ class _PairTally(_Tally):
             mine = [row for row in rows if row["_set"] == name]
             cells = [name, str(len(mine))]
             for field in s.get("sums", []):
-                total = sum(row[field] for row in mine if _number(row.get(field)))
-                cells.append(f"{total:g}")
-            for field in s.get("means", []):
-                numbers = [row[field] for row in mine if _number(row.get(field))]
-                cells.append(f"{sum(numbers) / len(numbers):.2f}" if numbers else "-")
+                cells.append(f"{sum(row[field] for row in mine):g}")
+            cells += [_mean(row[field] for row in mine) for field in s.get("means", [])]
             for field in s.get("lists", []):
-                entries = [_entries(row.get(field)) for row in mine]
+                entries = [_entries(row[field]) for row in mine]
                 cells += [str(sum(1 for n in entries if n)), str(sum(entries))]
             if s.get("preferred"):
                 cells.append(str(sum(1 for row in mine if row["_preferred"])))
@@ -473,7 +491,7 @@ def _chosen(tally):
 
 
 def _pairs_agreement(tally, a):
-    earlier = _PairTally(_key(a.earlier_key), tally.scheme, tally.prefix)
+    earlier = _PairTally(_key(a.earlier_key), _only_compared(tally.scheme), tally.prefix)
     earlier.read(a.earlier_marks, a.item_from_name)
     before, now = _chosen(earlier), _chosen(tally)
     both = sorted(item for item in now if item in before)

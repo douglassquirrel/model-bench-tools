@@ -274,7 +274,6 @@ def test_agreement_with_nothing_counted_in_both_markings_says_so_without_a_perce
     ({"usefulness": None}, "letter B's usefulness None is not a number"),
     ({"errors": 2}, "letter B's errors 2 is not a list"),
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_pair_with_a_field_that_cannot_be_counted_is_malformed(paired, change, why):
     write_jsonl(paired / "marks.jsonl", [dict(PAIRS[0], B=dict(PAIRS[0]["B"], **change)), PAIRS[1]])
     assert tally(paired) == 0
@@ -284,7 +283,6 @@ def test_a_pair_with_a_field_that_cannot_be_counted_is_malformed(paired, change,
 
 
 @pytest.mark.parametrize("field", ["accuracy", "usefulness", "errors"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_pair_without_a_field_the_scheme_names_is_malformed(paired, field):
     short = {k: v for k, v in PAIRS[0]["A"].items() if k != field}
     write_jsonl(paired / "marks.jsonl", [dict(PAIRS[0], A=short), PAIRS[1]])
