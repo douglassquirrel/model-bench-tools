@@ -23,6 +23,13 @@ class Stopped(Exception):
         self.code = 128 + number
 
 
+def to_nowhere(descriptor):
+    """What is said there from now on, by us or by what we start, goes nowhere."""
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nowhere, descriptor)
+    os.close(nowhere)
+
+
 def quiet_if_gone(descriptors):
     """A terminal that has closed gives an error for every word said to it, by us or by what we start, which would keep us from clearing up. What is
     said there from now on goes nowhere. A terminal that is still there takes a carriage return, which nobody sees."""
@@ -33,9 +40,7 @@ def quiet_if_gone(descriptors):
             try:
                 os.write(descriptor, b"\r")
             except OSError:
-                nowhere = os.open(os.devnull, os.O_WRONLY)
-                os.dup2(nowhere, descriptor)
-                os.close(nowhere)
+                to_nowhere(descriptor)
 
 
 def _descriptors():

@@ -244,7 +244,12 @@ class _Marking:
     def __init__(self, server, test_folder, copy):
         self.server, self.test_folder, self.copy = server, test_folder, copy
         self.record = os.path.join(test_folder, ".on-server", copy.rpartition("/")[2] + ".json")
-        self.held = None
+        self.held, self.home = None, False
+
+    def stopped(self, code):
+        """What to say when we were asked to end."""
+        return ExamError("stopped; the results were home already, so there is nothing to mark again" if self.home else
+                         "stopped; nothing was brought home", code)
 
     def _copy(self, direction, *arguments):
         code, _said = self.server.call("server-copy", *arguments)
@@ -289,6 +294,7 @@ class _Marking:
                 shutil.rmtree(os.path.join(scratch, "results", name))
             with unstoppable():
                 bring_in(os.path.join(scratch, "results"), self.test_folder)
+                self.home = True
 
     def forget(self):
         os.remove(self.record)
@@ -385,6 +391,15 @@ class ProgramFolder:
         return ()
 
 
+def _say_where_it_is_heard(line):
+    """On the standard output, or, if that takes no more, with the errors."""
+    try:
+        print(line, flush=True)
+    except OSError:
+        with contextlib.suppress(OSError):
+            print(f"exam: {line}", file=sys.stderr, flush=True)
+
+
 def _mark(server, test_folder, verb, letters, kind, copy, dry_run):
     machine = server.machine
     with tempfile.TemporaryDirectory() as scratch:
@@ -407,7 +422,7 @@ def _mark(server, test_folder, verb, letters, kind, copy, dry_run):
             except ExamError as error:
                 failed = error
             except Stopped as stopped:
-                failed = ExamError("stopped; nothing was brought home", stopped.code)
+                failed = marking.stopped(stopped.code)
             except OSError as error:
                 failed = ExamError(f"this machine failed ({error.filename or 'its output'}: {error.strerror}); nothing more was brought home. Run it "
                                    "again once that is mended.", 24)
@@ -415,12 +430,17 @@ def _mark(server, test_folder, verb, letters, kind, copy, dry_run):
                 print(f"exam: {failed.message}", file=sys.stderr, flush=True)
         finally:
             # Whatever went wrong here, a full disk say, the kept-back tests do not stay there.
-            gone = marking.clear(ended)
+            try:
+                gone = marking.clear(ended)
+            except Stopped as stopped:
+                # Asked to end while the copy was being removed, which was done first: with the copy goes its record.
+                gone, failed = not os.path.lexists(marking.record), marking.stopped(stopped.code)
+                print(f"exam: {failed.message}", file=sys.stderr, flush=True)
             if marking.held:
                 marking.held.close()
         if not gone:
             raise marking.still_there()
-        print(f"the copy on the server is removed ({copy})", flush=True)
+        _say_where_it_is_heard(f"the copy on the server is removed ({copy})")
         return failed.code if failed else code
 
 

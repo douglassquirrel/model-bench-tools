@@ -702,7 +702,6 @@ def test_what_an_earlier_run_left_and_cannot_be_removed_stops_the_next(bench, ab
 HOME_ALREADY = "exam: stopped; the results were home already, so there is nothing to mark again\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asked_to_end_as_the_results_come_home_it_says_that_they_are(bench, about, tmp_path, monkeypatch, capsys):
     from modelbenchtools import onserver
 
@@ -723,7 +722,6 @@ def test_asked_to_end_as_the_results_come_home_it_says_that_they_are(bench, abou
     assert bench.left() == [] and bench.records() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asked_to_end_as_the_copy_is_removed_it_says_the_same(bench, about, tmp_path, monkeypatch, capsys):
     from modelbenchtools import onserver
 
@@ -761,7 +759,6 @@ class Closes:
 
 
 @pytest.mark.parametrize("error", [BrokenPipeError(32, "Broken pipe"), OSError(28, "No space left on device")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_output_that_takes_no_more_leaves_no_copy_and_no_traceback(bench, about, tmp_path, monkeypatch, capsys, error):
     about()
     received(bench, tmp_path)

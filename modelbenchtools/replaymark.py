@@ -20,7 +20,7 @@ from modelbenchtools.taskmark import FAULTS, find_proof
 
 # exam's exits that brought results home: every run ended, or one of them did not, which the results say.
 MARKED = (0, 5)
-STILL_THERE, STOPPED = 27, (130, 143)
+STILL_THERE, STOPPED = 27, (129, 130, 143)
 
 
 def exam(words, now, home):
@@ -93,9 +93,10 @@ def mark(answers, number, now, home):
         return Marked(f"exam receive ended with exit {code} (see its message above)", code)
     taken_in, before = time.monotonic(), _results(marking, letter)
     code = exam(answers.mark(number)[1:], now, home)
-    if code not in MARKED:
-        return Marked(f"exam on-server ended with exit {code} (see its message above)", code)
     new = sorted(_results(marking, letter) - before)
+    # Stopped once the results were home, all of them were: it is a marking like any other.
+    if code not in MARKED and not (code in STOPPED and new):
+        return Marked(f"exam on-server ended with exit {code} (see its message above)", code)
     if not new:
         return Marked("exam on-server brought no results home", code)
     return Marked("", code, {

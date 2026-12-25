@@ -183,7 +183,8 @@ class Run:
         """The answer marked on the server, and its marking on record. How that went."""
         start = self._stamp()
         marked = replaymark.mark(answers, step.round, self.now, self.home)
-        if marked.exit in replaymark.STOPPED:
+        stopped = marked.exit in replaymark.STOPPED
+        if stopped and marked.problem:
             raise Stopped(marked.exit - 128)
         replaymark.refuse_if_still_there(who, marked.exit)
         if marked.problem:
@@ -195,6 +196,8 @@ class Run:
         else:
             said = "it passes" if marked.kept["passes"] else "no fault, but a given test is unsteady"
         print(f"{who}: marked: {said}", flush=True)
+        if stopped:
+            raise Stopped(marked.exit - 128)
         return marked
 
     def _is_due(self, step):

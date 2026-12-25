@@ -1,6 +1,7 @@
 """exam: set, run and mark coding tests for models (PLAN.md, "exam")."""
 
 import argparse
+import contextlib
 import os
 import re
 import shlex
@@ -17,6 +18,7 @@ from modelbenchtools.receive import receive
 from modelbenchtools.run import run
 from modelbenchtools.sandboxes import choose
 from modelbenchtools.settings import read_settings
+from modelbenchtools.stopping import to_nowhere
 from modelbenchtools.table import table
 from modelbenchtools.task import is_task, read_task, receive_task
 from modelbenchtools.taskmark import run_task
@@ -179,6 +181,24 @@ def _run_verb(arguments, now, sandbox_for, home, rand):
     return prove(folder, settings, now, sandbox)
 
 
+def _machine_failed(error):
+    """An error of the system that nobody expected, said in a line: its exit."""
+    with contextlib.suppress(OSError):
+        print(f"exam: this machine failed ({error.filename or 'its output'}: {error.strerror}): put that right, and run it again.", file=sys.stderr)
+    return 24
+
+
+def _all_said(code):
+    """code, once everything said is out. If it cannot be, Python would try again as it ends, and end with an exit of its own."""
+    try:
+        sys.stdout.flush()
+    except OSError as error:
+        with contextlib.suppress(OSError, ValueError):
+            to_nowhere(sys.stdout.fileno())
+        return code or _machine_failed(error)
+    return code
+
+
 def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None, home=None, rand=None):
     """sandbox_exec, bwrap: a sandbox program to use in place of the system's own (the tests'
     stand-ins); platform: the system, in place of sys.platform; home, rand: the home folder and the
@@ -186,12 +206,14 @@ def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None, 
     try:
         arguments = _parser().parse_args(argv)
     except SystemExit as leaving:
-        return leaving.code if isinstance(leaving.code, int) else 2
+        return _all_said(leaving.code if isinstance(leaving.code, int) else 2)
     system = platform or sys.platform
     try:
         if system == "darwin" and not (sandbox_exec or bwrap):
             _refuse_an_attempt_on_macos(arguments)
-        return _run_verb(arguments, now, lambda: choose(system, sandbox_exec, bwrap), home, rand)
+        return _all_said(_run_verb(arguments, now, lambda: choose(system, sandbox_exec, bwrap), home, rand))
     except ExamError as error:
         print(f"exam: {error.message}", file=sys.stderr)
-        return error.code
+        return _all_said(error.code)
+    except OSError as error:
+        return _all_said(_machine_failed(error))

@@ -1272,11 +1272,11 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 20 | `on-server`: server-tools is not where `SERVER_TOOLS` says | clone it, or set `SERVER_TOOLS` |
 | 22 | `on-server`: server-tools refused the server or its settings | see its message; check `SERVER` |
 | 23 | `on-server`: the server cannot be reached | it may be stopped, or its address changed |
-| 24 | `on-server`: a copy to or from the server failed, its folder could not be made, or this machine failed (a full disk); the copy there is removed | see the message; run it again |
+| 24 | `on-server`: a copy to or from the server failed, its folder could not be made, or this machine failed (a full disk); the copy there is removed. Any verb: an error of this machine that `exam` did not look for, such as an output that closes (`exam ... \| head`) | see the message; run it again |
 | 25 | `on-server`: the server is not as expected (its release, Python or a checker); nothing was sent | finish or undo uncommitted changes the message names, install this checkout there, or correct `PYTHON_SAID` or `CHECKERS_SAID` |
 | 26 | `on-server`: the run there did not end properly (the connection lost, or `exam` failed) | run it again |
 | 27 | `on-server`: a copy is still on a server | `exam on-server clean TEST-FOLDER` once it can be reached |
-| 129, 130, 143 | `on-server` was stopped (its terminal closed, Ctrl-C, or a signal); the copy there is removed | |
+| 129, 130, 143 | `on-server` was stopped (its terminal closed, Ctrl-C, or a signal); the copy there is removed | the message says whether the results were home already: then there is nothing to mark again |
 
 `letter`'s failures are one line on stderr starting `letter:`.
 
@@ -1663,6 +1663,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 - 24 December 2026: in `replay`, a second asking of `lmt-code`'s own that is lost counts its whole limit too, and an answer that is not done says when a limit was counted.
 - 25 December 2026 (model-bench's Request 20): a task's folder may hold `coder-format`: with `blocks` in it, `replay` asks every coder for that task in search/replace blocks. `replay task` writes it from `CODER_FORMAT`.
   Without it nothing changes, but `replay`'s release has: a replay already begun would be refused (exit 28).
+- 25 December 2026: `exam on-server`, stopped when the results were home already, says so, and `replay` keeps such a marking. `replay` stops when its terminal closes while an answer is being marked: since the day
+  before it cleared up that marking and went on. An error of the system in any verb of `exam` is a line and exit 24, no traceback.
 
 ## Contributing
 
