@@ -878,6 +878,7 @@ mark desk   --sheet FILE --out FILE
 mark read   --page FILE --sheet FILE --out FILE
 mark jobs   --brief FILE --sheet FILE... --out FILE [--images FILE...] [--max-tokens N]
 mark take   --answers FILE --sheet FILE... --out FILE [--pairs]
+mark lists  --key FILE --answers FILE... [--json] [--show-missing]
 ```
 
 For answers that are not code (answers to questions, notes, readings), marked side by side and blind.
@@ -969,6 +970,58 @@ For answers that are not code (answers to questions, notes, readings), marked si
   other sheets' marks still written. How often the local marker gives Claude's mark: `mark tally` with
   `--earlier-key` and `--earlier-marks` of Claude's marking. model-manager's advice (23 December 2026): thinking
   on, the makers' sampling, short sheets first, and never a model marking a sheet that holds its own answers.
+- **Lists against a key** (`mark lists`): for questions of the form "name everything that fits", where each true item has one form (a date, a
+  name), so that no judgement is needed. KEY is JSON, for each question its true items (`answer`), those that count neither way (`may`), and for
+  an item its other accepted spellings (`also`); `may` and `also` may be left out, and other fields are passed over. Each file of `--answers` is one
+  run, as `lmt-ask` or `lmt-batch` brought it home (`OUT/answers/QUESTIONS.jsonl`; the last line for an id counts); its model is the lines' `profile`.
+  The model is to answer with one JSON object, `{"answer": ["..."], "complete": "yes" or "no"}`. With this key and two runs:
+
+  ```
+  {"h1": {"answer": ["2031-04-02", "2031-05-09", "2031-06-11"]},
+   "h2": {"answer": ["Ada Quill", "Ben Thorne"], "may": ["Cy Marsh"], "also": {"Ada Quill": ["A. Quill"]}}}
+  ```
+
+  ```
+  $ mark lists --key key.json --answers small-1.jsonl large-1.jsonl
+  2 questions, 5 true items; 2 runs of 2 models
+
+  | run           | model | true items found | share  | mean of the questions' shares | named falsely | "yes", one missing | "no", none missing | not said | names nothing |
+  |---------------|-------|------------------|--------|-------------------------------|---------------|--------------------|--------------------|----------|---------------|
+  | small-1.jsonl | small | 3 of 5           | 60.0%  | 58.3%                         | 1             | 1                  | 0                  | 0        | 0             |
+  | large-1.jsonl | large | 5 of 5           | 100.0% | 100.0%                        | 0             | 0                  | 1                  | 0        | 0             |
+
+  Each model's share of the true items, over its runs:
+
+  | model | runs | lowest | middle | highest |
+  |-------|------|--------|--------|---------|
+  | small | 1    | 60.0%  | 60.0%  | 60.0%   |
+  | large | 1    | 100.0% | 100.0% | 100.0%  |
+
+  Each question's share, over all of a model's runs:
+
+  | question | true items | small | large  |
+  |----------|------------|-------|--------|
+  | h1       | 3          | 66.7% | 100.0% |
+  | h2       | 2          | 50.0% | 100.0% |
+
+  Named falsely (another spelling of a true item belongs under "also" in the key):
+  - small-1.jsonl, h2: "Dee Vane"
+
+  To look at:
+  - large-1.jsonl, h1: read in a code fence
+  ```
+
+  - Two items are the same when only capitals, blanks at the ends, one last full stop, or the way an accented letter is stored differ. **A near spelling
+    is a false item, and is printed:** put it under `also` if it belongs there, and run the command again. An item named twice counts once. A number is
+    compared as its text.
+  - An object in a code fence or among other words is read, and that is said; of several, the last counts. An answer that cannot be read, is not there, or
+    failed **names nothing**, and is listed. `complete` is counted only of answers that could be read; anything but yes or no is "not said".
+  - The share is of all true items together; beside it stands the mean of the questions' own shares. The middle of an even number of runs is the mean of the
+    middle two.
+  - `--json` prints the same as one object, by run and question. **What a run missed is part of the key,** so it is printed only with `--show-missing`; a
+    message about a wrong key names the question and the place, never the item.
+  - A key in which one item stands twice (in `answer` and in `may`, say) is refused. An answer to a question that the key has not is named and not counted.
+  - It writes no file, starts no program and opens no connection.
 - **Marking away from the box** (a machine with no network, or none where Claude can be reached): the sheets
   and the marks are plain files, so they can be carried. Nothing new is needed; `mark` does not decide whether
   the material is anonymised enough to leave, which is settled before it is carried out.
@@ -1366,11 +1419,11 @@ again with the same arguments: it carries on from where it got.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done (for `run`, even with marks missing: the tally names them) | |
-| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--by` finding no group (no `--items` line with both the id field and the `--by` field: see `--id`), `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, `jobs`: `--images` with more than one sheet, two sheets of the same name, `--max-tokens` below 1; a file not there | fix what the message names |
+| 2 | bad arguments: fewer than two sets, a set given twice or not as NAME=FILE, `--per-sheet` below 1, the key inside OUT, OUT not a folder, `--by` without `--items`, `--by` finding no group (no `--items` line with both the id field and the `--by` field: see `--id`), `--again` without `--sheets`, `--earlier-key` with `--pairs`, a file given to `--images` that is not a picture or is over 5 MB, `jobs`: `--images` with more than one sheet, two sheets of the same name, `--max-tokens` below 1; `lists`: a file given twice, or a shortened flag; a file not there, or that cannot be opened | fix what the message names |
 | 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again, a desk page or the marks read from one, a jobs file) | give a new name |
-| 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers`; `take`: an answers line without `id`, or an answer that is not text | look at the file the message names |
+| 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers`; `take`: an answers line without `id`, or an answer that is not text; `lists`: a key of another form, with a question that has no true item, or with one item in two places, an answers file that names no model or two; a file that is not text in UTF-8 | look at the file the message names |
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
-| 6 | `run`: `claude` gave no answer in 30 minutes (nothing is written), or it failed, or its reply has no result line, or one that is not text; the raw reply is kept, no marks written. `take`: a sheet with no answer, a failed one, or one cut at its `max_tokens`; the other sheets' marks are written | read the message; ask `lmt-batch` again for the sheets named |
+| 6 | `run`: `claude` gave no answer in 30 minutes (nothing is written), or it failed, or its reply has no result line, or one that is not text; the raw reply is kept, no marks written. `take`: a sheet with no answer, a failed one, or one cut at its `max_tokens`; the other sheets' marks are written. `lists`: an answer that is not there or failed, or one to a question the key has not; the figures are printed, and are not whole | read the message; ask `lmt-batch` (or `lmt-ask`) again for what is named |
 | 31 | `run`: the marker had a tool or an MCP server, or did not say what it had, and was stopped; nothing is written | see whether this Claude Code still takes the limits it is started with |
 
 `yardstick`'s failures are one line on stderr starting `yardstick:`. Nothing is sent until every check
@@ -1407,8 +1460,8 @@ has passed.
 
 ```bash
 cd model-bench-tools
-.venv/bin/pytest            # 1228 tests; no network, no outside programs
-.venv/bin/pytest -m "not slow"  # the 1221 that start no real program
+.venv/bin/pytest            # 1677 tests; no network, no outside programs
+.venv/bin/pytest -m "not slow"  # the 1670 that start no real program
 .venv/bin/ruff check .      # lint
 ```
 
@@ -1730,6 +1783,8 @@ server, and a Claude asked what it had said none. It names five plugins built in
   before and after beside each other unsaid. Install this release on a server.
 - 25 December 2026: `mark run`, `yardstick` and `replay` also stop a Claude (exit 31) that has a plugin which is not built into Claude Code, or does not say which it has: one could bring text or programs of your own machine into a mark. The names are kept: in the raw reply, in `yardstick`'s answer lines, and in `replay`'s steps.
   `replay`'s own files have changed, so one begun before cannot go on (exit 28).
+- 25 December 2026 (model-bench's Request 24): new `mark lists`: the lists that models named, marked against a key: the share of the true items each run found, each false item, and whether `"complete"` was rightly said; for each model its lowest, middle and highest run.
+  In every verb of `mark`, a file that cannot be opened or is not text in UTF-8 is now a line on stderr, no traceback, and a line of JSON may hold any line separator but a line feed. No earlier mark changes: such a file gave none.
 
 ## Contributing
 
