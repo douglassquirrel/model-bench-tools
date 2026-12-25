@@ -184,7 +184,8 @@ def test_a_dry_run_sends_nothing(bench, capsys):
     assert bench.did() == ["about"]
 
 
-@pytest.mark.parametrize("name, value, code", [("exam-exit", "1", 26), ("stop-me", "{pid} SIGTERM", 143),
+@pytest.mark.parametrize("name, value, code", [("exam-exit", "1", 26), ("exam-exit", "7", 26),
+                                               ("stop-me", "{pid} SIGTERM", 143),
                                                ("get-exit", "157", 24)])
 def test_whatever_happens_the_copy_is_removed(bench, capsys, name, value, code):
     bench.steer(name, value.format(pid=os.getpid()))
@@ -266,3 +267,18 @@ def test_exam_there_is_told_which_folder_is_the_rounds_own(bench, tmp_path, caps
     proven(bench, capsys)
     assert bench.exam("prove") == 0
     assert (bench.seen()["round"] or "").endswith(R)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_the_server_cannot_mark_is_not_marked_and_what_was_printed_comes_home(bench, tmp_path, capsys):
+    only_there = 'case "$TMPDIR" in */rounds/x-*) exit 3;; esac\n'
+    write(bench.test, {"good/jam/spread.py": SAID_GOOD + only_there})
+    proven(bench, capsys)
+    received(bench, tmp_path, text="exit 3\n")
+    capsys.readouterr()
+    assert bench.exam("run", "A") == 6
+    out, err = capsys.readouterr()
+    assert err.startswith("exam: A is not marked: the suite did not finish (it stopped with exit 3 ") and R not in err
+    marked, = bench.results()
+    assert sorted(os.listdir(bench.test / "results" / "A" / marked)) == ["good-suite.txt", "suite-1-again.txt", "suite-1.txt"]
+    assert out.endswith(GONE[6:]) and bench.left() == [] and bench.records() == []

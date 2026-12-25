@@ -250,6 +250,7 @@ def test_a_coder_that_says_it_answered_and_left_no_module_is_not_done(bench, cap
     assert steps(bench) == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_kept_of_a_marking(bench):
     claude_will(bench, 1, FAULTY)
     claude_will(bench, 2, RIGHT)
@@ -261,7 +262,7 @@ def test_what_is_kept_of_a_marking(bench):
         "maker": "small", "round": 0, "do": "mark", "task": "jam-jars", "letter": "D", "start": "2026-12-06T17:30:05Z", "exit": 0,
         "results": "marking/jam-jars/results/D/20261206T173005Z", "passes": False, "problem": "", "given": {"pass": 2, "fail": 1, "unsteady": 0},
         "broken": 0, "kept_back": {"problem": "", "pass": 0, "fail": 1, "unsteady": 0}, "form": None,
-        "faults": "marking/jam-jars/results/D/20261206T173005Z/faults-for-the-maker.md"}
+        "run_again": [], "faults": "marking/jam-jars/results/D/20261206T173005Z/faults-for-the-maker.md"}
     assert (bench.work / found["faults"]).read_text(encoding="utf-8") == FAULTS
     assert steps(bench)[3]["faults"] is None
 
@@ -633,3 +634,18 @@ def test_a_marking_that_was_home_when_it_was_stopped_is_on_record(bench, monkeyp
     assert steps(bench)[1]["passes"] is True and steps(bench)[1]["exit"] == 130
     assert small(bench) == 0
     assert claude_runs(bench) == 1 and len(bench.marked) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_the_server_could_not_mark_is_held_against_no_maker_and_marked_by_the_next_run(bench, capsys):
+    claude_will(bench, 1, FAULTY)
+    claude_will(bench, 2, RIGHT)
+    bench.exam_ends[1] = 6
+    assert small(bench) == 26
+    out, err = capsys.readouterr()
+    assert ("small jam-jars: not marked: the tests did not come to their end on the server, with the task's known good change neither (see exam's "
+            "message above)\n") in out
+    assert "held against no maker" in err
+    assert done(bench) == [("small", 0, "ask", "jam-jars")] and claude_runs(bench) == 1
+    assert small(bench) == 0
+    assert done(bench)[1:] == [("small", 0, "mark", "jam-jars"), ("small", 1, "ask", "jam-jars"), ("small", 1, "mark", "jam-jars")]

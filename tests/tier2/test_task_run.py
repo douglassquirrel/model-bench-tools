@@ -203,21 +203,6 @@ def test_all_is_not_said_of_the_rest_of_the_suite_when_one_of_it_is_unsteady(fol
     assert summary(folder)["passes"] is True
 
 
-def test_an_answer_that_hangs_is_said_and_told_to_the_maker(folder, sandbox, tmp_path, capsys, hangs_at_once):
-    set_key(folder, "TIME_LIMIT", "30")
-    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
-    receive(folder, tmp_path, "A", {"jam/spread.py": ": > \"$EXAM_STUB_HANGS\"; exec /bin/sleep 30\n"}, capsys)
-    assert run(folder, sandbox, "A") == 5
-    out = capsys.readouterr().out
-    assert "A the suite hung (over 30 seconds; see suite-1.txt)\n" in out
-    assert "A kept-back tests hung (over 30 seconds; see kept-back-1.txt)\n" in out
-    assert ("The repository's tests did not come to an end with your change in place: hung (over 30 seconds).\n"
-            in (results(folder) / "faults-for-the-maker.md").read_text(encoding="utf-8"))
-    found = summary(folder)
-    assert found["passes"] is False
-    assert found["suite"]["problem"] == "hung (over 30 seconds; see suite-1.txt)"
-
-
 def test_an_answer_that_changes_nothing_is_said(folder, sandbox, tmp_path, capsys):
     before = (folder / "tree" / "jam" / "spread.py").read_text(encoding="utf-8")
     receive(folder, tmp_path, "A", {"jam/spread.py": before}, capsys)
@@ -330,18 +315,6 @@ def test_a_proof_that_cannot_be_read_is_passed_over_and_a_file_that_may_no_longe
         "exam: A refused: attempts/A/jam/extra.py is not a file an answer may change (MAY_CHANGE)\n")
 
 
-def test_a_second_run_that_hangs_is_said(folder, sandbox, tmp_path, capsys, hangs_at_once):
-    set_key(folder, "TIME_LIMIT", "30")
-    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
-    already = int((sandbox.parent / "sandbox-exec.count").read_text())
-    hang = f"[ $RUN = {already + 2} ] && {{ : > \"$EXAM_STUB_HANGS\"; exec /bin/sleep 30; }}\n"
-    receive(folder, tmp_path, "A", {"jam/spread.py": SAID_GOOD + hang}, capsys)
-    assert run(folder, sandbox, "A") == 5
-    out = capsys.readouterr().out
-    assert "A the suite hung (over 30 seconds; see suite-2.txt)\n" in out
-    assert "A kept-back tests: 2 of 2 pass\n" in out
-
-
 @pytest.mark.parametrize("breaks", [False, True])
 def test_a_test_whose_name_carries_the_trees_path_is_marked_and_no_path_of_ours_is_told(sandbox, tmp_path, capsys, breaks):
     case = 'suite() {\n    passed "t.py::a[$PWD/b]"'
@@ -356,3 +329,90 @@ def test_a_test_whose_name_carries_the_trees_path_is_marked_and_no_path_of_ours_
     assert summary(task)["passes"] is not breaks
     assert "exam-" not in for_a_maker(task, printed)
     assert ("- `t.py::a[<tree>/b]` (failed)" in for_a_maker(task, printed)) is breaks
+
+
+HANG = ": > \"$EXAM_STUB_HANGS\"; exec /bin/sleep 30"
+KEPT_HANGS = SAID_GOOD.replace("kept() {", "kept() {\n" + HANG)
+# The runs of the stand-in sandbox: a proof's eight, then those of the answers.
+PROOF = 8
+
+
+def in_run(number, what=HANG):
+    return f"[ $RUN = {number} ] && {{ {what}; }}\n"
+
+
+def marked_with_a_proof(folder, sandbox, tmp_path, capsys, **answers):
+    """The task proven here, in eight runs of the sandbox, and then the answers marked: the exit, and what was printed."""
+    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    assert (sandbox.parent / "sandbox-exec.count").read_text() == f"{PROOF}\n"
+    for letter, text in answers.items():
+        receive(folder, tmp_path, letter, {"jam/spread.py": text}, capsys)
+    return run(folder, sandbox, *answers), *capsys.readouterr()
+
+
+@pytest.mark.parametrize("cut, raw, what, ended", [
+    (PROOF + 1, "suite-1", "suite", "it came to its end"), (PROOF + 2, "suite-2", "suite", "it came to its end"),
+    (PROOF + 3, "kept-back-1", "kept-back tests", "they came to their end")])
+@pytest.mark.parametrize("how, words", [(HANG, "hung (over 30 seconds"), ("exit 3", "did not finish (it stopped with exit 3 before pytest's end")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_run_that_does_not_end_is_made_once_more_before_it_counts(
+        folder, sandbox, tmp_path, capsys, hangs_at_once, cut, raw, what, ended, how, words):
+    code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=SAID_GOOD + in_run(cut, how))
+    assert (code, err) == (0, "")
+    assert f"A {'the ' if what == 'suite' else ''}{what} {words}; see {raw}.txt); run once more, {ended}\n" in out
+    assert "A given tests: 3 of 3 pass\n" in out and "A kept-back tests: 2 of 2 pass\n" in out
+    found = summary(folder)
+    assert found["passes"] is True and found["suite"]["problem"] == found["kept_back"]["problem"] == ""
+    assert found["run_again"] == [f"{'the ' if what == 'suite' else ''}{what} {words}; see {raw}.txt)"]
+    assert (results(folder) / f"{raw}-again.txt").exists() and not (results(folder) / "good-suite.txt").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_that_hangs_where_the_good_change_does_not_is_said_and_told_to_the_maker(folder, sandbox, tmp_path, capsys, hangs_at_once):
+    code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=HANG + "\n")
+    assert (code, err) == (5, "")
+    assert "A the suite hung (over 30 seconds; see suite-1-again.txt), twice; with the known good change it comes to its end\n" in out
+    assert "A kept-back tests hung (over 30 seconds; see kept-back-1.txt)\n" in out
+    assert ("The repository's tests did not come to an end with your change in place: hung (over 30 seconds).\n"
+            in (results(folder) / "faults-for-the-maker.md").read_text(encoding="utf-8"))
+    found = summary(folder)
+    assert found["passes"] is False and found["suite"]["problem"] == "hung (over 30 seconds; see suite-1-again.txt)"
+    # That it hangs is known by then to be the answer's own doing: its kept-back tests are run only once.
+    assert sorted(path.name for path in results(folder).iterdir()) == [
+        "faults-for-the-maker.md", "good-suite.txt", "kept-back-1.txt", "kept-back.json", "suite-1-again.txt", "suite-1.txt", "summary.json"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_kept_back_tests_that_hang_where_the_good_change_does_not_are_said(folder, sandbox, tmp_path, capsys, hangs_at_once):
+    code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=KEPT_HANGS)
+    assert (code, err) == (5, "")
+    assert "A kept-back tests hung (over 30 seconds; see kept-back-1-again.txt), twice; with the known good change they come to their end\n" in out
+    found = summary(folder)
+    assert found["passes"] is True and found["kept_back"]["problem"] == "hung (over 30 seconds; see kept-back-1-again.txt)"
+    assert (results(folder) / "good-kept-back.txt").exists()
+
+
+@pytest.mark.parametrize("answer, good, what, raw", [
+    (HANG + "\n", in_run(PROOF + 3), "the suite hung (over 30 seconds", "suite"),
+    ("exit 3\n", in_run(PROOF + 3, "exit 3"), "the suite did not finish (it stopped with exit 3 before pytest's end", "suite"),
+    (KEPT_HANGS, in_run(PROOF + 5), "kept-back tests hung (over 30 seconds", "kept-back")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_where_the_good_change_does_not_end_either_nothing_is_marked_or_held_against_the_answer(
+        sandbox, tmp_path, capsys, hangs_at_once, answer, good, what, raw):
+    folder = make_said(tmp_path / "task", kept_back=True, good=SAID_GOOD + good)
+    code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=answer, B=SAID_GOOD)
+    assert (code, err) == (6, (
+        f"exam: A is not marked: {what}; see {raw}-1-again.txt), twice, and with the known good change too (good-{raw}.txt), so it is this "
+        f"machine's trouble and not the answer's. Mark it again when the machine is less busy. What was printed is in results/A/20261206T173005Z.\n"))
+    assert not (results(folder) / "summary.json").exists() and not (results(folder) / "faults-for-the-maker.md").exists()
+    assert "faults fit for the maker" not in out
+    assert "B given tests: 3 of 3 pass\n" in out and summary(folder, "B")["passes"] is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_letter_refused_beside_one_that_is_not_marked_is_what_the_exit_says(sandbox, tmp_path, capsys, hangs_at_once):
+    folder = make_said(tmp_path / "task", good=SAID_GOOD + in_run(7))
+    assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    receive(folder, tmp_path, "A", {"jam/spread.py": HANG + "\n"}, capsys)
+    assert run(folder, sandbox, "A", "C") == 3
+    assert "exam: A is not marked: " in capsys.readouterr().err

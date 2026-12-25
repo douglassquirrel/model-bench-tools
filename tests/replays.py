@@ -153,7 +153,7 @@ def mark_by_content(folder, letter, now, code=0):
     summary = {"letter": letter, "passes": passes,
                "suite": {"given": {"pass": ["one", "two"], "fail": failing, "unsteady": []}, "broken": {}, "problem": ""},
                "kept_back": {"problem": "", "pass": 0, "fail": 1, "unsteady": 0}, "form": None,
-               "faults_for_the_maker": None if passes else "faults-for-the-maker.md"}
+               "faults_for_the_maker": None if passes else "faults-for-the-maker.md", "run_again": []}
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle)
     print(f"{letter}: marked by the stand-in")

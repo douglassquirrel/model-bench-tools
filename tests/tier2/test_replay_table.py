@@ -315,3 +315,18 @@ def test_the_tasks_asked_in_blocks_are_named_and_none_when_there_are_none(tmp_pa
     began["tasks"] = {"jam-jars": {"coder_format": "marks"}, "jam-lids": {"coder_format": "blocks"}}
     write(work, {"replay.json": json.dumps(began)})
     assert as_json(work, capsys)["asked in blocks"] == ["jam-lids"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_each_answer_whose_suite_did_not_end_is_named(tmp_path, capsys):
+    hung, stopped = "hung (over 300 seconds; see suite-1-again.txt)", "did not finish (pytest ended with exit 3; see suite-2-again.txt)"
+    steps = [ask("small", 0, "x"), mark("small", 0, "x", False, problem=hung), ask("small", 1, "x"), mark("small", 1, "x", True, problem=""),
+             ask("flash", 0, "y"), mark("flash", 0, "y", False), ask("flash", 1, "y"), mark("flash", 1, "y", False, problem=stopped)]
+    assert table(make_work(tmp_path / "work", steps, tasks=("x", "y"))) == 0
+    assert ("\nThe repository's tests did not come to their end with these answers in place:\n"
+            f"x, small, first answer: {hung}\ny, flash, mend 1: {stopped}\n\n") in capsys.readouterr().out
+
+
+def test_nothing_is_said_of_suites_that_ended(tmp_path, capsys):
+    assert table(make_work(tmp_path / "work", STEPS)) == 0
+    assert "did not come to their end" not in capsys.readouterr().out
