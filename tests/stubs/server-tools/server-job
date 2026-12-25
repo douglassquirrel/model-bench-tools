@@ -1,0 +1,37 @@
+#!/bin/sh
+# A stand-in for server-tools' server-job, for round's tests (PLAN.md, "The Claude reference attempt", step 3). Each call's arguments go to
+# "$ROUND_STUB/calls.log", one a line, after a line "--- server-job". A file "$ROUND_STUB/job-VERB-exit" makes that verb fail with the code it holds.
+#   start ... -- COMMAND: COMMAND is an attempt line, done at once by attempt-stand-in; its exit is kept for wait.
+#   status: "$ROUND_STUB/job-status.json", or exit 242 (no run of that name) if there is none.
+#   wait: with "$ROUND_STUB/job-log-ends" (a server path) that log gets its end now, as of a run that went on meanwhile; then the run's exit.
+stub=${ROUND_STUB:?ROUND_STUB is not set}
+echo "--- server-job" >> "$stub/calls.log"
+for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
+while [ $# -gt 0 ]; do
+  case $1 in
+    --settings|--server) shift 2 ;;
+    *) break ;;
+  esac
+done
+verb=$1; shift
+if [ -f "$stub/job-$verb-exit" ]; then
+  echo "server-job: the stand-in was told to fail $verb" >&2
+  exit "$(cat "$stub/job-$verb-exit")"
+fi
+case $verb in
+  start)
+    while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+    shift
+    "$(dirname "$(readlink -f "$0")")/attempt-stand-in" "$@"
+    echo "$?" > "$stub/job-ended" ;;
+  status)
+    [ -f "$stub/job-status.json" ] || { echo "server-job: no run of that name" >&2; exit 242; }
+    cat "$stub/job-status.json" ;;
+  wait)
+    if [ -f "$stub/job-log-ends" ]; then
+      echo '{"t": 60.0, "event": "end", "why": "done", "turn": 2, "minutes": 1.0}' >> "$stub/server$(cat "$stub/job-log-ends")"
+      exit 0
+    fi
+    exit "$(cat "$stub/job-ended")" ;;
+  *) echo "server-job: the stand-in has no verb $verb" >&2; exit 2 ;;
+esac

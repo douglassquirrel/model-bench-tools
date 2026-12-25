@@ -63,7 +63,7 @@ def bench(tmp_path, monkeypatch):
         (folder / "notes.txt").write_text("not lettered\n", encoding="utf-8")
     tools = tmp_path / "server tools"
     tools.mkdir()
-    for name in ("server-card", "server-copy"):
+    for name in ("server-card", "server-copy", "server-job"):
         os.symlink(os.path.join(STUBS, "server-tools", name), tools / name)
     machine = tmp_path / "machine.conf"
     machine.write_text(f"SERVER_TOOLS={tools}\nSERVER_SETTINGS=/invented/servers.conf\n",
@@ -625,9 +625,13 @@ CLAUDE_LINE = ["python3", "-I", "/data/work/model-bench-tools/current/attempt",
                CLAUDE_SETTINGS, "--think", "on", "--minutes", "480", "--turns", "0",
                "--command-seconds", "300", "--checkers", "--max-context", "1000000",
                "--temperature", "1.0", "--top-p", "0.95", "--carry-on"]
-CLAUDE_CARD = ["run", "--who", "model-bench-tools", "--name", "round a1b2c3 claude", "--limit",
-               "9h", "--stoppable", "--keeps", "alpha-7b", "--keeps", "beta.q4", "--keeps",
-               "painter", "--", *CLAUDE_LINE]
+# server-job gives the folder of --who to the account that runs the job, so never the one our release is in.
+THE_JOB = ["--who", "model-bench-tools-runs", "--name", "round-a1b2c3-claude"]
+START = ["start", *THE_JOB, "--limit", "9h", "--", *CLAUDE_LINE]
+WAIT = ["wait", *THE_JOB]
+STATUS = ["status", *THE_JOB, "--json"]
+RUNNING = {"who": "model-bench-tools-runs", "name": "round-a1b2c3-claude", "state": "running", "started": "2026-12-06T17:30:05Z", "ended": None,
+           "exit": None, "signal": None, "stopped": None}
 
 
 @pytest.fixture
@@ -649,31 +653,140 @@ def relay_line(bench):
             "claude-opus-5-5", "--effort", "high", "--settings", str(bench / "machine.conf")]
 
 
-def test_a_dry_run_says_claudes_card_job_and_its_relay(with_claude, capsys):
+def job_calls(tmp_path):
+    """Each call of server-job, less its settings."""
+    return [call[3:] for call in calls(tmp_path) if call[0] == "server-job"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_says_claudes_job_and_its_relay(with_claude, capsys):
     assert run(with_claude, "--dry-run") == 0
     out = capsys.readouterr().out
-    card = [tool(with_claude, "server-card"), "--settings", "/invented/servers.conf"]
-    assert ("would run claude on the card, its turns answered by claude-relay on this Mac:\n"
-            f"  {' '.join(map(shlex.quote, card + CLAUDE_CARD))}\n"
-            f"  {' '.join(map(shlex.quote, relay_line(with_claude)))}\n") in out
+    job = [tool(with_claude, "server-job"), "--settings", "/invented/servers.conf"]
+    assert ("would run claude on the server, holding no card, its turns answered by claude-relay on this Mac:\n"
+            f"  {' '.join(map(shlex.quote, job + START))}\n"
+            f"  {' '.join(map(shlex.quote, relay_line(with_claude)))}\n"
+            f"  {' '.join(map(shlex.quote, job + WAIT))}\n") in out
     assert not (with_claude / "stub" / "relay.log").exists()
 
 
-def test_claude_runs_on_the_card_beside_its_relay_and_is_lettered_with_the_others(with_claude,
-                                                                                 capsys):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_claude_runs_beside_its_relay_and_holds_no_card_and_is_lettered_with_the_others(with_claude, capsys):
     assert run(with_claude) == 0
     assert (with_claude / "stub" / "relay.log").read_text().splitlines() == \
         relay_line(with_claude)[1:]
+    assert job_calls(with_claude) == [STATUS, START, WAIT]
     card = [c for c in calls(with_claude) if c[0] == "server-card" and "run" in c]
-    assert card[-1][1:] == ["--settings", "/invented/servers.conf", *CLAUDE_CARD]
+    assert len(card) == 1 and "alpha-7b" in card[0]
     assert (with_claude / "work" / "claude" / "attempt" / "greet").exists()
     assert "claude-relay: the stand-in started" in \
         (with_claude / "work" / "claude-relay.out").read_text()
     key = json.loads((with_claude / "keys" / "key-C-D.json").read_text())
     assert sorted(os.path.basename(os.path.dirname(path)) for path in key.values()) == [
         "alpha-7b", "claude"]
-    assert "claude: running on the card, its turns answered by claude-relay" in \
+    assert "claude: running on the server, holding no card, its turns answered by claude-relay" in \
         capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_run_as_claudes_job_is_started_as_that_account(with_claude):
+    with open(with_claude / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\nSERVER=aws\n")
+    assert run(with_claude) == 0
+    found = [call[1:] for call in calls(with_claude) if call[0] == "server-job"]
+    head = ["--settings", "/invented/servers.conf", "--server", "aws"]
+    assert found == [[*head, *STATUS], [*head, "start", *THE_JOB, "--limit", "9h", "--run-as", "miao", "--", *CLAUDE_LINE], [*head, *WAIT]]
+
+
+def lose_the_connection(tmp_path, capsys):
+    """A first run whose wait lost the server while Claude's job went on there."""
+    cut = will_end(tmp_path, "claude-opus-5-5", '{"t": 9.0, "event": "answer", "turn": 1}\n')
+    (tmp_path / "stub" / "job-wait-exit").write_text("203")
+    assert run(tmp_path) == 23
+    assert capsys.readouterr().err.endswith(
+        "round: the connection to the server was lost while claude ran (server-job exit 203): its job goes on there, waiting for its relay. When the "
+        "server can be reached again, run round again: it goes on with the same job.\n")
+    cut.unlink()
+    (tmp_path / "stub" / "job-wait-exit").unlink()
+    (tmp_path / "stub" / "calls.log").unlink()
+    (tmp_path / "stub" / "relay.log").unlink()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_of_claudes_that_still_runs_is_gone_on_with_and_not_started_again(with_claude, capsys):
+    lose_the_connection(with_claude, capsys)
+    (with_claude / "stub" / "job-status.json").write_text(json.dumps(RUNNING))
+    (with_claude / "stub" / "job-log-ends").write_text(f"{R}/logs/claude.jsonl")
+    assert run(with_claude) == 0
+    assert job_calls(with_claude) == [STATUS, WAIT]
+    assert (with_claude / "stub" / "relay.log").read_text().splitlines() == relay_line(with_claude)[1:]
+    assert "claude: its job of an earlier run still runs on the server: going on with it" in capsys.readouterr().out
+    assert sorted(os.listdir(with_claude / "out")) == ["C", "D", "SUMS-C-D.txt"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_of_claudes_that_has_ended_meanwhile_is_brought_home_with_nothing_started(with_claude, capsys):
+    (with_claude / "stub" / "job-wait-exit").write_text("203")
+    assert run(with_claude) == 23
+    (with_claude / "stub" / "calls.log").unlink()
+    (with_claude / "stub" / "job-status.json").write_text(json.dumps({**RUNNING, "state": "ended", "exit": 0}))
+    assert run(with_claude) == 0
+    assert job_calls(with_claude) == [STATUS]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("code, said", [
+    (124, ("claude's job was ended before its attempt was: at LIMIT (9h), or by server-job stop. Give LIMIT more room than MINUTES if that is why, "
+          "then run round again to carry on.")),
+    (243, "the server restarted while claude ran: nothing is lost; run round again to carry on."),
+    (6, ("claude's job did not end its attempt (exit 6): see the messages above, and server-job output --who model-bench-tools-runs --name "
+        "round-a1b2c3-claude; run round again to carry on from where it got.")),
+])
+def test_a_job_of_claudes_that_ends_early_is_said_and_carried_on(with_claude, capsys, code, said):
+    exits = with_claude / "stub" / "run-exit-claude-opus-5-5"
+    exits.write_text(str(code))
+    assert run(with_claude) == 27
+    assert capsys.readouterr().err.endswith(f"round: {said}\n")
+    assert not (with_claude / "work" / "claude").exists()
+    exits.unlink()
+    assert run(with_claude) == 0
+    log = (with_claude / "work" / "claude" / "log.jsonl").read_text(encoding="utf-8")
+    assert [json.loads(line)["event"] for line in log.splitlines()] == ["start", "resume", "end"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("verb, code, exit_code, said", [
+    ("status", 200, 22, ("server-tools refused the server or its settings (server-job exit 200): see its message above, and check "
+                        "/invented/servers.conf.")),
+    ("status", 203, 23, ("the server cannot be reached (server-job exit 203): it may be stopped, or its address in /invented/servers.conf out of date; "
+                        "round never starts a server.")),
+    ("status", 241, 27, "server-job could not say whether claude's job runs (exit 241): see its message above. Nothing was started."),
+    ("start", 241, 27, "it is not known that claude's job was started (server-job exit 241): see its message above. Nothing was asked of Claude; run round again."),
+    ("start", 203, 27, "it is not known that claude's job was started (server-job exit 203): see its message above. Nothing was asked of Claude; run round again."),
+])
+def test_a_job_of_claudes_that_cannot_be_looked_for_or_started_starts_no_relay(with_claude, capsys, verb, code, exit_code, said):
+    (with_claude / "stub" / f"job-{verb}-exit").write_text(str(code))
+    assert run(with_claude) == exit_code
+    assert capsys.readouterr().err.endswith(f"round: {said}\n")
+    assert not (with_claude / "stub" / "relay.log").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_status_of_claudes_job_that_cannot_be_read_starts_nothing(with_claude, capsys):
+    (with_claude / "stub" / "job-status.json").write_text("going well")
+    assert run(with_claude) == 27
+    assert "server-job could not say whether claude's job runs" in capsys.readouterr().err
+    assert job_calls(with_claude) == [STATUS]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_server_job_must_be_there_for_claude_and_only_for_claude(with_claude, bench, capsys):
+    (with_claude / "server tools" / "server-job").unlink()
+    assert run(with_claude, "--dry-run") == 20
+    assert "server-tools' server-job is not in" in capsys.readouterr().err
+    folder = with_claude / "bench" / "round één"
+    (folder / "round.conf").write_text(ROUND, encoding="utf-8")
+    assert run(with_claude, "--dry-run") == 0
 
 
 def test_a_relay_that_fails_is_named_with_its_output(with_claude, capsys):
@@ -710,6 +823,7 @@ def test_claudes_settings_are_checked(with_claude, capsys, change, problem):
                                        "round's settings and run again.\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claudes_job_has_no_given_or_checkers_when_the_round_has_none(with_claude, capsys):
     folder = with_claude / "bench" / "round één"
     for name in os.listdir(folder / "given"):
@@ -719,7 +833,7 @@ def test_claudes_job_has_no_given_or_checkers_when_the_round_has_none(with_claud
                                        encoding="utf-8")
     assert run(with_claude, "--dry-run") == 0
     line = next(line for line in capsys.readouterr().out.splitlines() if "--handover" in line
-            and "server-card" in line)
+            and "server-job" in line)
     assert "--given" not in line and "--checkers" not in line
 
 

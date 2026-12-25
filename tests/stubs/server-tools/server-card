@@ -4,10 +4,7 @@
 # "$ROUND_STUB/calls.log", one a line, after a line "--- server-card". A file "$ROUND_STUB/VERB-exit"
 # makes that verb fail with the code it holds.
 #   services, status: print "$ROUND_STUB/services.json" or "status.json" (status: nothing running if absent).
-#   run ... -- COMMAND: COMMAND is an attempt line; the stand-in reads its --dir, --log, --model and
-#     --resume, copies "$ROUND_STUB/attempts/MODEL/"'s files into --dir (made new unless --resume), and
-#     appends to --log a start (or resume) event and an end event. With "$ROUND_STUB/run-exit-MODEL"
-#     holding a code, it writes the start event only and exits with that code, as a job cut short.
+#   run ... -- COMMAND: COMMAND is an attempt line, done by attempt-stand-in (beside this file).
 stub=${ROUND_STUB:?ROUND_STUB is not set}
 echo "--- server-card" >> "$stub/calls.log"
 for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
@@ -40,36 +37,9 @@ case $verb in
   run)
     while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
     shift
-    dir= log= model= resume= carry=
-    while [ $# -gt 0 ]; do
-      case $1 in
-        --dir) dir=$2; shift 2 ;;
-        --log) log=$2; shift 2 ;;
-        --model) model=$2; shift 2 ;;
-        --resume) resume=1; shift ;;
-        --carry-on) carry=1; shift ;;
-        *) shift ;;
-      esac
-    done
-    dir="$stub/server$dir"; log="$stub/server$log"
-    mkdir -p "$(dirname "$log")"
-    [ -n "$carry" ] && [ -s "$log" ] && resume=1
-    if [ -n "$resume" ]; then
-      echo '{"t": 0.0, "event": "resume", "turn": 1, "used_minutes": 1.0}' >> "$log"
-    else
-      [ -e "$dir" ] && { echo "attempt: $dir is not new" >&2; exit 2; }
-      mkdir -p "$dir"
-      echo "{\"t\": 0.0, \"event\": \"start\", \"model\": \"$model\"}" >> "$log"
-    fi
-    cp -R "$stub/attempts/$model/." "$dir/"
     echo "card: job 7 starts"
-    # With "$ROUND_STUB/run-end-MODEL" the attempt's log ends with that file's lines.
-    [ -f "$stub/run-end-$model" ] && cat "$stub/run-end-$model" >> "$log"
-    if [ -f "$stub/run-exit-$model" ]; then
-      echo "card: job 7 ended with exit $(cat "$stub/run-exit-$model")" >&2
-      exit "$(cat "$stub/run-exit-$model")"
-    fi
-    [ -f "$stub/run-end-$model" ] || echo '{"t": 60.0, "event": "end", "why": "done", "turn": 2, "minutes": 1.0}' >> "$log"
-    echo "ended after 2 answers, 1.0 min" ;;
+    "$(dirname "$(readlink -f "$0")")/attempt-stand-in" "$@"; code=$?
+    [ "$code" = 0 ] || echo "card: job 7 ended with exit $code" >&2
+    exit "$code" ;;
   *) echo "server-card: the stand-in has no verb $verb" >&2; exit 2 ;;
 esac
