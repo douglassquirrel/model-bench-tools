@@ -219,3 +219,24 @@ def test_carry_on_resumes_an_attempt_when_its_log_is_there(setup):
     code, _ = run(setup, [said("<done/>")], "--carry-on")
     assert code == 0
     assert [e["event"] for e in events(setup)][-4:] == ["resume", "answer", "done", "end"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_claude_wrote_before_it_was_cut_at_the_length_is_carried_out(setup):
+    """Claude's reasoning never comes back, so an answer with none is no sign that the cut fell in it."""
+    cut = '<write path="one.txt">\n1\n</write>\n<write path="two.txt">\n2\n</write>\n<write path="three.txt">\nhal'
+    relay = Relay(setup / "handover", [said(cut, "length"), said("<done/>")])
+    assert main(arguments(setup), clock=Clock(), sleep=relay) == 0
+    assert sorted(os.listdir(setup / "work")) == ["one.txt", "two.txt"]
+    assert events(setup)[1]["text"] == cut and events(setup)[1]["finish"] == "length"
+    assert relay.requests[1]["messages"][2]["content"] == cut
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_claude_cut_before_it_wrote_anything_is_told_so_and_no_empty_message_goes_back(setup):
+    relay = Relay(setup / "handover", [said("", "length"), said("<done/>")])
+    assert main(arguments(setup), clock=Clock(), sleep=relay) == 0
+    talk = relay.requests[1]["messages"]
+    assert talk[2]["content"] == "(This answer held no text.)"
+    assert "(it was cut off at the length limit: use shorter answers)" in talk[3]["content"]
+    assert all(message["content"].strip() for message in talk)

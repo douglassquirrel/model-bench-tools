@@ -3,6 +3,7 @@ model answering from a script (PLAN.md, "Step 2", attempt). Tasks and files are 
 
 import json
 import os
+import signal
 
 import pytest
 
@@ -776,3 +777,56 @@ def test_a_limit_reached_while_the_model_was_gone_is_not_the_attempts_own_end(se
     assert main(arguments(setup, "--turns", "4"), ask=Model([WORKS, WORKS, GONE]), clock=Clock(0.0), sleep=lambda _seconds: None) == 6
     assert events(setup)[-1]["why"] == "gave up"
     assert "attempt: the model did not answer the last 2 times it was asked, and a limit was reached, at http://127.0.0.1:8000" in capsys.readouterr().err
+
+
+@pytest.fixture
+def never_waits():
+    """A named pipe holds whoever opens it until somebody opens its other end: here for two seconds at most, so that the test fails and does not hang."""
+    def held(_number, _frame):
+        raise AssertionError("held by a named pipe")
+
+    before = signal.signal(signal.SIGALRM, held)
+    signal.setitimer(signal.ITIMER_REAL, 2)
+    yield
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, before)
+
+
+@pytest.mark.parametrize("act", ['<write path="{}">\nx\n</write>', '<edit path="{}">\n<old>there</old>\n<new>x</new>\n</edit>'])
+@pytest.mark.parametrize("make, path", [("mkfifo pipe.txt", "pipe.txt"), ("mkdir also; mkfifo also/pipe.txt", "also/pipe.txt"),
+                                        ("mkdir notes.txt", "notes.txt")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_only_an_ordinary_file_is_written_or_edited(setup, never_waits, act, make, path):
+    model = Model([f"<run>{make}</run>", act.format(path), "<done/>"])
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert results(setup)[1] == f"[error: {path} is there and is not an ordinary file: remove it, or use another name]"
+
+
+@pytest.mark.parametrize("instead", ["mkfifo prog", "ln -s /etc/passwd prog"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_file_from_the_start_that_is_no_ordinary_file_any_more_is_said_and_not_read(setup, never_waits, earlier, instead):
+    model = Model([f"<run>rm prog; {instead}</run>", "<done/>"])
+    assert main(arguments(setup, "--start-from", str(earlier)), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert events(setup)[-2]["files"]["prog"] == "not an ordinary file"
+
+
+NO_TEXT = "(This answer held no text.)"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_with_no_text_goes_back_into_the_talk_as_words_and_is_logged_as_it_was(setup):
+    model = Model(["", " \n", "<done/>"], finish="length")
+    assert main(arguments(setup, "--keep-reasoning"), ask=model, clock=Clock(0.0), sleep=None) == 0
+    talk = model.sent[2][1]["messages"]
+    assert talk[2] == talk[4] == {"role": "assistant", "content": NO_TEXT, "reasoning": "thinking"}
+    assert [event["text"] for event in events(setup) if event["event"] == "answer"] == ["", " \n", "<done/>"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_resume_puts_words_for_an_answer_with_no_text_too(setup):
+    interrupted(setup)
+    log = setup / "log.jsonl"
+    log.write_text(log.read_text(encoding="utf-8").replace("<run>ls</run>", ""), encoding="utf-8")
+    model = Model(["<done/>"])
+    assert main(arguments(setup, "--resume"), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert model.sent[0][1]["messages"][2]["content"] == NO_TEXT
