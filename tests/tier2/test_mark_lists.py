@@ -65,7 +65,6 @@ def one_run(capsys, *lines, code=0):
     return json.loads(capsys.readouterr().out)["runs"][0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_six_runs_of_two_models_with_the_figures_worked_out_by_hand(six_runs, capsys):
     assert lists(*six_runs) == 0
     out, err = capsys.readouterr()
@@ -104,7 +103,6 @@ To look at:
 """
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_says_the_same_by_run_model_and_question(six_runs, capsys):
     assert lists(*six_runs, more=["--json"]) == 0
     told = json.loads(capsys.readouterr().out)
@@ -124,13 +122,11 @@ def test_json_says_the_same_by_run_model_and_question(six_runs, capsys):
         "questions": {"q1": pytest.approx(11 / 12), "q2": pytest.approx(4 / 6)}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_middle_of_two_runs_is_the_mean_of_both(six_runs, capsys):
     assert lists("n1", "n3", more=["--json"]) == 0
     assert json.loads(capsys.readouterr().out)["models"]["new"]["middle"] == pytest.approx(5 / 6)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_item_named_twice_or_under_two_spellings_counts_once(capsys):
     run = one_run(capsys, line("q1", said([])),
                   line("q2", said(["Ada Quill", "A. Quill", "ada quill", "Dee", "DEE."])))
@@ -138,20 +134,17 @@ def test_an_item_named_twice_or_under_two_spellings_counts_once(capsys):
     assert run["questions"]["q2"]["false"] == ["Dee"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_item_under_may_counts_neither_way_in_any_of_its_spellings(capsys):
     write_key({"q2": {**KEY["q2"], "also": {"cy marsh": ["C. Marsh"]}}})
     run = one_run(capsys, line("q2", said(["Cy Marsh", "C. Marsh"], "no")))
     assert (run["found"], run["false_items"]) == (0, 0)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_thing_in_a_list_that_is_no_text_is_a_false_item_and_a_blank_one_is_none(capsys):
     run = one_run(capsys, line("q1", said([])), line("q2", said([None, {"name": "Ada Quill"}, " ", 7])))
     assert run["questions"]["q2"]["false"] == ["null", '{"name": "Ada Quill"}', "7"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_complete_that_is_neither_yes_nor_no_is_not_said_and_is_shown(capsys):
     run = one_run(capsys, line("q1", said([], "perhaps")), line("q2", said(["Ada Quill", "Ben Thorne"], " YES. ")))
     assert run["complete"] == {"yes_with_one_missing": 0, "no_with_none_missing": 0, "not_said": 1}
@@ -159,7 +152,6 @@ def test_a_complete_that_is_neither_yes_nor_no_is_not_said_and_is_shown(capsys):
     assert run["questions"]["q2"]["complete"] == "yes"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_in_a_code_fence_counts_and_is_listed(capsys):
     write_run("a1", line("q1", "```json\n" + said(DATES, "yes") + "\n```"), line("q2", said([], "no")))
     assert lists("a1") == 0
@@ -169,7 +161,6 @@ def test_an_answer_in_a_code_fence_counts_and_is_listed(capsys):
     assert "Named falsely" not in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_that_cannot_be_read_names_nothing_and_is_not_among_the_not_said(capsys):
     run = one_run(capsys, line("q1", "I found four dates."), line("q2", said(["Ada Quill"], "no")))
     assert run["names_nothing"] == ["q1"]
@@ -179,7 +170,6 @@ def test_an_answer_that_cannot_be_read_names_nothing_and_is_not_among_the_not_sa
     assert run["mean_of_questions"] == 0.25
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_that_is_not_there_or_failed_names_nothing_and_ends_with_6(capsys):
     write_run("a1", line("q2", "", finish="error", error="timed out"))
     assert lists("a1") == 6
@@ -191,14 +181,12 @@ def test_an_answer_that_is_not_there_or_failed_names_nothing_and_ends_with_6(cap
                    "for them again.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_last_line_for_a_question_counts(capsys):
     run = one_run(capsys, line("q1", "", finish="error", error="timed out"), line("q2", said([], "no")),
                   line("q1", said(DATES, "yes")))
     assert run["found"] == 4
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_to_a_question_the_key_has_not_is_said_not_counted_and_ends_with_6(capsys):
     write_run("a1", line("q1", said(DATES, "yes")), line("q2", said([], "no")), line("q9", said(["Eve"], "yes")))
     assert lists("a1") == 6
@@ -209,7 +197,6 @@ def test_an_answer_to_a_question_the_key_has_not_is_said_not_counted_and_ends_wi
                    "is the key of these questions.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_with_figures_that_are_not_whole_says_so_on_stderr_and_stays_json(capsys):
     write_run("a1", line("q1", said(DATES, "yes")), line("q9", said(["Eve"], "yes")))
     assert lists("a1", more=["--json"]) == 6
@@ -218,7 +205,6 @@ def test_json_with_figures_that_are_not_whole_says_so_on_stderr_and_stays_json(c
     assert "1 answer is not there or failed" in err and "1 answer is to a question the key has not" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_a_run_missed_is_never_printed_but_with_show_missing(six_runs, capsys):
     for more in ([], ["--json"]):
         assert lists("o1", more=more) == 0
@@ -231,14 +217,12 @@ def test_what_a_run_missed_is_never_printed_but_with_show_missing(six_runs, caps
     assert json.loads(capsys.readouterr().out)["runs"][0]["questions"]["q2"]["missing"] == ["Ben Thorne"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_models_words_cannot_break_the_lines_of_the_report(capsys):
     write_run("a1", line("q1", said(["one\n- a2, q1: two", 'Zo\u00eb "Z"', "$(id)"])), line("q2", said([])))
     assert lists("a1") == 0
     assert '- a1, q1: "one\\n- a2, q1: two", "Zo\u00eb \\"Z\\"", "$(id)"\n' in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("question, why", [
     ({"answer": "Ada Quill"}, '"answer" is not a list of text'),
     ({"answer": ["Ada Quill", 7]}, '"answer" is not a list of text'),
@@ -256,6 +240,7 @@ def test_a_models_words_cannot_break_the_lines_of_the_report(capsys):
      'entry 1 of "also" is for an item in neither "answer" nor "may"'),
     ({"answer": ["Ada Quill", "Ben Thorne"], "also": {"Ada Quill": ["A. Quill", "Ben Thorne"]}},
      'spelling 2 in entry 1 of "also" is the same as item 2 of "answer"'),
+    ({"answer": ["Ada Quill"], "also": {"Ada Quill": [" "]}}, 'spelling 1 in entry 1 of "also" is blank'),
 ])
 def test_a_key_that_cannot_be_used_is_refused_naming_the_question_and_never_the_item(question, why, capsys):
     write_key({"q1": KEY["q1"], "q2": question})
@@ -266,13 +251,11 @@ def test_a_key_that_cannot_be_used_is_refused_naming_the_question_and_never_the_
     assert err == f"mark: key.json, question q2: {why}; mend the key.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_other_spelling_that_is_the_item_itself_does_no_harm(capsys):
     write_key({"q2": {"answer": ["Ada Quill"], "also": {"Ada Quill": ["ADA QUILL", "A. Quill", "a. quill"]}}})
     assert one_run(capsys, line("q2", said(["a. quill"], "yes")))["found"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("key", [[], {}, {"q1": ["Ada Quill"]}])
 def test_a_key_of_another_form_is_refused(key, capsys):
     write_key(key)
@@ -283,7 +266,6 @@ def test_a_key_of_another_form_is_refused(key, capsys):
         '"may": [...], "also": {...}}.\n')
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_key_that_is_no_json_no_text_or_no_file_is_refused(folder, capsys):
     write_run("a1", line("q1", said([])))
     (folder / "key.json").write_text('{"q1": ', encoding="utf-8")
@@ -298,12 +280,10 @@ def test_a_key_that_is_no_json_no_text_or_no_file_is_refused(folder, capsys):
     assert capsys.readouterr().err == "mark: cannot read key.json: Is a directory.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_line_separator_inside_an_answer_does_not_end_the_line(capsys):
     assert one_run(capsys, line("q1", said(DATES, "yes") + "\u2028"), line("q2", said([], "no")))["found"] == 4
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answers_file_that_names_no_model_or_two_is_refused(capsys):
     write_run("a1")
     assert lists("a1") == 4
@@ -317,13 +297,11 @@ def test_an_answers_file_that_names_no_model_or_two_is_refused(capsys):
     assert capsys.readouterr().err == "mark: a1 holds answers of two models or more (new, old): give a file a run.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_given_twice_is_refused(six_runs, capsys):
     assert lists("o1", "o2", "./o1") == 2
     assert capsys.readouterr().err == "mark: ./o1 is given twice: give each run once.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("short", ["--js", "--show", "--answer"])
 def test_a_shortened_flag_is_refused(short, capsys):
     argv = ["lists", "--key", "key.json", "--answers", "a1"]
@@ -332,7 +310,6 @@ def test_a_shortened_flag_is_refused(short, capsys):
     assert "unrecognized arguments" in err or "are required: --answers" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_writes_nothing_and_opens_no_network_connection(six_runs, folder, monkeypatch, capsys):
     def refuse(*_arguments, **_keywords):
         raise AssertionError("mark lists tried to open a socket")
@@ -343,7 +320,6 @@ def test_it_writes_nothing_and_opens_no_network_connection(six_runs, folder, mon
     assert {path.name: path.read_bytes() for path in folder.iterdir()} == before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [[], ["--json"]])
 def test_half_a_character_in_an_answer_is_printed_as_its_escape(more, capfdbinary):
     write_run("a1", line("q1", '{"answer": ["Zo\u00eb \\ud800"], "complete": "\\ud800"}'), line("q2", said([], "no")))

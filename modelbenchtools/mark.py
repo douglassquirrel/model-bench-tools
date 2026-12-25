@@ -12,7 +12,7 @@ import shutil
 import sys
 import tempfile
 
-from modelbenchtools import desk, pictures
+from modelbenchtools import desk, lists, pictures
 from modelbenchtools.headless import CALL_SECONDS, NotHeld, TookTooLong, limits, run_headless
 from modelbenchtools.markfiles import MarkError, lmt_answers, read_json, read_jsonl, read_text
 from modelbenchtools.stopping import Stopped
@@ -75,6 +75,7 @@ def _parser():
     read.add_argument("--sheet", metavar="FILE", required=True, help="the sheet the page is of")
     read.add_argument("--out", metavar="FILE", required=True,
                       help="a new file of pair marks, for mark tally --pairs")
+    lists.add_parser(verbs)
     tally = verbs.add_parser("tally", allow_abbrev=False, help="unblind the marks and count them for each set")
     tally.add_argument("--key", metavar="FILE", required=True, help="{item: {letter: set}}")
     tally.add_argument("--marks", metavar="FILE", nargs="+", required=True,
@@ -921,6 +922,8 @@ def main(argv=None, shuffle=None, call_seconds=CALL_SECONDS):
             return _jobs(arguments)
         if arguments.verb == "take":
             return _take(arguments)
+        if arguments.verb == "lists":
+            return lists.mark_lists(arguments)
         if arguments.verb == "desk":
             return _desk(arguments)
         if arguments.verb == "read":

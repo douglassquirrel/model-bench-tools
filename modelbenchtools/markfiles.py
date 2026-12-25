@@ -18,6 +18,10 @@ def read_text(path):
             return handle.read()
     except FileNotFoundError:
         raise MarkError(f"cannot read {path}: it is not there.", 2) from None
+    except OSError as error:
+        raise MarkError(f"cannot read {path}: {error.strerror}.", 2) from None
+    except UnicodeDecodeError:
+        raise MarkError(f"{path} is not text in UTF-8; give a text file.", 4) from None
 
 
 def read_json(path):
@@ -28,9 +32,10 @@ def read_json(path):
 
 
 def read_jsonl(path):
-    """(line number, value) for each line that is not blank."""
+    """(line number, value) for each line that is not blank. Only a line feed ends a line: JSON text may hold the other
+    line separators that splitlines() cuts at."""
     found = []
-    for number, line in enumerate(read_text(path).splitlines(), start=1):
+    for number, line in enumerate(read_text(path).split("\n"), start=1):
         if not line.strip():
             continue
         try:
