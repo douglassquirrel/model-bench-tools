@@ -51,6 +51,7 @@ class _Handover:
         self.unanswered = 0.0
 
     def ask(self, _endpoint, body):
+        self.unanswered = 0.0
         os.makedirs(self.folder, exist_ok=True)
         k = 1 + max((int(found.group(1)) for found in map(_REQUEST.fullmatch,
                                                            os.listdir(self.folder)) if found),
@@ -466,7 +467,8 @@ class _Run:
                     messages.append(self.assistant(event["text"], event.get("reasoning", "")))
                     turn, used = event["turn"], max(used, event["t"])
                 elif event["event"] == "results":
-                    messages.append({"role": "user", "content": event["text"]})
+                    # The same words as before the pause: a relay may have kept the answer to them, already paid for.
+                    messages.append({"role": "user", "content": event["text"] + (f"\n\n{event['left']}" if "left" in event else "")})
                     used = max(used, event["t"])
         if messages[-1]["role"] == "assistant":
             messages.append({"role": "user", "content": "(The run was paused here and goes on "
@@ -553,7 +555,7 @@ class _Run:
                 left = f"(answers left: {a.turns - turn}; minutes left: {minutes_left})"
             else:
                 left = f"(answers so far: {turn}; no limit)"
-            self.log(event="results", turn=turn, text=results[:20000])
+            self.log(event="results", turn=turn, text=results[:20000], left=left)
             messages.append({"role": "user", "content": results + "\n\n" + left})
         self.check_at_end()
         minutes = round((self.clock() - self.start) / 60, 1)

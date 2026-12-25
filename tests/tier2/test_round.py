@@ -1132,10 +1132,8 @@ def test_a_limit_of_a_whole_day_and_a_longer_one_without_claude_are_taken(with_c
     assert run(with_claude, "--dry-run") == 0
 
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@WAITING
 def test_a_relay_that_ended_well_is_begun_again_where_the_job_goes_on(with_claude, capsys, monkeypatch):
     """It told the attempt to stop, say, and the attempt never read it: nobody would answer for hours."""
     monkeypatch.setattr(round_module, "LOOK_EVERY", 0.05)
@@ -1147,7 +1145,6 @@ def test_a_relay_that_ended_well_is_begun_again_where_the_job_goes_on(with_claud
                                        "later; it is begun again.\n")
 
 
-@WAITING
 def test_a_dry_run_tries_the_relay_too(with_claude, capsys):
     stub_says(with_claude, "relay-dry-exit", "5")
     assert run(with_claude, "--dry-run") == 29

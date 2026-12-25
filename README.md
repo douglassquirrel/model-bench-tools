@@ -708,7 +708,8 @@ also holds `settings`, and `answer` holds `reasoning` (its last 20,000 character
 `--keep-reasoning`). With `--handover`, `answer`, `error` and `stopped` also hold `unanswered`: the seconds of that
 wait in which nobody was at work on the answer (the wait, less the time the relay says Claude took; the whole of it
 where no answer came). They are taken off the attempt's clock, so they count neither in `t` nor against `--minutes`:
-an attempt whose relay was away has as much working time as the others. For a relay that does not say how long Claude took, nothing is taken off. These
+an attempt whose relay was away has as much working time as the others. For a relay that does not say how long Claude took, nothing is taken off. `results` also holds `left`, the line on answers and
+minutes left that the model was given with them; `--resume` gives it again, so that a question not yet answered is asked in the same words. These
 are the events and fields of the harness `attempt` replaces, so logs of either can be read alike.
 
 ```
@@ -731,7 +732,8 @@ carried on after a stop, how its last stretch ended) after how many answers and 
 answered (waits of a minute and more, together; only a Claude attempt can have them); the one-command cut; how many of its command outputs
 hold a test run (`Ran N tests`) and the last as printed; whether the given files were unchanged; what
 changed from the start, for a mending round; and the harness's own counts (commands run empty, not
-run, cut at the limit, and answers cut at the length limit, with whether the model was told so each time). It names no model and no log's path.
+run, cut at the limit, and answers cut at the length limit, with whether the model was told so each time). It names no model and no log's path. **It is not for a blind marker before the marks are in:** how an attempt
+ended, or minutes left out of it, can tell which one is Claude's.
 
 - `--suite WORD...`: count only test runs whose command holds every WORD (the whole suite, say
   `test_prog test_new`).
@@ -747,7 +749,7 @@ report written to report.md
 $ cat report.md
 # How each attempt ended: M and N
 
-Made by attempt-report from each attempt's log. No model is named here.
+Made by attempt-report from each attempt's log. No model is named here, but how an attempt ended can tell whose it is: not for a marker before the marks are in.
 
 ## M (K mended)
 
@@ -850,9 +852,10 @@ output `WORK/claude-relay.out`. Run round through the key's secret set, so the r
 **Never two relays on one attempt**, since each turn would be paid for twice: one run of round at a time may work in a WORK
 folder (exit 32), and one relay with a log. Asked to end (Ctrl-C, a TERM, its terminal closed) during Claude's attempt, round ends its relay too.
 Only a round that was killed outright, or a Mac that went down, can leave a relay running; the next run then refuses
-and says how to find it. **round watches the relay while the job runs:** one that lost the server is begun again, and that is said each time;
+and says how to find it. **round watches the relay while the job runs:** one that lost the server is begun again, and that is said each time (the first time after some six minutes: it tries six times);
+so is one that ended well while the job goes on for two minutes more;
 one that ends for any other reason ends round at once (exit 29), and the job goes on meanwhile. The relay's own checks (the key, the prices, its log) are made
-before any model is run.
+before any model is run, and by `--dry-run` too, which therefore needs the key as well.
 
 The Mac must stay awake while Claude's attempt runs. `CLAUDE_RELAY` in `--settings` names the relay
 (default: `claude-relay` in this checkout). OPTIONS for every model are given to Claude's attempt too,
@@ -873,8 +876,10 @@ caching, and nothing of the card models' settings. The key comes only from `ANTH
 secret set, through `secrets run`) and never leaves the Mac. Each turn's usage and cost (at the
 model's prices: known for `claude-opus-5-5`, else `--prices`) go to `--log`, JSON lines, only added; a
 new start adds up every turn's cost in it, so the budget counts what was spent before. While it runs it holds the log: a second
-relay with the same log is refused (exit 32). An answer that could not be written on the server is kept in `LOG.kept`, and the next
-relay hands it over in place of asking again (`kept answer` in the log). Only the attempt's newest request is answered: an older one
+relay with the same log is refused (exit 32). **Never answer one attempt with two logs, or from a copy of a round's WORK:** the two would not
+know of each other, and each turn would be paid for twice. Claude's last answer is kept in `LOG.kept` until the next one takes its place: when the
+same question comes again word for word (the attempt gave up waiting, or the answer was lost on its way), it is answered from there,
+by this relay or the next, and nothing is asked (`kept answer` in the log). Only the attempt's newest request is answered: an older one
 is one it gave up on. A question that was cut while Claude was answering may still be billed, and is not in the log. At the budget the attempt is told to
 stop (it ends cleanly, to be resumed) and the relay ends; raise `--budget` and run both again. A
 Claude error is handed back as an error (the attempt asks again); `server-run` is retried, and six
@@ -1033,7 +1038,7 @@ For answers that are not code (answers to questions, notes, readings), marked si
   - An object in a code fence or among other words is read, and that is said; of several, the last counts. An answer that cannot be read, is not there, or
     failed **names nothing**, and is listed. `complete` is counted only of answers that could be read; anything but yes or no is "not said".
   - **When the last list cannot be read, the one before it is not taken in its place:** it was a draft, so the answer names nothing, and "To look at" says
-    that a later list begins there. A later list is taken to begin wherever `"answer"` stands in quotes after the last whole list, and, in an answer cut at
+    that a later list begins there. A later list is taken to begin wherever `"answer":` stands, in quotes and with its colon, after the last whole list, and, in an answer cut at
     its `max_tokens`, wherever a `{` does. An answer cut in the words after its list is marked, and that is said.
   - The share is of all true items together; beside it stands the mean of the questions' own shares. The middle of an even number of runs is the mean of the
     middle two.
@@ -1830,7 +1835,7 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 25 December 2026: **`mark lists` marked a draft where an answer's last list could not be read** (cut at its `max_tokens`, or a comma too many), and did not say so. Such an answer now names nothing and is listed.
   Figures made before: run the command again on the same files; only answers that "To look at" named as "read among other words" or "in a code fence" can change. A key that holds a question twice is now refused.
 - 25 December 2026, `round` with `claude`: **two relays could answer one attempt, and each turn was then paid for twice** (round stopped by a TERM and run again, or typed twice). One run at a time now works in a WORK folder, round ends its relay when
-  it is asked to end, and a relay counts every cost in its log. round also says at once when its relay ends, and begins it again after a lost connection. An answer paid for and not handed over is kept for the next relay; a request the attempt gave up on is not asked.
+  it is asked to end, and a relay counts every cost in its log. round also says at once when its relay ends, and begins it again after a lost connection. Claude's last answer is kept, and a question that comes again word for word is answered from there; a request the attempt gave up on is not asked. `round --dry-run` tries the relay too, so with `claude` it needs the key. `attempt-report` says that it is not for a blind marker.
   The time in which nobody answered is taken off the attempt's clock (**on the server from the next release installed there**; until then it counts against MINUTES, as before). `LIMIT` over 24 hours is refused with the settings.
 
 ## Contributing

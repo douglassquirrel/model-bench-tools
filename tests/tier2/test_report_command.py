@@ -29,7 +29,6 @@ def logs(tmp_path):
             write_log(tmp_path / "model-two-run.jsonl", model="other-secret", done=False))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_writes_a_report_on_each_letter_in_order(tmp_path, logs, capsys):
     one, two = logs
     out = tmp_path / "report.md"

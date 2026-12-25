@@ -158,7 +158,8 @@ def _report(a):
         print(f"would report on {names} into {a.out}")
         return 0
     lines = [f"# How each attempt ended: {names}", "",
-             "Made by attempt-report from each attempt's log. No model is named here.", ""]
+             ("Made by attempt-report from each attempt's log. No model is named here, but how an attempt ended can tell whose it is: not for a marker "
+              "before the marks are in."), ""]
     for letter, events in logs.items():
         earlier = None
         if letter in before:

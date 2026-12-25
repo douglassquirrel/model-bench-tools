@@ -17,7 +17,6 @@ import pytest
 from modelbenchtools import relay
 from modelbenchtools.relay import main
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KEY = "sk-invented-key-for-tests"
@@ -89,7 +88,9 @@ def ended(tmp_path):
     (server(tmp_path) / "ended").write_text("", encoding="utf-8")
 
 def then_put(k):
-    return lambda tmp_path: put(tmp_path, k)
+    """The attempt's next turn: the talk has grown, so it is another question."""
+    talk = [*TURN["messages"], {"role": "assistant", "content": "an answer"}, {"role": "user", "content": f"what came of turn {k - 1}"}]
+    return lambda tmp_path: put(tmp_path, k, {**TURN, "messages": talk})
 
 def arguments(tmp_path, address, *more, budget="20"):
     return ["--handover", REMOTE, "--log", str(tmp_path / "relay.jsonl"), "--budget", budget,
@@ -249,7 +250,6 @@ def test_only_the_server_tools_and_claudes_api_are_reached(bench, api, monkeypat
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert set(reached) == {("127.0.0.1", int(address.rsplit(":", 1)[1]))}
 
-@WAITING
 def test_server_run_is_given_the_waiter_and_the_writer_as_arguments(bench, api):
     address, _, _, _ = api
     put(bench, 1)
@@ -346,7 +346,6 @@ def test_the_writer_puts_the_answer_whole(tmp_path):
     assert path.read_text(encoding="utf-8") == '{"text": "één"}'
     assert os.listdir(tmp_path) == ["answer-1.json"]
 
-@WAITING
 @pytest.mark.parametrize("arrived", ["", '{"text": "o'])
 def test_the_writer_puts_no_answer_that_was_cut_on_its_way(tmp_path, arrived):
     """A lost connection looks to the far side like the end of what was sent."""
@@ -490,7 +489,6 @@ def lose_the_server_on_the_answer(bench, api):
     assert len(got) == 1 and not (server(bench) / "answer-1.json").exists()
 
 
-@WAITING
 @pytest.mark.parametrize("request_now", [1, 2])
 def test_an_answer_that_could_not_be_handed_over_is_kept_and_not_bought_again(bench, api, capsys, request_now):
     """2: the attempt gave up waiting for the first, and asked the same again."""
@@ -507,19 +505,17 @@ def test_an_answer_that_could_not_be_handed_over_is_kept_and_not_bought_again(be
         ("turn", 1), ("kept answer", request_now), ("ended", None)]
 
 
-@WAITING
 def test_an_answer_that_came_too_late_is_given_to_the_same_question_asked_again(bench, api):
     """The attempt gives up on its request while Claude answers it: the writing goes well, and nobody reads it."""
     address, got, _, steps = api
     put(bench, 1)
-    steps.append(then_put(2))
+    steps.append(lambda tmp_path: put(tmp_path, 2))
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: ended(bench)) == 0
     assert len(got) == 1
     assert answer(bench, 1) == answer(bench, 2)
     assert [line["event"] for line in log(bench)] == ["start", "turn", "kept answer", "ended"]
 
 
-@WAITING
 @pytest.mark.parametrize("change", [["--effort", "xhigh"], ["--model", "claude-invented-9", "--prices", "1,2,0.1,1.25"],
                                     ["--handover", REMOTE.replace("r1", "r2")]])
 def test_a_kept_answer_is_not_given_to_another_model_effort_or_attempt(bench, api, change):
@@ -538,7 +534,6 @@ def test_a_kept_answer_is_not_given_to_another_model_effort_or_attempt(bench, ap
     assert len(got) == 2
 
 
-@WAITING
 def test_a_kept_answer_that_cannot_be_read_is_said_and_the_question_asked(bench, api, capsys):
     address, got, _, _ = api
     put(bench, 1)
@@ -548,7 +543,6 @@ def test_a_kept_answer_that_cannot_be_read_is_said_and_the_question_asked(bench,
     assert f"claude-relay: {bench / 'relay.jsonl.kept'} cannot be read, so the answer it kept, if any, is lost" in capsys.readouterr().out
 
 
-@WAITING
 def test_an_answer_that_cannot_be_kept_is_handed_over_all_the_same(bench, api, capsys):
     address, _, _, _ = api
     put(bench, 1)

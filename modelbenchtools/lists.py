@@ -10,8 +10,8 @@ import unicodedata
 
 from modelbenchtools.markfiles import JsonObject, MarkError, lmt_answers, read_json
 
-# The name a list stands under, in the quotes of JSON or in those that JSON does not know.
-_ANSWER_QUOTED = re.compile(r"""["']answer["']""")
+# The name a list stands under, in the quotes of JSON or in those that JSON does not know. With its colon: a model may name the field in its closing words.
+_ANSWER_NAMED = re.compile(r"""["']answer["']\s*:""")
 
 
 def add_parser(verbs):
@@ -87,7 +87,7 @@ def later_list_unread(text, cut):
     """Whether another list begins after the one that list_in takes: that one is then only a draft of an answer that
     cannot be read. cut: the answer ended at its limit, so that an object only begun may have been the list."""
     after = _after_the_list(text)
-    return bool(_ANSWER_QUOTED.search(after)) or (cut and "{" in after)
+    return bool(_ANSWER_NAMED.search(after)) or (cut and "{" in after)
 
 
 def _is_texts(value):

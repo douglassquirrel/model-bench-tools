@@ -34,8 +34,9 @@ while :; do
   if [ "$i" -ge "$n" ]; then echo waiting; exit 0; fi
   sleep 1; i=$((i+1))
 done"""
-# Run on the server by sh: the answer on standard input written whole to $1.
-WRITER = 'cat > "$1.tmp" && mv "$1.tmp" "$1"'
+# Run on the server by sh: the answer on standard input, $2 bytes of it, written whole to $1. A connection that is
+# lost looks there like the end of what was sent, so what came is counted before it is put in place.
+WRITER = 'cat > "$1.tmp" && [ $(wc -c < "$1.tmp") -eq "$2" ] && mv "$1.tmp" "$1"'
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 _FAILURES = 6
 
@@ -139,33 +140,37 @@ def _spent(path):
 
 
 class _Kept:
-    """Claude's last answer, in a file beside the log until it is on the server: it is paid for, so a relay that lost the server, or was stopped, leaves
-    it to the next one. It is kept with the question's sum, since an attempt that gave up waiting asks the same under a new number."""
+    """Claude's last answer, in a file beside the log until the next one takes its place: it is paid for. That it was written on the server does not say
+    that the attempt read it: one that gave up waiting asks the same again under a new number, and a question that comes again word for word is one
+    whose answer the attempt never had. It is kept with the sum of what was asked, of whom, and for which attempt."""
 
-    def __init__(self, log):
-        self.path = log + ".kept"
+    def __init__(self, a):
+        self.a, self.path = a, a.log + ".kept"
 
-    @staticmethod
-    def _sum(body):
-        return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    def _question(self, body):
+        asked = {"handover": self.a.handover.rstrip("/"), "asked": claude.request(body, self.a.model, self.a.effort)}
+        return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()
 
-    def put(self, body, answer):
-        with open(self.path + ".tmp", "w", encoding="utf-8") as handle:
-            json.dump({"question": self._sum(body), "answer": answer}, handle)
-        os.replace(self.path + ".tmp", self.path)
+    def put(self, body, answer, k):
+        """The answer kept. Where it cannot be, that is said: it is in hand, and goes to the attempt all the same."""
+        try:
+            with open(self.path + ".tmp", "w", encoding="utf-8") as handle:
+                json.dump({"question": self._question(body), "answer": answer}, handle)
+            os.replace(self.path + ".tmp", self.path)
+        except OSError as error:
+            print(f"request {k}: its answer could not be kept here ({error.strerror}): if it is lost on its way, it is bought again", flush=True)
 
     def answer_to(self, body):
         """The answer kept for this question, or None."""
         try:
             with open(self.path, encoding="utf-8") as handle:
                 kept = json.load(handle)
+            return kept["answer"] if kept["question"] == self._question(body) else None
         except FileNotFoundError:
             return None
-        return kept["answer"] if kept["question"] == self._sum(body) else None
-
-    def drop(self):
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(self.path)
+        except (OSError, ValueError, KeyError, TypeError):
+            print(f"claude-relay: {self.path} cannot be read, so the answer it kept, if any, is lost", flush=True)
+            return None
 
 
 def _shown(number):
@@ -190,9 +195,13 @@ class _Relay:
         return [*self.base, "--timeout", "15m", "--args", "sh", "-c", WAITER, "sh",
                 self.a.handover, str(self.a.wait_seconds)]
 
-    def write_line(self, k):
+    def write_line(self, k, length):
         return [*self.base, "--stdin", "--args", "sh", "-c", WRITER, "sh",
-                f"{self.a.handover.rstrip('/')}/answer-{k}.json"]
+                f"{self.a.handover.rstrip('/')}/answer-{k}.json", str(length)]
+
+    def hand_over(self, k, answer):
+        text = json.dumps(answer)
+        self.server_run(self.write_line(k, len(text)), text)
 
     def server_run(self, line, given=None):
         """server-run's output, retried after a failure; six failures in a row end the relay."""
@@ -261,7 +270,7 @@ def _ask(a, clock, prices, key, body, k, spent, kept):
     with unstoppable():
         _log(a.log, event="turn", request=int(k), finish=finish, usage=usage, seconds=seconds,
              cost_usd=round(cost, 6), spent_usd=round(spent, 6))
-        kept.put(body, answer)
+        kept.put(body, answer, k)
     read = sum(usage.get(name) or 0 for name in (
         "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     print(f"request {k}: {finish}, {read} in / {usage.get('output_tokens') or 0} out, "
@@ -271,13 +280,13 @@ def _ask(a, clock, prices, key, body, k, spent, kept):
 
 def _answer_turns(a, relay, budget, prices, key):
     """Each request answered until the attempt ends, or the budget is reached."""
-    spent, kept = _spent(a.log), _Kept(a.log)
+    spent, kept = _spent(a.log), _Kept(a)
     if a.dry_run:
         print("claude-relay: would wait for each request with:")
         print("  " + shlex.join(relay.wait_line()))
         print(f"would ask {a.model} at effort {a.effort} at {a.api}/v1/messages, budget USD "
               f"{_shown(budget)} (USD {spent:.2f} spent before), and write each answer with:")
-        print("  " + shlex.join(relay.write_line("K")))
+        print("  " + shlex.join(relay.write_line("K", "BYTES")))
         print("claude-relay: dry run: nothing asked or written.")
         return 0
     _log(a.log, event="start", model=a.model, effort=a.effort, budget_usd=budget, api=a.api,
@@ -298,17 +307,18 @@ def _answer_turns(a, relay, budget, prices, key):
             continue
         k = head.split()[1]
         body, problem = _request(rest, k)
+        paid_for = None if problem else kept.answer_to(body)
         if problem:
             answer = {"error": problem}
             _log(a.log, event="error", request=int(k), error=problem)
             print(f"request {k}: error: {problem}", flush=True)
-        elif kept.answer_to(body):
-            answer = kept.answer_to(body)
+        elif paid_for:
+            answer = paid_for
             _log(a.log, event="kept answer", request=int(k))
-            print(f"request {k}: answered with what Claude said before the server was lost; nothing asked", flush=True)
+            print(f"request {k}: answered with what Claude had said to the same question; nothing asked", flush=True)
         elif spent >= budget:
             why = f"the budget of USD {_shown(budget)} is reached (USD {spent:.2f} spent)"
-            relay.server_run(relay.write_line(k), json.dumps({"stop": why}))
+            relay.hand_over(k, {"stop": why})
             _log(a.log, event="stop", request=int(k), spent_usd=round(spent, 6))
             print(f"request {k}: {why}: told the attempt to stop")
             print("claude-relay: the attempt was told to stop at the budget; run the relay again "
@@ -317,8 +327,7 @@ def _answer_turns(a, relay, budget, prices, key):
         else:
             answer, cost = _ask(a, relay.clock, prices, key, body, k, spent, kept)
             spent += cost
-        relay.server_run(relay.write_line(k), json.dumps(answer, ensure_ascii=False))
-        kept.drop()
+        relay.hand_over(k, answer)
         answered = True
 
 

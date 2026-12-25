@@ -311,13 +311,16 @@ class _Round:
 
     @staticmethod
     def _job_ends_first(job, relay):
-        """Waits until the job has ended, or the relay has with anything but 0. With 0 it saw the attempt's end or told it to stop: the job's is near."""
-        while job.poll() is None:
-            if relay.poll():
-                return False
+        """Waits until the job has ended, or the relay has. With 0 the relay saw the attempt's end or told it to stop, so the job's should be near: it is
+        given RELAY_GRACE."""
+        while relay.poll() is None:
             with contextlib.suppress(subprocess.TimeoutExpired):
                 job.wait(timeout=LOOK_EVERY)
-        return True
+                return True
+        if relay.returncode == 0:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                job.wait(timeout=RELAY_GRACE)
+        return job.poll() is not None
 
     @staticmethod
     def _let_the_relay_end(relay, out):
@@ -333,9 +336,12 @@ class _Round:
 
     @staticmethod
     def _relay_ended(code, out):
-        """What is said when the relay ended while the job runs. One that lost the server is begun again; else round ends."""
+        """What is said when the relay ended while the job runs. One that lost the server, or ended well, is begun again; else round ends."""
         with open(out, encoding="utf-8", errors="replace") as handle:
             said = _last_line(handle.read())
+        if code == 0:
+            print(f"round: claude-relay ended ({said}), and Claude's job still runs two minutes later; it is begun again.", file=sys.stderr, flush=True)
+            return
         if code != _RELAY_LOST_THE_SERVER:
             raise RoundError(f"claude-relay ended (exit {code}) while Claude's job runs on the server: {said}. (Its output is in {out}.) The job goes on "
                              "there with nobody to answer it, and gives up after some six hours: mend that, then run round again, and it goes on "
@@ -598,9 +604,9 @@ def main(argv=None, now=None, rand=None, shuffle=None, home=None):
         with contextlib.nullcontext() if arguments.dry_run else _only_round(arguments.work):
             this.check_tools()
             services = this.services()
+            this.check_relay()
             if arguments.dry_run:
                 return this.dry_run(services)
-            this.check_relay()
             return this.run(services, shuffle)
     except RoundError as error:
         print(f"round: {error.message}", file=sys.stderr)

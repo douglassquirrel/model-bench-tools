@@ -87,7 +87,6 @@ def test_with_no_list_begun_after_the_last_whole_one_there_is_no_later_list(text
     assert later_list_unread(text, cut=True) is False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_word_answer_in_the_closing_words_is_no_later_list():
     assert later_list_unread(DRAFT + 'I put under "answer" only what the text says.') is False
 
