@@ -2,9 +2,14 @@
 (tests/stubs/server-tools/), which act on a test folder standing for the server (PLAN.md, "round in
 detail"). Models, tasks and attempts are invented."""
 
+import contextlib
 import json
 import os
 import shlex
+import signal
+import subprocess
+import sys
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -12,6 +17,7 @@ import pytest
 from modelbenchtools.round import main
 
 STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
+CHECKOUT = os.path.dirname(os.path.dirname(STUBS))
 NOW = datetime(2026, 12, 6, 17, 30, 5, tzinfo=timezone.utc)
 ID = "20261206-173005-a1b2c3"
 R = "/data/work/model-bench-tools/rounds/" + ID
@@ -998,3 +1004,137 @@ def test_an_attempt_cut_short_that_an_earlier_release_brought_home_is_not_letter
         f"round: beta.q4's attempt in {home} was cut short (gave up), so it is not lettered. Move that folder away and run round again: it "
         "carries on if the attempt is still on the server, and else runs it anew.\n")
     assert os.listdir(bench / "out") == []
+
+
+# --- One relay at a time, and a round that sees it end (PLAN.md, "One relay at a time for Claude's attempt") ---
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+def stub_says(tmp_path, name, text):
+    (tmp_path / "stub" / name).write_text(text, encoding="utf-8")
+
+
+def is_gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def wait_until(holds, seconds=20):
+    until = time.monotonic() + seconds
+    while not holds():
+        assert time.monotonic() < until, "waited in vain"
+        time.sleep(0.02)
+
+
+def number_in(path):
+    """The process number a stand-in wrote there, or None before it is there whole."""
+    text = path.read_text() if path.exists() else ""
+    return int(text) if text.endswith("\n") else None
+
+
+@contextlib.contextmanager
+def round_under_way(tmp_path):
+    """round as a program of its own, in the middle of Claude's attempt; its relay's process number."""
+    stub_says(tmp_path, "relay-sleep", "30")
+    stub_says(tmp_path, "job-waits-for", "never")
+    process = subprocess.Popen([sys.executable, os.path.join(CHECKOUT, "round"), *arguments(tmp_path)], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.PIPE, text=True)
+    try:
+        both = [tmp_path / "stub" / "relay-pid", tmp_path / "stub" / "job-wait-pid"]
+        wait_until(lambda: all(map(number_in, both)))
+        yield process, *map(number_in, both)
+    finally:
+        process.kill()
+        process.communicate()
+
+
+@WAITING
+@pytest.mark.parametrize("number, code", [(signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)])
+def test_a_round_asked_to_end_ends_its_relay_too_and_says_that_claudes_job_goes_on(with_claude, number, code):
+    with round_under_way(with_claude) as (process, relay, waits):
+        process.send_signal(number)
+        _, err = process.communicate(timeout=20)
+        assert process.returncode == code
+        assert err.endswith("round: stopped, and claude-relay with it. Claude's job goes on on the server, waiting for its answers: run round again, and "
+                            "it goes on with the same job.\n")
+        assert is_gone(relay) and is_gone(waits)
+
+
+@WAITING
+def test_a_second_round_on_the_same_work_folder_is_refused_and_starts_nothing(with_claude, capsys):
+    with round_under_way(with_claude):
+        before = calls(with_claude)
+        assert run(with_claude) == 32
+        assert capsys.readouterr() == ("", (f"round: another run of round is at work in {with_claude / 'work'}: wait until it ends, or stop it. "
+                                            "Nothing was started.\n"))
+        assert calls(with_claude) == before
+
+
+@WAITING
+def test_a_relay_that_would_refuse_ends_the_round_before_any_model_runs(with_claude, capsys):
+    stub_says(with_claude, "relay-dry-exit", "5")
+    assert run(with_claude) == 29
+    assert capsys.readouterr().err == ("round: claude-relay cannot answer Claude's attempt (exit 5): claude-relay: the stand-in was told to refuse. "
+                                       "Nothing was sent or started: mend that, then run round again.\n")
+    assert (with_claude / "stub" / "relay-dry.log").read_text().splitlines() == [*relay_line(with_claude)[1:], "--dry-run"]
+    assert [call for call in calls(with_claude) if "services" not in call] == []
+
+
+@WAITING
+def test_a_relay_is_not_tried_once_claudes_attempt_is_home(with_claude, capsys):
+    exits = fail_run(with_claude, "invented/alpha", 6)
+    conf = with_claude / "bench" / "round één" / "round.conf"
+    conf.write_text(CLAUDE_ROUND.replace("alpha-7b claude", "claude alpha-7b"), encoding="utf-8")
+    assert run(with_claude) == 27
+    exits.unlink()
+    assert (with_claude / "stub" / "relay-dry.log").exists()
+    stub_says(with_claude, "relay-dry-exit", "5")
+    assert run(with_claude) == 0
+
+
+@WAITING
+def test_a_relay_that_lost_the_server_is_said_at_once_and_begun_again(with_claude, capsys):
+    stub_says(with_claude, "relay-exits", "23\n23\n")
+    stub_says(with_claude, "job-waits-for", "relay-ended-well")
+    assert run(with_claude) == 0
+    said = ("round: claude-relay lost the server while Claude's job runs there (claude-relay: the stand-in ends with 23); it is begun again. Until it "
+            "reaches the server, nobody answers Claude's attempt.\n")
+    assert capsys.readouterr().err == said * 2
+    assert (with_claude / "work" / "claude-relay.out").read_text().count("the stand-in started") == 3
+
+
+@WAITING
+@pytest.mark.parametrize("code", ["5", "1"])
+def test_a_relay_that_ends_for_another_reason_ends_the_round_while_the_job_goes_on(with_claude, capsys, code):
+    stub_says(with_claude, "relay-exits", code + "\n")
+    stub_says(with_claude, "job-waits-for", "never")
+    assert run(with_claude) == 29
+    assert capsys.readouterr().err == (
+        f"round: claude-relay ended (exit {code}) while Claude's job runs on the server: claude-relay: the stand-in ends with {code}. (Its output is in "
+        f"{with_claude / 'work' / 'claude-relay.out'}.) The job goes on there with nobody to answer it, and gives up after some six hours: mend that, "
+        "then run round again, and it goes on with the same job.\n")
+    assert is_gone(number_in(with_claude / "stub" / "job-wait-pid"))
+    assert job_calls(with_claude) == [STATUS, START, WAIT]
+
+
+@WAITING
+@pytest.mark.parametrize("limit", ["25h", "1441m", "24.5h", "86401s"])
+def test_a_limit_that_server_job_does_not_take_is_refused_with_the_settings(with_claude, capsys, limit):
+    conf = with_claude / "bench" / "round één" / "round.conf"
+    conf.write_text(CLAUDE_ROUND.replace("LIMIT=9h", f"LIMIT={limit}"), encoding="utf-8")
+    assert run(with_claude, "--dry-run") == 2
+    assert capsys.readouterr().err == (f"round: {conf}: LIMIT is {limit}, and claude is in MODELS: its job may run 24h at most (server-job); fix the "
+                                       "round's settings and run again.\n")
+    assert calls(with_claude) == []
+
+
+def test_a_limit_of_a_whole_day_and_a_longer_one_without_claude_are_taken(with_claude):
+    conf = with_claude / "bench" / "round één" / "round.conf"
+    conf.write_text(CLAUDE_ROUND.replace("LIMIT=9h", "LIMIT=24h"), encoding="utf-8")
+    assert run(with_claude, "--dry-run") == 0
+    conf.write_text(ROUND.replace("LIMIT=9h", "LIMIT=30h"), encoding="utf-8")
+    assert run(with_claude, "--dry-run") == 0

@@ -238,3 +238,67 @@ def test_a_claude_cut_before_it_wrote_anything_is_told_so_and_no_empty_message_g
     assert talk[2]["content"] == "(This answer held no text.)"
     assert "(it was cut off at the length limit: use shorter answers)" in talk[3]["content"]
     assert all(message["content"].strip() for message in talk)
+
+
+# --- Time in which nobody answered is not the model's (PLAN.md, "One relay at a time for Claude's attempt") ---
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+class LateRelay(Relay):
+    """A relay that is away: each answer comes only after the seconds given for it, by the attempt's own clock."""
+
+    def __init__(self, folder, answers, clock):
+        super().__init__(folder, [answer for _late, answer in answers])
+        self.late, self.clock = [late for late, _answer in answers], clock
+
+    def __call__(self, seconds):
+        self.clock.now += self.late.pop(0) if self.late else seconds
+        super().__call__(seconds)
+
+
+def run_late(tmp_path, answers, *more):
+    clock = Clock()
+    relay = LateRelay(tmp_path / "handover", answers, clock)
+    return main(arguments(tmp_path, *more), clock=clock, sleep=relay), relay
+
+
+def took(seconds, text):
+    return {**said(text), "seconds": seconds}
+
+
+@WAITING
+def test_the_time_in_which_nobody_answered_is_taken_off_the_attempts_clock(setup):
+    three_hours = 3 * 3600
+    code, relay = run_late(setup, [(three_hours, took(60, "<run>true</run>")), (90, took(90, "<run>true</run>")), (30, took(30, "<done/>"))],
+                           "--minutes", "10", "--handover-seconds", "20000")
+    assert code == 0
+    log = events(setup)
+    assert [(e["event"], e["t"]) for e in log] == [
+        ("start", 0.0), ("answer", 60.0), ("results", 60.0), ("answer", 150.0), ("results", 150.0), ("answer", 180.0), ("done", 180.0), ("end", 180.0)]
+    assert [e["unanswered"] for e in log if e["event"] == "answer"] == [three_hours - 60, 0.0, 0.0]
+    assert (log[-1]["why"], log[-1]["minutes"]) == ("done", 3.0)
+    assert "minutes left: 9)" in relay.requests[1]["messages"][-1]["content"]
+
+
+@WAITING
+def test_a_wait_with_no_answer_at_all_is_taken_off_too(setup):
+    code, _ = run_late(setup, [(4000, None), (30, took(30, "<done/>"))], "--minutes", "10")
+    assert code == 0
+    log = events(setup)
+    assert [(e["event"], e["t"]) for e in log] == [("start", 0.0), ("error", 0.0), ("answer", 30.0), ("done", 30.0), ("end", 30.0)]
+    assert log[1]["unanswered"] == 4000.0
+
+
+@WAITING
+def test_a_refusal_of_claudes_counts_for_as_long_as_it_took(setup):
+    code, _ = run_late(setup, [(500, {"error": "Claude's API refused the turn (HTTP 529): overloaded", "seconds": 20}), (5, took(5, "<done/>"))])
+    assert code == 0
+    assert [(e["event"], e["t"], e.get("unanswered")) for e in events(setup)[1:3]] == [("error", 20.0, 480.0), ("answer", 25.0, 0.0)]
+
+
+@WAITING
+def test_nothing_is_taken_off_for_a_relay_that_does_not_say_how_long_claude_took(setup):
+    code, _ = run_late(setup, [(100, said("<done/>"))])
+    assert code == 0
+    assert (events(setup)[1]["t"], events(setup)[1]["unanswered"]) == (100.0, 0.0)

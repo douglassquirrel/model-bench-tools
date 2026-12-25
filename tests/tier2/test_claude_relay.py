@@ -3,6 +3,7 @@ server-run, its server a folder) and for Claude's API (on 127.0.0.1), and its wa
 (PLAN.md, "The Claude reference attempt", step 2b; Settled 30). Requests, replies and the key are
 invented."""
 
+import fcntl
 import http.server
 import json
 import os
@@ -15,6 +16,8 @@ import pytest
 
 from modelbenchtools import relay
 from modelbenchtools.relay import main
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -108,6 +111,7 @@ def ticks():
         return now[0]
     return clock
 
+@WAITING
 def test_each_request_is_asked_of_claude_and_answered_until_the_attempt_ends(bench, api, capsys):
     address, _got, replies, steps = api
     put(bench, 1)
@@ -115,7 +119,7 @@ def test_each_request_is_asked_of_claude_and_answered_until_the_attempt_ends(ben
     steps += [then_put(2), ended]
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert answer(bench, 1) == {"text": "<run>ls</run>", "reasoning": "", "usage": USAGE,
-                                "finish": "stop"}
+                                "finish": "stop", "seconds": 2.0}
     assert answer(bench, 2)["text"] == "<done/>"
     assert sorted(os.listdir(server(bench))) == ["answer-1.json", "answer-2.json", "ended",
                                                  "request-1.json", "request-2.json"]
@@ -173,6 +177,7 @@ def test_the_budget_reached_during_the_attempt_stops_it_at_the_next_turn(bench, 
     assert answer(bench, 2) == {"stop": "the budget of USD 10 is reached (USD 12.00 spent)"}
     assert log(bench)[-1] == {"event": "stop", "request": 2, "spent_usd": 12.0}
 
+@WAITING
 def test_a_claude_error_is_handed_back_as_an_error_and_the_relay_goes_on(bench, api):
     address, _, replies, steps = api
     put(bench, 1)
@@ -180,7 +185,7 @@ def test_a_claude_error_is_handed_back_as_an_error_and_the_relay_goes_on(bench, 
     steps += [then_put(2), ended]
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert answer(bench, 1) == {"error": "Claude's API refused the turn (HTTP 529, "
-                                         "overloaded_error): Overloaded"}
+                                         "overloaded_error): Overloaded", "seconds": 2.0}
     assert answer(bench, 2)["finish"] == "stop"
     assert log(bench)[1] == {"event": "error", "request": 1,
                              "error": "Claude's API refused the turn (HTTP 529, overloaded_error): "
@@ -371,10 +376,11 @@ def test_a_log_that_is_a_folder_is_refused(bench, api, capsys):
         "(JSON lines, only added).\n")
 
 
-def test_blank_lines_and_lines_without_a_total_are_passed_over_in_the_log(bench, api, capsys):
+@WAITING
+def test_blank_lines_and_lines_without_a_cost_are_passed_over_in_the_log(bench, api, capsys):
     address, _, _, _steps = api
     (bench / "relay.jsonl").write_text(
-        '{"event": "turn", "spent_usd": 0.5}\n\n{"event": "start", "model": "x"}\n')
+        '{"event": "turn", "cost_usd": 0.5}\n\n{"event": "start", "model": "x"}\n')
     put(bench, 1)
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert "(USD 0.50 spent before)" in capsys.readouterr().out.splitlines()[0]
@@ -437,3 +443,82 @@ def test_server_run_is_run_as_the_account_the_settings_name(bench, api):
     for call in calls:
         assert call.splitlines()[:5] == ["--settings", "/invented/servers.conf", "--server", "gex",
                                          "--run-as"] and call.splitlines()[5] == "miao"
+
+
+# --- One relay at a time, and no answer paid for twice (PLAN.md, "One relay at a time for Claude's attempt") ---
+
+
+
+@WAITING
+def test_what_was_spent_is_every_turns_cost_and_not_the_last_sum(bench, api, capsys):
+    """As two relays at once left it, each with a sum of its own."""
+    address, _, _, _ = api
+    lines = [("turn", 1.5, 1.5), ("turn", 1.25, 1.25), ("turn", 0.5, 2.0)]
+    (bench / "relay.jsonl").write_text("".join(
+        json.dumps({"event": event, "request": 1, "cost_usd": cost, "spent_usd": spent}) + "\n" for event, cost, spent in lines))
+    assert main(arguments(bench, address, "--dry-run"), clock=ticks(), sleep=lambda s: None) == 0
+    assert "budget USD 20 (USD 3.25 spent before)" in capsys.readouterr().out
+
+
+@WAITING
+@pytest.mark.parametrize("more", [[], ["--dry-run"]])
+def test_a_second_relay_on_the_same_log_is_refused_and_asks_nothing(bench, api, capsys, more):
+    address, got, _, _ = api
+    put(bench, 1)
+    (bench / "relay.jsonl").write_text("")
+    with open(bench / "relay.jsonl", encoding="utf-8") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert main(arguments(bench, address, *more), clock=ticks(), sleep=lambda s: None) == 32
+    assert capsys.readouterr() == ("", (
+        f"claude-relay: another claude-relay is at work with the log {bench / 'relay.jsonl'}: two would ask Claude everything twice, and each turn would "
+        "be paid for twice. Wait until it ends, or stop it (pgrep -fl claude-relay shows it).\n"))
+    assert got == [] and not (bench / "stub" / "calls.log").exists()
+
+
+def lose_the_server_on_the_answer(bench, api):
+    """A relay that asked Claude and then could not write the answer on the server."""
+    address, got, replies, steps = api
+    put(bench, 1)
+    replies.append(reply("<run>ls</run>"))
+    steps.append(lambda tmp_path: (tmp_path / "stub" / "server-run-fails").write_text("6"))
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 23
+    assert len(got) == 1 and not (server(bench) / "answer-1.json").exists()
+
+
+@WAITING
+@pytest.mark.parametrize("request_now", [1, 2])
+def test_an_answer_that_could_not_be_handed_over_is_kept_and_not_bought_again(bench, api, capsys, request_now):
+    """2: the attempt gave up waiting for the first, and asked the same again."""
+    lose_the_server_on_the_answer(bench, api)
+    address, got, _, _ = api
+    if request_now == 2:
+        put(bench, 2)
+    capsys.readouterr()
+    assert main(arguments(bench, address, budget="0.01"), clock=ticks(), sleep=lambda s: ended(bench)) == 0
+    assert len(got) == 1
+    assert answer(bench, request_now) == {"text": "<run>ls</run>", "reasoning": "", "usage": USAGE, "finish": "stop", "seconds": 2.0}
+    assert f"request {request_now}: answered with what Claude said before the server was lost; nothing asked\n" in capsys.readouterr().out
+    assert [(line["event"], line.get("request")) for line in log(bench) if line["event"] != "start"] == [
+        ("turn", 1), ("kept answer", request_now), ("ended", None)]
+    assert sorted(path.name for path in bench.glob("relay.jsonl*")) == ["relay.jsonl"]
+
+
+def test_a_kept_answer_is_not_given_to_another_question(bench, api):
+    lose_the_server_on_the_answer(bench, api)
+    address, got, replies, _ = api
+    put(bench, 2, {**TURN, "messages": [*TURN["messages"], {"role": "assistant", "content": "x"}, {"role": "user", "content": "go on"}]})
+    replies.append(reply("<done/>"))
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert len(got) == 2 and answer(bench, 2)["text"] == "<done/>"
+    assert sorted(path.name for path in bench.glob("relay.jsonl*")) == ["relay.jsonl"]
+
+
+@WAITING
+def test_a_log_in_a_folder_that_is_not_there_is_a_plain_message(bench, api, capsys):
+    address, got, _, _ = api
+    argv = arguments(bench, address)
+    argv[argv.index("--log") + 1] = str(bench / "none" / "relay.jsonl")
+    assert main(argv, clock=ticks(), sleep=lambda s: None) == 2
+    assert capsys.readouterr().err == (f"claude-relay: --log {bench / 'none' / 'relay.jsonl'} cannot be written (No such file or directory): name a file "
+                                       "in a folder that is there.\n")
+    assert got == []

@@ -3,7 +3,8 @@
 # "$ROUND_STUB/calls.log", one a line, after a line "--- server-job". A file "$ROUND_STUB/job-VERB-exit" makes that verb fail with the code it holds.
 #   start ... -- COMMAND: COMMAND is an attempt line, done at once by attempt-stand-in; its exit is kept for wait.
 #   status: "$ROUND_STUB/job-status.json", or exit 242 (no run of that name) if there is none.
-#   wait: with "$ROUND_STUB/job-log-ends" (a server path) that log gets its end now, as of a run that went on meanwhile; then the run's exit.
+#   wait: its process number goes to "$ROUND_STUB/job-wait-pid". With "$ROUND_STUB/job-waits-for", holding the name of a file there, it waits until that
+#   file is made. Then, with "$ROUND_STUB/job-log-ends" (a server path) that log gets its end now, as of a run that went on meanwhile; then the run's exit.
 stub=${ROUND_STUB:?ROUND_STUB is not set}
 echo "--- server-job" >> "$stub/calls.log"
 for word in "$@"; do printf '%s\n' "$word" >> "$stub/calls.log"; done
@@ -28,6 +29,14 @@ case $verb in
     [ -f "$stub/job-status.json" ] || { echo "server-job: no run of that name" >&2; exit 242; }
     cat "$stub/job-status.json" ;;
   wait)
+    echo "$$" > "$stub/job-wait-pid"
+    if [ -f "$stub/job-waits-for" ]; then
+      tries=0
+      until [ -e "$stub/$(cat "$stub/job-waits-for")" ]; do
+        tries=$((tries+1)); [ "$tries" -le 200 ] || { echo "server-job: the stand-in waited 10 seconds" >&2; exit 9; }
+        sleep 0.05
+      done
+    fi
     if [ -f "$stub/job-log-ends" ]; then
       echo '{"t": 60.0, "event": "end", "why": "done", "turn": 2, "minutes": 1.0}' >> "$stub/server$(cat "$stub/job-log-ends")"
       exit 0

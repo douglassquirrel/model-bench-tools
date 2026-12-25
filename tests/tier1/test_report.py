@@ -155,3 +155,15 @@ def test_a_model_that_was_told_of_every_cut_is_said_so():
     assert "; answers cut at the length limit 1 of 2, each told so." in "\n".join(section("N", events))
     events[1]["finish"] = "stop"
     assert "; answers cut at the length limit 0 of 2." in "\n".join(section("N", events))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_waits_of_a_minute_and_more_that_were_left_out_of_the_minutes_are_said_together():
+    events = log({**answer(1), "unanswered": 7140.0}, {"t": 1.0, "event": "error", "turn": 2, "error": "none", "unanswered": 3600.0},
+                 {**answer(2), "unanswered": 59.0}, results(2, "x"))
+    assert section("C", events)[3] == "- Left out of its minutes: 179 min in which nobody answered it."
+
+
+def test_short_waits_are_not_said():
+    events = log({**answer(1), "unanswered": 59.0}, {**answer(2), "unanswered": 2.0}, results(2, "x"))
+    assert "Left out" not in "\n".join(section("C", events))

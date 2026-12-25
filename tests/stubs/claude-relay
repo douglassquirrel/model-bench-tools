@@ -1,12 +1,30 @@
 #!/bin/sh
 # A stand-in for claude-relay, for round's tests (PLAN.md, "The Claude reference attempt", step 2c). The
 # test's folder is ROUND_STUB. Its arguments go to "$ROUND_STUB/relay.log", one a line (a file of its own:
-# it runs beside the card job). With "$ROUND_STUB/relay-sleep" it sleeps that many seconds first; with
-# "$ROUND_STUB/relay-exit" it exits with the code it holds.
+# it runs beside the server's job), its process number to "$ROUND_STUB/relay-pid".
+#   relay-exits: a code for each start, one a line, each taken once: the relay ends with it at once.
+#   relay-sleep: it sleeps that many seconds.   relay-exit: it ends with that code.
+#   When it ends well it makes "$ROUND_STUB/relay-ended-well".
+# With --dry-run it only writes its arguments to "$ROUND_STUB/relay-dry.log", and is refused with the code in
+# "$ROUND_STUB/relay-dry-exit".
 stub=${ROUND_STUB:?ROUND_STUB is not set}
+for last in "$@"; do :; done
+if [ "$last" = --dry-run ]; then
+  for word in "$@"; do printf '%s\n' "$word"; done > "$stub/relay-dry.log"
+  [ -f "$stub/relay-dry-exit" ] || { echo "claude-relay: dry run: nothing asked or written."; exit 0; }
+  echo "claude-relay: the stand-in was told to refuse" >&2
+  exit "$(cat "$stub/relay-dry-exit")"
+fi
 : > "$stub/relay.log"
 for word in "$@"; do printf '%s\n' "$word" >> "$stub/relay.log"; done
+echo "$$" > "$stub/relay-pid"
 echo "claude-relay: the stand-in started"
+if [ -s "$stub/relay-exits" ]; then
+  code=$(head -n 1 "$stub/relay-exits")
+  sed 1d "$stub/relay-exits" > "$stub/relay-exits.left" && mv "$stub/relay-exits.left" "$stub/relay-exits"
+  echo "claude-relay: the stand-in ends with $code"
+  exit "$code"
+fi
 if [ -f "$stub/relay-sleep" ]; then sleep "$(cat "$stub/relay-sleep")"; fi
 if [ -f "$stub/relay-exit" ]; then exit "$(cat "$stub/relay-exit")"; fi
-exit 0
+: > "$stub/relay-ended-well"
