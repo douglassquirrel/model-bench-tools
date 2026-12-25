@@ -1693,6 +1693,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   test on a busy machine, never in use. `replay`'s release has changed.
 - 25 December 2026 (gardener's Request 58, point 9): `mark run` and `yardstick` hold their Claudes as `replay` does: no connected tool, none of your settings or CLAUDE.md, and stopped (exit 31) if the first line of the record names more. Before, a marker could have had the
   account's connected tools. `OUT.raw.json` is now always a JSON object a line, as it was with pictures; without them it was one object. To see whether an old marker used a tool: its result's `num_turns` is 1 if it did not.
+- 25 December 2026 (gardener's Request 58, point 8), **safety: install this release on a server before running `attempt` or `round` there again.** A write or edit through a link to a folder is refused when it leads outside the attempt's own folder, or to a given file. Before, only a
+  link to a file was: a model could have a command make a link to a folder outside, and then write or change files there, as the account that ran the job. To see whether one did: look for `ln -s` in the logs' answers.
 
 ## Contributing
 

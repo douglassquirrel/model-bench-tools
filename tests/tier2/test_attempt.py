@@ -150,7 +150,6 @@ def test_a_write_through_a_link_is_refused(setup):
     assert (setup / "task.md").read_text() == TASK
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("act", ['<write path="{}">\nx\n</write>', '<edit path="{}">\n<old>there</old>\n<new>x</new>\n</edit>'])
 @pytest.mark.parametrize("path", ["door/theirs.txt", "door/sub/theirs.txt", "door/new/theirs.txt", "in/../door/theirs.txt"])
 def test_nothing_is_written_or_read_through_a_link_to_a_folder_outside(setup, act, path):
@@ -166,7 +165,6 @@ def test_nothing_is_written_or_read_through_a_link_to_a_folder_outside(setup, ac
     assert not (outside / "new").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("path", ["again/test_given.py", "again/again/test_given.py"])
 def test_a_given_file_is_not_changed_through_a_link_to_its_own_folder(setup, path):
     given = setup / "given"

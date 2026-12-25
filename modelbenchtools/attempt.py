@@ -300,12 +300,18 @@ class _Run:
         self.log_file.flush()
 
     def safe(self, path):
+        """The real path of a file the model may write or edit. We do that ourselves, outside the sandbox, so a link the model has made, to a file
+        or to a folder on the way, must not lead out of its folder or to a given file."""
+        own = os.path.realpath(self.folder)
         full = os.path.normpath(os.path.join(self.folder, path))
         if not full.startswith(self.folder + "/") or os.path.islink(full):
             raise ValueError("outside the folder: " + path)
-        if os.path.relpath(full, self.folder) in self.given:
+        real = os.path.join(os.path.realpath(os.path.dirname(full)), os.path.basename(full))
+        if not real.startswith(own + "/"):
+            raise ValueError("outside the folder: " + path)
+        if os.path.relpath(real, own) in self.given:
             raise ValueError(path + " was given and cannot be changed")
-        return full
+        return real
 
     def sandbox(self, command):
         path = (self.settings["CHECKERS"] + ":" if self.a.checkers else "") + "/usr/bin:/bin"
