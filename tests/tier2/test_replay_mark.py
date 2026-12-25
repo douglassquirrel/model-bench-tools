@@ -486,7 +486,6 @@ def what_there_is(work):
                   for part in ("arrived", "faults") for path in sorted((work / part).rglob("*")) if path.is_file()}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, monkeypatch):
     from types import SimpleNamespace
 

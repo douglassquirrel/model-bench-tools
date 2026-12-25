@@ -92,6 +92,22 @@ def _services(server):
                         25) from None
 
 
+# The projects whose releases on the server have a say in a coder's answer: how it is asked, how its model is served, whose turn it is.
+HAVE_A_SAY = ("in-house-tools", "model-manager-tools", "server-tools")
+# Run there by sh, the folder the releases are in as $1 and the projects after it: "PROJECT releases/RELEASE", a line each that is there.
+ASKS_RELEASES = ('cd "$1" || exit; shift; for name in "$@"; do [ -L "$name/current" ] && echo "$name $(readlink "$name/current")"; '
+                 'done; :')
+
+
+def releases_there(server):
+    """{project: its release on the server}, or None if the server does not say: a reader is told then that they are not known."""
+    code, said = server.call("server-run", "--timeout", "120s", "--args", "sh", "-c", ASKS_RELEASES, "sh", os.path.dirname(server.folder),
+                             *HAVE_A_SAY)
+    found = dict(line.split(" ", 1) for line in said.splitlines() if " " in line)
+    there = {name: os.path.basename(found[name]) for name in HAVE_A_SAY if name in found}
+    return there if code == 0 and there else None
+
+
 def check_server(server, replay):
     """The server marks as this checkout does, and has each chosen coder's service."""
     server.check("run", EveryTask(replay.tasks))

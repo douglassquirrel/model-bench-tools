@@ -100,11 +100,13 @@ def prepare_mend(answers, number, asked):
     shutil.copyfile(_module_to_mend(answers, number, asked), target)
 
 
-def _run(line, copy, said):
-    """lmt-code's exit. Its words go to the file said. Stopped here, it is stopped too; a job it has begun goes on on the server."""
+@contextlib.contextmanager
+def _begun(line, copy, said):
+    """lmt-code begun; gives what waits for its exit. Its words go to the file said. Left before it has ended, it is stopped; a job it has begun goes
+    on on the server."""
     with open(said, "xb") as handle, running(line, its_children_too=False, cwd=copy, stdin=subprocess.DEVNULL, stdout=handle,
                                              stderr=subprocess.STDOUT) as process:
-        return process.wait()
+        yield process.wait
 
 
 def _lines(path):
@@ -167,15 +169,22 @@ def _last_words(said):
     return f": {found[-1][:300]}" if found else ""
 
 
-def ask(answers, number, copy, said):
-    """Asks for the first answer (number 0) or a mend, in copy, which is a checkout already; the changed module is put in copy. said: the
-    file lmt-code's words go to."""
-    line = answers.coder(number)
-    out, module = answers.coder_out, answers.past.task.may_change[0]
-    record = os.path.join(out, "record.jsonl")
-    before = len(_lines(record))
-    code = _run(line, copy, said)
-    every = _lines(record)
+def _record(answers):
+    return _lines(os.path.join(answers.coder_out, "record.jsonl"))
+
+
+@contextlib.contextmanager
+def asking(answers, number, copy, said):
+    """The first answer (number 0) or a mend asked for, in copy, which is a checkout already; gives what waits for it, puts the changed module in
+    copy and says how it Ended. said: the file lmt-code's words go to."""
+    before = len(_record(answers))
+    with _begun(answers.coder(number), copy, said) as wait:
+        yield lambda: _ended(answers, number, copy, said, before, wait())
+
+
+def _ended(answers, number, copy, said, before, code):
+    """before: how many lines lmt-code's record had when it was begun; code: its exit."""
+    out, module, every = answers.coder_out, answers.past.task.may_change[0], _record(answers)
     new, asked = every[before:], [each for each in every if each.get("round") == number + 1 and each.get("step") in ("write", "mend")]
     limit = answers.maker.limit_seconds
     last = asked[-1] if asked else {}

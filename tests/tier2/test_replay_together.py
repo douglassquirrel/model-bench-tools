@@ -60,7 +60,6 @@ def card(bench):
     return float(card_seconds(str(bench.work)).spent)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_all_first_answers_are_asked_for_before_any_is_waited_for(bench, capsys):
     coder_will(bench, 1)
     coder_will(bench, 2)
@@ -73,7 +72,6 @@ def test_all_first_answers_are_asked_for_before_any_is_waited_for(bench, capsys)
     assert [step["passes"] for step in steps(bench, "mark")] == [True, True]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_mends_of_a_round_are_asked_for_together_too_and_only_those_that_are_due(bench):
     make_past_task(bench.folder / "tasks" / "jam-pots")
     conf(bench, MENDS="2")
@@ -97,7 +95,6 @@ def test_an_answer_that_cannot_be_used_does_not_hold_up_the_others(bench):
     assert bench.marked == [("jam-lids", "A"), ("jam-jars", "B")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_as_many_are_begun_as_the_ceiling_has_room_for_and_the_others_after_them(bench):
     make_past_task(bench.folder / "tasks" / "jam-pots")
     conf(bench, CARD_SECONDS_CEILING="1300")
@@ -120,7 +117,6 @@ def test_half_the_ceiling_is_looked_at_before_the_next_ones_are_begun(bench, cap
     assert go(bench, "--past-half") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_they_are_begun_some_seconds_apart(bench, monkeypatch):
     from modelbenchtools import replayrun
 
@@ -137,7 +133,6 @@ def test_they_are_begun_some_seconds_apart(bench, monkeypatch):
     assert paused == [2]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("signal, code", [("INT", 130), ("TERM", 143), ("HUP", 129)])
 def test_stopped_with_all_of_them_begun_none_is_left_and_the_next_run_asks_again(bench, capsys, signal, code):
     coder_will(bench, 1)
@@ -155,7 +150,6 @@ def test_stopped_with_all_of_them_begun_none_is_left_and_the_next_run_asks_again
     assert coder_runs(bench) == 4 and [step["asked"] for step in steps(bench)] == [2, 2]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_one_that_answered_is_on_record_though_two_before_it_ended_badly(bench, capsys):
     make_past_task(bench.folder / "tasks" / "jam-pots")
     for number in (1, 2):
@@ -166,7 +160,6 @@ def test_every_one_that_answered_is_on_record_though_two_before_it_ended_badly(b
     assert [step["task"] for step in steps(bench)] == ["jam-pots"] and bench.marked == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_that_cannot_be_begun_lets_the_others_come_home_first(bench, monkeypatch, capsys):
     from modelbenchtools import replaycoder
     from modelbenchtools.errors import ExamError
@@ -186,7 +179,6 @@ def test_one_that_cannot_be_begun_lets_the_others_come_home_first(bench, monkeyp
     assert [(step["task"], step["together"]) for step in steps(bench)] == [("jam-jars", 1)] and coder_runs(bench) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_releases_on_the_server_are_asked_before_each_round_and_kept_with_each_answer(bench, monkeypatch):
     installed(bench, in_house_tools="aaa111", model_manager_tools="bbb222", server_tools="ccc333", film_tools="ddd444")
     conf(bench, MENDS="1")
@@ -201,7 +193,6 @@ def test_the_releases_on_the_server_are_asked_before_each_round_and_kept_with_ea
     assert asked[0][-5:] == ["sh", "/data/work", "in-house-tools", "model-manager-tools", "server-tools"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("before", ["nothing installed", "not reached"])
 def test_a_server_that_does_not_say_its_releases_stops_nothing(bench, monkeypatch, before):
     if before == "not reached":
@@ -215,7 +206,6 @@ def test_a_server_that_does_not_say_its_releases_stops_nothing(bench, monkeypatc
     assert [step["server"] for step in steps(bench)] == [None, None]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_how_many_jobs_stand_in_the_queue_at_once_and_the_limit_of_each(bench, capsys):
     assert bench.dry() == 0
     assert ("\nflash: the answers of a round are asked for together, at most 2 jobs at once in the card's queue, each of at most 9m\n"
@@ -234,7 +224,6 @@ def table(bench, capsys, *arguments):
     return capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_table_says_that_they_were_asked_for_together_and_what_was_on_the_server(bench, capsys):
     installed(bench, in_house_tools="aaa111", model_manager_tools="bbb222", server_tools="ccc333")
     conf(bench, MENDS="1")
@@ -257,7 +246,6 @@ def test_the_table_says_that_they_were_asked_for_together_and_what_was_on_the_se
         {"from": {"maker": "flash", "round": 1, "task": "jam-jars"}, "releases": {**RELEASES, "server-tools": "eee555"}}]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_table_says_of_answers_from_before_that_they_were_asked_for_one_by_one(bench, capsys):
     coder_will(bench, 1)
     coder_will(bench, 2)
@@ -271,7 +259,6 @@ def test_the_table_says_of_answers_from_before_that_they_were_asked_for_one_by_o
     assert "The releases on the server" not in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_table_says_when_the_releases_are_not_known(bench, capsys):
     coder_will(bench, 1)
     coder_will(bench, 2)

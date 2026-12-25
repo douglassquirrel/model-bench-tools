@@ -51,7 +51,6 @@ def seen(bench, name, number):
     return (bench.stub / f"coder-{name}-{number}.log").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_is_asked_each_task_once_and_the_claudes_after_it(bench, capsys):
     for number in (1, 2):
         coder_will(bench, number)
@@ -109,7 +108,6 @@ def test_a_checkout_that_cannot_be_made_is_said_plainly_and_nothing_is_asked(ben
     assert coder_runs(bench) == 0 and card(bench) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_kept_of_an_answer_comes_from_lmt_codes_own_record(bench):
     coder_will(bench, 1, undefined=["pots (line 9)"], exit_code=27)
     assert ask(bench, "--tasks", "jam-jars") == 0
@@ -214,6 +212,7 @@ def test_a_job_whose_time_lmt_code_did_not_see_counts_its_whole_limit_and_says_s
 def test_a_job_whose_end_was_not_seen_counts_its_whole_limit_and_the_ceiling_stops_there(bench, capsys, code):
     write_conf(bench.folder, MENDS="0", CARD_SECONDS_CEILING="1080")
     coder_will(bench, 1, module=None, exit_code=code, ran_s=None, answer_s=0.0, usable=False)
+    assert ask(bench, "--tasks", "jam-jars") == 26
     assert ask(bench) == 29
     assert card(bench) == 540 and coder_runs(bench) == 1
     assert "half of CARD_SECONDS_CEILING is used (540 seconds of 1080)" in capsys.readouterr().err
@@ -246,6 +245,7 @@ def test_a_second_asking_that_is_lost_counts_its_limit_on_top_of_the_first(bench
 def test_the_ceiling_stops_at_a_second_asking_that_is_lost(bench, capsys):
     write_conf(bench.folder, CARD_SECONDS_CEILING="1164")
     a_first_asking(bench, 17)
+    assert ask(bench, "--past-half", "--tasks", "jam-jars") == 26
     assert ask(bench, "--past-half") == 30
     assert "624 seconds of the card are used, and the next job may take 540" in capsys.readouterr().err
     assert coder_runs(bench) == 1
@@ -336,7 +336,6 @@ def test_a_run_that_is_stopped_leaves_no_lmt_code_and_no_copy_and_carries_on(ben
     assert ask(bench, "--tasks", "jam-jars") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mend_is_asked_with_the_faults_and_read_from_its_own_round(bench):
     from modelbenchtools import replaycoder
     from modelbenchtools.replaycommands import Answers

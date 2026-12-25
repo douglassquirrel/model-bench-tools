@@ -46,6 +46,7 @@ def test_a_dry_run_says_what_there_is_to_do(bench, capsys):
         "at most 2 mends: at most 12 answers, each marked on the server\n"
         "Claude: at most 6 calls, USD 3.00 if each spent its whole cap; the ceiling is USD 5.00\n"
         "the card: the ceiling is 3600 seconds\n"
+        "flash: the answers of a round are asked for together, at most 2 jobs at once in the card's queue, each of at most 9m\n"
         f"releases: this checkout {ours}, in-house-tools f0968251aa00, Claude Code 2.1.332 (Claude Code)\n"
         "done already: nothing\n")
     assert out.endswith("the same for 1 more task: jam-lids\nnothing was asked, sent or written (a dry run)\n")

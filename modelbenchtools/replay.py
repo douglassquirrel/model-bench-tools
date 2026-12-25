@@ -29,6 +29,9 @@ from modelbenchtools.replaytable import table
 from modelbenchtools.replaytask import make_tasks
 from modelbenchtools.stopping import Stopped, stoppable
 
+# The longest limit that card counts as a short job, unless its settings say another (SHORT in card.conf, server-tools' README).
+SHORT_JOB_SECONDS = 1800
+
 # What may stand in FOLDER's place, and then takes only a WORK.
 READERS = ("table", "diffs")
 # And this one, which makes a replay's tasks and has no WORK.
@@ -126,6 +129,12 @@ def _say_done(replay, work):
         print(f"the card so far: {_count(int(card.spent), 'second')} in {_count(card.calls, 'call')}")
 
 
+def _say_how_a_coder_is_asked(maker, at_once):
+    long = "; over 30 minutes is a long job where card's settings are the usual ones, and every short one goes before it"
+    print(f"{maker.name}: the answers of a round are asked for together, at most {_count(at_once, 'job')} at once in the card's queue, each of at "
+          f"most {maker.limit}" + (long if maker.limit_seconds > SHORT_JOB_SECONDS else ""))
+
+
 def _say_what_there_is(replay, found, work):
     conf, makers, tasks = replay.conf, replay.makers, replay.tasks
     print(f"{_count(len(tasks), 'task')}, {'each ' if len(tasks) > 1 else ''}proven: "
@@ -142,6 +151,9 @@ def _say_what_there_is(replay, found, work):
               f"is USD {conf.usd_ceiling:.2f}")
     if len(claudes) < len(makers):
         print(f"the card: the ceiling is {_count(conf.card_seconds_ceiling, 'second')}")
+        for maker in makers:
+            if maker.kind == CODER:
+                _say_how_a_coder_is_asked(maker, min(len(tasks), conf.card_seconds_ceiling // maker.limit_seconds))
     print("releases: " + ", ".join(f"{name} {release}" for name, release in found.items()))
     _say_done(replay, work)
 
@@ -184,7 +196,7 @@ def _run(replay, found, work, server, home, arguments, now, call_seconds):
     try:
         with only_run(work):
             begin(work, as_begun(replay, found), now().strftime("%Y-%m-%dT%H:%M:%SZ"))
-            run(replay, server.machine, work, home, now, arguments.past_half, call_seconds)
+            run(replay, server, work, home, now, arguments.past_half, call_seconds)
     except OSError as error:
         raise ExamError(f"cannot write {error.filename}: {error.strerror}.", 2) from None
 

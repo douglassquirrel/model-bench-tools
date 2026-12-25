@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import itertools
 import os
 import time
 from dataclasses import dataclass, field
@@ -11,17 +12,21 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Callable
 
-from modelbenchtools import replayclaude, replaycoder, replaymark
+from modelbenchtools import replayclaude, replaycoder, replaymark, replayserver
 from modelbenchtools.errors import ExamError
 from modelbenchtools.headless import CALL_SECONDS
+from modelbenchtools.onserver import _Server
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
 from modelbenchtools.replaycopy import changes, fresh_copy, lay_over, put_in_place
 from modelbenchtools.replayfolder import Replay
 from modelbenchtools.replaymoney import Money, card_seconds
 from modelbenchtools.replaysteps import ASK, LOCK, MARK, Record, in_order
-from modelbenchtools.roundconf import Machine
 from modelbenchtools.stopping import Stopped
+
+# Between the beginnings of two of a coder's jobs: a server takes only so many new connections at once, and its card takes jobs in the order they come.
+SECONDS_APART = 2
+pause = time.sleep
 
 
 @contextlib.contextmanager
@@ -61,7 +66,7 @@ class Taken:
 @dataclass
 class Run:
     replay: Replay
-    machine: Machine
+    server: _Server
     work: str
     home: str
     now: Callable[[], datetime]
@@ -121,24 +126,27 @@ class Run:
                      {"asked": times, "seconds": ended.seconds, "sent": answers.claude(OWN_CLAUDE_MD if own else ""),
                       "record": kept + ".jsonl", **replayclaude.of_the_record(ended)})
 
+    @contextlib.contextmanager
     def _coder(self, who, answers, copy, number):
+        """The coder asked, in copy; gives what waits for its answer and says what the call gave."""
         maker, past = answers.maker, answers.past
-        try:
-            replaycoder.make_checkout(copy)
-        except ExamError as error:
-            raise ExamError(f"{who}: {error.message}", error.code) from None
         call = self.card.begin(maker.name, number, past.name, str(maker.limit_seconds))
         times = self.card.times(maker.name, number, past.name)
         said, began = self._kept_at(answers, f"{past.name}-{number}-call-{times}.txt"), time.monotonic()
-        ended = replaycoder.ask(answers, number, copy, os.path.join(self.work, said))
-        seconds = round(time.monotonic() - began, 3)
-        self.card.end(call, ended.card)
-        waited, unknown = ended.kept["waited"], ended.kept["counted_at_limit"]
-        return Taken(ended.problem, False, ended.unusable, f"{int(self.card.cost_of(call))} seconds of the card"
-                     + (f" ({int(waited)} waiting for it)" if waited is not None else "")
-                     + (" (its whole limit, since what it ran is not known)" if unknown else ""),
-                     {"asked": times, "seconds": seconds, "asked_in": past.coder_format, "sent": answers.coder(number),
-                      "record": os.path.join("answers", maker.name, past.name, "record.jsonl"), **ended.kept})
+
+        def taken():
+            ended = wait()
+            seconds = round(time.monotonic() - began, 3)
+            self.card.end(call, ended.card)
+            waited, unknown = ended.kept["waited"], ended.kept["counted_at_limit"]
+            return Taken(ended.problem, False, ended.unusable, f"{int(self.card.cost_of(call))} seconds of the card"
+                         + (f" ({int(waited)} waiting for it)" if waited is not None else "")
+                         + (" (its whole limit, since what it ran is not known)" if unknown else ""),
+                         {"asked": times, "seconds": seconds, "asked_in": past.coder_format, "sent": answers.coder(number),
+                          "record": os.path.join("answers", maker.name, past.name, "record.jsonl"), **ended.kept})
+
+        with replaycoder.asking(answers, number, copy, os.path.join(self.work, said)) as wait:
+            yield taken
 
     def _stamp(self):
         return self.now().strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -156,32 +164,84 @@ class Run:
             lay_over(copy, os.path.join(self.work, "arrived", step.task), answers.letter(number - 1), answers.past.task.may_change)
         return replaymark.write_faults(answers, number, self.replay.texts["mend.md"], asked[-1], marked)
 
-    def _ask(self, who, step, answers):
+    def _ask_claude(self, step):
         """The answer asked for, taken from the copy and on record. How the call went."""
-        past, letter = answers.past, answers.letter(step.round)
+        who, answers = self._who(step), self._answers(step)
+        self._check_money(answers.maker)
+        print(f"{who}: asking", flush=True)
         start, began = self._stamp(), time.monotonic()
-        with fresh_copy(past.task) as copy:
+        with fresh_copy(answers.past.task) as copy:
             faults = self._before(step, answers, copy)
-            prepared = time.monotonic()
-            taken = (self._coder(who, answers, copy, step.round) if answers.maker.kind == CODER else
-                     self._claude(who, answers, copy, step.round, faults))
-            if taken.problem:
-                print(f"{who}: not done: {taken.problem}", flush=True)
-                return taken
-            answered = time.monotonic()
-            changed, gone = changes(past.task.tree, copy)
-            put_in_place(copy, changed, os.path.join(self.work, "arrived", past.name), letter)
+            kept = {"start": start, "seconds_to_prepare": round(time.monotonic() - began, 3)}
+            return self._take_in(who, step, answers, copy, kept, self._claude(who, answers, copy, step.round, faults))
+
+    def _take_in(self, who, step, answers, copy, kept, taken):
+        """The answer taken from the copy and on record, if there is one. kept: what its step keeps besides what the call gave. How the call went."""
+        if taken.problem:
+            print(f"{who}: not done: {taken.problem}", flush=True)
+            return taken
+        past, letter, answered = answers.past, answers.letter(step.round), time.monotonic()
+        changed, gone = changes(past.task.tree, copy)
+        put_in_place(copy, changed, os.path.join(self.work, "arrived", past.name), letter)
         why = taken.unusable or _why_not_usable(changed, gone, past.task.may_change)
         self.record.add(step, {
-            "letter": letter, "start": start, "seconds_to_prepare": round(prepared - began, 3),
-            "seconds_to_take_in": round(time.monotonic() - answered, 3), **taken.kept, "changed": changed, "gone": gone,
-            "cannot_be_used": why})
+            "letter": letter, **kept, "seconds_to_take_in": round(time.monotonic() - answered, 3), **taken.kept, "changed": changed,
+            "gone": gone, "cannot_be_used": why})
         print(f"{who}: answered, {taken.cost}" + (f", and cannot be used: {why}" if why else f": {', '.join(changed)}"), flush=True)
         return taken
 
-    def _mark(self, who, step, answers):
+    @contextlib.contextmanager
+    def _coder_begun(self, step):
+        """A coder's answer asked for; gives what waits for it and takes it in, told what its step keeps of all that were asked for with it."""
+        who, answers = self._who(step), self._answers(step)
+        print(f"{who}: asking", flush=True)
+        start, began = self._stamp(), time.monotonic()
+        with fresh_copy(answers.past.task) as copy:
+            self._before(step, answers, copy)
+            try:
+                replaycoder.make_checkout(copy)
+            except ExamError as error:
+                raise ExamError(f"{who}: {error.message}", error.code) from None
+            kept = {"start": start, "seconds_to_prepare": round(time.monotonic() - began, 3)}
+            with self._coder(who, answers, copy, step.round) as taken:
+                yield lambda of_all: self._take_in(who, step, answers, copy, {**kept, **of_all}, taken())
+
+    def _ask_batch(self, steps, maker):
+        """The first of these answers asked for, and as many of the others as CARD_SECONDS_CEILING has room for, each at its whole limit; then all are
+        waited for, in the order they were begun. How each call went."""
+        server, problem, begun = replayserver.releases_there(self.server), None, []
+        with contextlib.ExitStack() as jobs:
+            for step in steps:
+                if begun and self.card.spent + maker.limit_seconds > self._ceiling("CARD_SECONDS_CEILING"):
+                    break
+                if begun:
+                    pause(SECONDS_APART)
+                try:
+                    begun.append(jobs.enter_context(self._coder_begun(step)))
+                except ExamError as error:
+                    # Those that are begun come home first.
+                    problem = error
+                    break
+            went = [take_in({"together": len(begun), "server": server}) for take_in in begun]
+        if problem:
+            raise problem
+        return went
+
+    def _ask_together(self, steps):
+        """A coder's answers of one round: their jobs stand side by side in the card's queue, so that its model is loaded once and they wait for their
+        turn once."""
+        while steps:
+            maker = self._answers(steps[0]).maker
+            self._check_money(maker)
+            went = self._ask_batch(steps, maker)
+            for step, each in zip(steps, went):
+                self._count(step, each)
+            steps = steps[len(went):]
+
+    def _mark(self, step):
         """The answer marked on the server, and its marking on record. How that went."""
-        start = self._stamp()
+        who, answers, start = self._who(step), self._answers(step), self._stamp()
+        print(f"{who}: marking", flush=True)
         marked = replaymark.mark(answers, step.round, self.now, self.home)
         stopped = marked.exit in replaymark.STOPPED
         if stopped and marked.problem:
@@ -215,31 +275,32 @@ class Run:
         marked = done.get(step._replace(round=step.round - 1, do=MARK))
         return bool(asked and asked["cannot_be_used"]) or bool(marked and marked["faults"])
 
+    def _answers(self, step):
+        maker, = (each for each in self.replay.makers if each.name == step.maker)
+        past, = (each for each in self.replay.tasks if each.name == step.task)
+        return Answers(self.replay.conf, self.server.machine, self.work, maker, past)
+
+    def _who(self, step):
+        return f"{step.maker} {step.task}" + (f", mend {step.round}" if step.round else "")
+
     def every_step(self):
-        makers = {maker.name: maker for maker in self.replay.makers}
-        tasks = {past.name: past for past in self.replay.tasks}
-        for step in in_order(makers, self.replay.conf.mends, tasks):
-            if not self._is_due(step):
+        kinds = {maker.name: maker.kind for maker in self.replay.makers}
+        steps = in_order(kinds, self.replay.conf.mends, [past.name for past in self.replay.tasks])
+        for (maker, _round, do), round_of_steps in itertools.groupby(steps, key=lambda step: step[:3]):
+            if do == ASK and kinds[maker] == CODER:
+                self._ask_together([step for step in round_of_steps if self._is_due(step)])
                 continue
-            answers = Answers(self.replay.conf, self.machine, self.work, makers[step.maker], tasks[step.task])
-            who = f"{step.maker} {step.task}" + (f", mend {step.round}" if step.round else "")
-            if step.do == ASK:
-                self._check_money(answers.maker)
-                print(f"{who}: asking", flush=True)
-                went = self._ask(who, step, answers)
-            else:
-                print(f"{who}: marking", flush=True)
-                went = self._mark(who, step, answers)
-            self._count(who, step, went)
+            for step in filter(self._is_due, round_of_steps):
+                self._count(step, self._ask_claude(step) if do == ASK else self._mark(step))
         self._say_how_it_went()
 
-    def _count(self, who, step, went):
+    def _count(self, step, went):
         """Notes how a step went; stops the replay at the second in a row, of asking or of marking, that ended badly."""
         if not went.problem:
             self.ended[step.do] += 1
             self.in_a_row[step.do] = 0
             return
-        self.not_done.append(who + (", its marking" if step.do == MARK else ""))
+        self.not_done.append(self._who(step) + (", its marking" if step.do == MARK else ""))
         at_cap = step.do == ASK and went.at_cap
         self.in_a_row[step.do] = 0 if at_cap else self.in_a_row[step.do] + 1
         if self.in_a_row[step.do] == 2:
@@ -264,10 +325,10 @@ class Run:
         print("; ".join(parts))
 
 
-def run(replay, machine, work, home, now, past_half, call_seconds):
+def run(replay, server, work, home, now, past_half, call_seconds):
     """The run itself, WORK being locked and the replay begun there. Raises ExamError, with its exit code, unless all is done."""
     try:
-        Run(replay, machine, work, home, now, past_half, call_seconds).every_step()
+        Run(replay, server, work, home, now, past_half, call_seconds).every_step()
     except Stopped as stopped:
         raise ExamError("stopped; what was done is kept, and a call that was cut counts at its cap: run the same command again to "
                         "carry on.", stopped.code) from None
