@@ -486,13 +486,23 @@ def what_there_is(work):
                   for part in ("arrived", "faults") for path in sorted((work / part).rglob("*")) if path.is_file()}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, monkeypatch):
-    from modelbenchtools import replayclaude, replaycoder, replaymark, replayrun, replaysteps
+    from types import SimpleNamespace
+
+    from modelbenchtools import (
+        replayclaude,
+        replaycoder,
+        replaymark,
+        replayrun,
+        replayserver,
+        replaysteps,
+    )
     from modelbenchtools.replayfolder import read_replay
     from modelbenchtools.roundconf import read_machine
 
     replay = read_replay(str(bench.folder), str(bench.home))
-    machine = read_machine(replay.conf.settings, str(bench.home))
+    server = SimpleNamespace(machine=read_machine(replay.conf.settings, str(bench.home)))
     coder = Coder({"jam-jars": [None, WRONG, GOOD], "jam-lids": [GOOD]})
     claude = Claude({"jam-jars": [FAULTY, {**FAULTY, "jam/other.py": "x"}, RIGHT], "jam-lids": [RIGHT]})
     moments = {"left": None, "seen": 0}
@@ -512,9 +522,16 @@ def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, m
             return found
         return around
 
+    @contextlib.contextmanager
+    def begun(line, copy, said):
+        code = may_be_cut(coder.run)(line, copy, said)
+        yield may_be_cut(lambda: code)
+
+    monkeypatch.setattr(replayrun, "pause", lambda _seconds: None, raising=False)
+    monkeypatch.setattr(replayserver, "releases_there", lambda _server: None)
     monkeypatch.setattr(replaycoder, "make_checkout", lambda copy: None)
     monkeypatch.setattr(os, "fsync", lambda handle: None)
-    monkeypatch.setattr(replaycoder, "_run", may_be_cut(coder.run))
+    monkeypatch.setattr(replaycoder, "_begun", begun)
     monkeypatch.setattr(replayclaude, "ask", may_be_cut(claude.ask))
     monkeypatch.setattr(replaymark, "exam", may_be_cut(replaymark.exam))
     monkeypatch.setattr(replaysteps.Lines, "add", may_be_cut(replaysteps.Lines.add))
@@ -524,7 +541,7 @@ def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, m
         coder.asked, claude.asked = [], []
         work.mkdir(exist_ok=True)
         with pytest.raises(Cut) if cut_at else contextlib.nullcontext():
-            replayrun.run(replay, machine, str(work), str(bench.home), fixed_now, False, 5)
+            replayrun.run(replay, server, str(work), str(bench.home), fixed_now, False, 5)
         return coder.asked, claude.asked
 
     coders, claudes = go(tmp_path / "whole")

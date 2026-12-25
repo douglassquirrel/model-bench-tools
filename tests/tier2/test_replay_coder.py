@@ -51,6 +51,7 @@ def seen(bench, name, number):
     return (bench.stub / f"coder-{name}-{number}.log").read_text(encoding="utf-8")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_is_asked_each_task_once_and_the_claudes_after_it(bench, capsys):
     for number in (1, 2):
         coder_will(bench, number)
@@ -60,7 +61,8 @@ def test_a_coder_is_asked_each_task_once_and_the_claudes_after_it(bench, capsys)
     assert err == ""
     assert [(step["maker"], step["task"], step["letter"]) for step in steps(bench)] == [
         ("flash", "jam-jars", "A"), ("flash", "jam-lids", "A"), ("small", "jam-jars", "D"), ("small", "jam-lids", "D")]
-    assert ("flash jam-jars: asking\nflash jam-jars: answered, 84 seconds of the card (61 waiting for it): jam/spread.py\n") in out
+    assert ("flash jam-jars: asking\nflash jam-lids: asking\nflash jam-jars: answered, 84 seconds of the card (61 waiting for it): "
+            "jam/spread.py\n") in out
     assert out.endswith("4 answers asked for and 4 marked, nothing left to do; USD 0.04 spent in this replay, of at most 5.00; 168 seconds of "
                         "the card, of at most 3600\n")
     assert bench.replay(now=fixed_now) == 0
@@ -107,6 +109,7 @@ def test_a_checkout_that_cannot_be_made_is_said_plainly_and_nothing_is_asked(ben
     assert coder_runs(bench) == 0 and card(bench) == 0
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_kept_of_an_answer_comes_from_lmt_codes_own_record(bench):
     coder_will(bench, 1, undefined=["pots (line 9)"], exit_code=27)
     assert ask(bench, "--tasks", "jam-jars") == 0
@@ -119,6 +122,7 @@ def test_what_is_kept_of_an_answer_comes_from_lmt_codes_own_record(bench):
         "record": "answers/flash/jam-jars/record.jsonl", "model": "flash", "service": "flash-svc",
         "sampling": {"seed": 57, "temperature": 0.6}, "think": False, "format": "marks", "exit": 27, "parses": True,
         "undefined": ["pots (line 9)"], "asked_again_by_lmt_code": False, "waited": 61.5, "ran": 84.2, "answered_in": 80.1, "counted_at_limit": False, "asked_in": "marks",
+        "together": 1, "server": None,
         "tokens": {"input": 1200, "output": 300}, "changed": ["jam/spread.py"], "gone": [], "cannot_be_used": None}
     assert (bench.work / "arrived/jam-jars/A/jam/spread.py").read_text(encoding="utf-8") == GOOD
 
@@ -302,6 +306,7 @@ def test_at_half_of_a_larger_ceiling_it_asks_first(bench, capsys):
     write_conf(bench.folder, CARD_SECONDS_CEILING="1200")
     coder_will(bench, 1, ran_s=600.0)
     coder_will(bench, 2)
+    assert ask(bench, "--tasks", "jam-jars") == 0
     assert ask(bench) == 29
     assert capsys.readouterr().err == ("replay: half of CARD_SECONDS_CEILING is used (600 seconds of 1200), so it stops here and asks: to go "
                                        "on, run the same command with --past-half.\n")
@@ -331,6 +336,7 @@ def test_a_run_that_is_stopped_leaves_no_lmt_code_and_no_copy_and_carries_on(ben
     assert ask(bench, "--tasks", "jam-jars") == 0
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mend_is_asked_with_the_faults_and_read_from_its_own_round(bench):
     from modelbenchtools import replaycoder
     from modelbenchtools.replaycommands import Answers
@@ -344,8 +350,8 @@ def test_a_mend_is_asked_with_the_faults_and_read_from_its_own_round(bench):
     answers = Answers(replay.conf, read_machine(replay.conf.settings, str(bench.home)), str(bench.work), replay.makers[0],
                       replay.tasks[0])
     coder_will(bench, 2, module="x = 2\n", mended=1, ran_s=10.0)
-    with fresh_copy(answers.past.task) as copy:
-        ended = replaycoder.ask(answers, 1, copy, str(bench.work / "said.txt"))
+    with fresh_copy(answers.past.task) as copy, replaycoder.asking(answers, 1, copy, str(bench.work / "said.txt")) as wait:
+        ended = wait()
         with open(os.path.join(copy, "jam", "spread.py"), encoding="utf-8") as handle:
             assert handle.read() == "x = 2\n"
     words = seen(bench, "args", 2).splitlines()

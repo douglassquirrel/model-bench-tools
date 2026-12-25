@@ -4,6 +4,7 @@ a real repository or test bank (CLAUDE.md, rule L1)."""
 import json
 import os
 import shutil
+import time
 
 from conftest import OWN_PLUGINS, STUBS, say_where_the_claude_stand_in_keeps
 from tasks import GOOD, make_task, set_key, write
@@ -78,6 +79,16 @@ class Bench:
     def steer(self, name, text):
         (self.stub / name).write_text(text, encoding="utf-8")
 
+    def until_the_coder_began(self, _seconds):
+        """In place of the pause between two of a coder's jobs: until the stand-in begun last has its number, so that the next one's is the next."""
+        with open(self.work / "card.jsonl", encoding="utf-8") as handle:
+            begun = sum("cap" in json.loads(line) for line in handle)
+        for _try in range(2000):
+            if (self.stub / f"coder-rounds-{begun}.log").exists():
+                return
+            time.sleep(0.005)
+        raise AssertionError(f"the coder's run {begun} never began")
+
     def server(self, **changes):
         from modelbenchtools import about
 
@@ -94,6 +105,8 @@ class Bench:
 
 def make_bench(tmp_path, monkeypatch):
     """A replay in a folder with an awkward name, a stand-in server with the release installed, this machine's settings."""
+    from modelbenchtools import replayrun
+
     stub = tmp_path / "stub"
     installed = stub / ("server" + FOLDER)
     (installed / "current").mkdir(parents=True)
@@ -111,6 +124,7 @@ def make_bench(tmp_path, monkeypatch):
     made.steer("git-head", "f0968251aa00f0968251aa00f0968251aa00f096\n")
     made.steer("services.json", json.dumps(SERVICES))
     made.server()
+    monkeypatch.setattr(replayrun, "pause", made.until_the_coder_began, raising=False)
     return made
 
 # An answer with a fault: its jars come one short.
