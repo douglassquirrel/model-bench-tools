@@ -813,3 +813,87 @@ def test_a_job_card_refused_at_run_is_queued_afresh_not_resumed_when_the_round_i
     assert [call for call in runs if "--resume" in call] == []
     assert [call[1:call.index("run")] for call in runs[1:]] == [RUN_AS] * 2
     assert len(list((bench / "out").glob("SUMS-*.txt"))) == 1
+
+
+# --- an attempt cut short is carried on, never lettered (Request 58, point 1) ---
+
+def the_real_log(tmp_path, answers, **changes):
+    """The lines the real attempt logs when its model gives these answers. changes: to its end event, None taking a field out."""
+    from test_attempt import Clock, Model
+
+    from modelbenchtools.attempt import main as attempt
+
+    here = tmp_path / "a real attempt"
+    here.mkdir()
+    (here / "attempt.conf").write_text(f"BWRAP=/bin/sh\nCHECKERS={here}\nPYTHON_SAID=3.14\n", encoding="utf-8")
+    (here / "task.md").write_text("# Task\n", encoding="utf-8")
+    attempt(["--settings", str(here / "attempt.conf"), "--task", str(here / "task.md"), "--dir", str(here / "work"), "--log",
+             str(here / "log.jsonl"), "--model", "invented/beta", "--endpoint", "http://127.0.0.1:1/v1", "--think", "off"],
+            ask=Model(answers), clock=Clock(0.0), sleep=lambda _seconds: None)
+    events = [json.loads(line) for line in (here / "log.jsonl").read_text(encoding="utf-8").splitlines()][1:]
+    events[-1] = {key: value for key, value in {**events[-1], **changes}.items() if value is not None}
+    return "".join(json.dumps(event) + "\n" for event in events)
+
+
+def will_end(bench, model, text):
+    path = bench / "stub" / f"run-end-{model}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("changes", [{}, {"why": None}])  # the second: an attempt of an earlier release, whose end does not say why
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_attempt_whose_model_was_gone_is_carried_on_and_not_lettered_as_it_was(bench, tmp_path, capsys, changes):
+    gone = will_end(bench, "invented/beta", the_real_log(tmp_path, ['<write path="a">x</write>', OSError("gone")], **changes))
+    exits = fail_run(bench, "invented/beta", 6)
+    assert run(bench) == 27
+    gone.unlink()
+    exits.unlink()
+    capsys.readouterr()
+    assert run(bench) == 0
+    printed = capsys.readouterr().out
+    assert "beta.q4: carrying on on the card from where it got (--resume)\n" in printed
+    assert "ended while round was away" not in printed
+    kept = [json.loads(line) for line in (bench / "work" / "beta.q4" / "log.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [event["event"] for event in kept][-3:] == ["end", "resume", "end"]
+
+
+@pytest.mark.parametrize("last", ["done", "turns", "minutes", "stuck"])
+def test_an_attempt_that_came_to_its_own_end_or_a_limit_is_brought_home(bench, last):
+    will_end(bench, "invented/beta", json.dumps({"t": 9.0, "event": "end", "why": last, "turn": 3, "minutes": 1.5}) + "\n")
+    assert run(bench) == 0
+    assert sorted(os.listdir(bench / "out")) == ["C", "D", "SUMS-C-D.txt"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_claude_stopped_at_its_budget_is_not_lettered_and_carries_on_once_it_is_raised(with_claude, capsys):
+    stop = "the budget of USD 20 is reached (USD 20.10 spent)"
+    ends = will_end(with_claude, "claude-opus-5-5", "".join(json.dumps(event) + "\n" for event in (
+        {"t": 9.0, "event": "stopped", "turn": 3, "why": stop}, {"t": 9.0, "event": "end", "why": "stopped", "turn": 3, "minutes": 1.5})))
+    assert run(with_claude) == 27
+    assert capsys.readouterr().err.endswith(
+        f"round: claude's attempt was cut short (stopped: {stop}), so it is not lettered; it is still on the server. Raise CLAUDE_BUDGET if "
+        "that is why, then run round again: it carries on from where it got.\n")
+    assert os.listdir(with_claude / "out") == [] and not (with_claude / "work" / "claude").exists()
+    ends.unlink()
+    conf = with_claude / "bench" / "round één" / "round.conf"
+    conf.write_text(CLAUDE_ROUND.replace("CLAUDE_BUDGET=20", "CLAUDE_BUDGET=40"), encoding="utf-8")
+    assert run(with_claude) == 0
+    assert sorted(os.listdir(with_claude / "out")) == ["C", "D", "SUMS-C-D.txt"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_attempt_cut_short_that_an_earlier_release_brought_home_is_not_lettered(bench, capsys):
+    exits = fail_run(bench, "invented/beta", 6)
+    assert run(bench) == 27
+    exits.unlink()
+    home = bench / "work" / "beta.q4"
+    (home / "attempt").mkdir(parents=True)
+    (home / "log.jsonl").write_text('{"event": "start"}\n' + '{"event": "error"}\n' * 6 + '{"event": "end", "turn": 1, "minutes": 1.0}\n',
+                                    encoding="utf-8")
+    assert run(bench) == 27
+    assert capsys.readouterr().err.endswith(
+        f"round: beta.q4's attempt in {home} was cut short (gave up), so it is not lettered. Move that folder away and run round again: it "
+        "carries on if the attempt is still on the server, and else runs it anew.\n")
+    assert os.listdir(bench / "out") == []

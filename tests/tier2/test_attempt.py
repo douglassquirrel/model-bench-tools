@@ -748,3 +748,27 @@ def test_the_model_is_asked_past_any_proxy_the_account_has_set(setup, model_serv
     argv[argv.index("--endpoint") + 1] = endpoint
     assert main(argv, clock=Clock(0.0), sleep=lambda _seconds: None) == 0
     assert {path for path, _ in sent} == {"/tokenize", "/v1/chat/completions"}
+
+
+WORKS, SAYS_NOTHING, GONE = "<run>true</run>", "Let me think.", OSError("connection refused")
+
+
+@pytest.mark.parametrize("answers, limits, code, why", [
+    ([WORKS, "<done/>"], [], 0, "done"),
+    ([WORKS], ["--turns", "2"], 0, "turns"),
+    ([WORKS], ["--turns", "0", "--minutes", "2"], 0, "minutes"),
+    ([SAYS_NOTHING], [], 0, "stuck"),
+    ([WORKS, GONE], [], 6, "gave up")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_end_says_why(setup, answers, limits, code, why):
+    assert main(arguments(setup, *limits), ask=Model(answers), clock=Clock(10.0), sleep=lambda _seconds: None) == code
+    assert (events(setup)[-1]["event"], events(setup)[-1]["why"]) == ("end", why)
+
+
+@pytest.mark.parametrize("answers", [
+    [SAYS_NOTHING] * 5 + [GONE, "<done/>"],                   # one failure after five answers with no block
+    [GONE] * 5 + [SAYS_NOTHING] + [GONE] * 5 + ["<done/>"]])  # never six failures in a row
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_failures_to_answer_and_answers_with_no_block_are_counted_apart(setup, answers):
+    assert main(arguments(setup), ask=Model(answers), clock=Clock(0.0), sleep=lambda _seconds: None) == 0
+    assert events(setup)[-1]["why"] == "done"

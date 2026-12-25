@@ -40,18 +40,20 @@ case $verb in
   run)
     while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
     shift
-    dir= log= model= resume=
+    dir= log= model= resume= carry=
     while [ $# -gt 0 ]; do
       case $1 in
         --dir) dir=$2; shift 2 ;;
         --log) log=$2; shift 2 ;;
         --model) model=$2; shift 2 ;;
         --resume) resume=1; shift ;;
+        --carry-on) carry=1; shift ;;
         *) shift ;;
       esac
     done
     dir="$stub/server$dir"; log="$stub/server$log"
     mkdir -p "$(dirname "$log")"
+    [ -n "$carry" ] && [ -s "$log" ] && resume=1
     if [ -n "$resume" ]; then
       echo '{"t": 0.0, "event": "resume", "turn": 1, "used_minutes": 1.0}' >> "$log"
     else
@@ -61,11 +63,13 @@ case $verb in
     fi
     cp -R "$stub/attempts/$model/." "$dir/"
     echo "card: job 7 starts"
+    # With "$ROUND_STUB/run-end-MODEL" the attempt's log ends with that file's lines.
+    [ -f "$stub/run-end-$model" ] && cat "$stub/run-end-$model" >> "$log"
     if [ -f "$stub/run-exit-$model" ]; then
       echo "card: job 7 ended with exit $(cat "$stub/run-exit-$model")" >&2
       exit "$(cat "$stub/run-exit-$model")"
     fi
-    echo '{"t": 60.0, "event": "end", "turn": 2, "minutes": 1.0}' >> "$log"
+    [ -f "$stub/run-end-$model" ] || echo '{"t": 60.0, "event": "end", "why": "done", "turn": 2, "minutes": 1.0}' >> "$log"
     echo "ended after 2 answers, 1.0 min" ;;
   *) echo "server-card: the stand-in has no verb $verb" >&2; exit 2 ;;
 esac

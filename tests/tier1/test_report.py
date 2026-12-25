@@ -1,6 +1,8 @@
 """Tier 1: the part of the report for one attempt, from its log's events (PLAN.md, "Step 2",
 attempt-report). The events are invented."""
 
+import pytest
+
 from modelbenchtools.report import section
 
 SUITE_OK = ("[ran: python3 -m unittest -v test_prog test_new]\nexit 0\ntest_a ... ok\n"
@@ -123,3 +125,19 @@ def test_a_stopped_attempt_carried_on_ends_as_its_last_stretch_did():
     again = {"t": 5.0, "event": "stopped", "turn": 2, "why": BUDGET}
     assert (f'- Ended: stopped by the relay ("{BUDGET}") after 12 answers, 37.5 min.'
             in section("C", log(*carried_on, again)))
+
+
+@pytest.mark.parametrize("why, said", [
+    ("gave up", "the model stopped answering"), ("done", "said it was done"), ("stuck", "stuck (nine answers in a row with no block)")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_why_the_end_says_it_came_is_believed(why, said):
+    events = log(answer(1), results(1, "x"))
+    events[-1]["why"] = why
+    assert f"- Ended: {said} after 12 answers, 37.5 min." in section("C", events)
+
+
+@pytest.mark.parametrize("why", ["turns", "minutes"])
+def test_an_end_at_a_limit_is_said_as_that(why):
+    events = log(answer(1), results(1, "x"))
+    events[-1]["why"] = why
+    assert "- Ended: did not say done (a limit was reached) after 12 answers, 37.5 min." in section("C", events)
