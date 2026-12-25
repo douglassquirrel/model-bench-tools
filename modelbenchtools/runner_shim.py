@@ -14,6 +14,7 @@ Standard library only. It must keep running under Python 3.9.
 import json
 import os
 import sys
+import traceback
 import unittest
 
 
@@ -68,6 +69,39 @@ def _discover(loader):
     return suite
 
 
+def _named(loader, names):
+    """(the suite of the modules named, those that could not be loaded): whatever stops one as it loads, the others run."""
+    suite, lost = unittest.TestSuite(), []
+    for name in names:
+        try:
+            suite.addTests(loader.loadTestsFromName(name))
+        except (Exception, SystemExit):  # noqa: BLE001 - whatever the file does as it loads, its tests did not run
+            traceback.print_exc()
+            lost.append(name)
+    return suite, lost
+
+
+def _each(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from _each(test)
+        else:
+            yield test
+
+
+def _count_those_that_did_not_run(outcomes, loaded):
+    """unittest says a class or a module that could not be set up, or skips itself there, as one entry of its own and nothing of the tests in it.
+    Here each of them has that outcome, and the entry goes."""
+    entries = set()
+    for test, its_class, its_module in loaded:
+        if test not in outcomes:
+            entry = next((said for said in (f"setUpClass ({its_class})", f"setUpModule ({its_module})") if said in outcomes), None)
+            outcomes[test] = outcomes.get(entry, "error")
+            entries.add(entry)
+    for entry in entries - {None}:
+        del outcomes[entry]
+
+
 def main(arguments):
     out = arguments[arguments.index("--out") + 1]
     if "--about" in arguments:
@@ -75,12 +109,16 @@ def main(arguments):
             json.dump({"python": ".".join(str(part) for part in sys.version_info[:3])}, handle)
     sys.path.insert(0, os.getcwd())
     loader = unittest.TestLoader()
+    lost = []
     if "--modules" in arguments:
-        suite = loader.loadTestsFromNames(arguments[arguments.index("--modules") + 1:])
+        suite, lost = _named(loader, arguments[arguments.index("--modules") + 1:])
     else:
         suite = _discover(loader)
+    loaded = [(test.id(), unittest.util.strclass(type(test)), type(test).__module__) for test in _each(suite)]
     runner = unittest.TextTestRunner(stream=sys.stderr, verbosity=2, resultclass=Recorder)
     result = runner.run(suite)
+    _count_those_that_did_not_run(result.outcomes, loaded)
+    result.outcomes.update({f"unittest.loader._FailedTest.{name}": "error" for name in lost})
     with open(out, "w", encoding="utf-8") as handle:
         json.dump(result.outcomes, handle, indent=1, sort_keys=True)
 

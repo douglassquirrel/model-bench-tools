@@ -17,7 +17,7 @@ from modelbenchtools.errors import ExamError
 from modelbenchtools.faults import read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.roundconf import RoundError, read_machine
-from modelbenchtools.run import verify_received
+from modelbenchtools.run import find_proven, verify_received
 from modelbenchtools.stopping import Stopped, running, stoppable, unstoppable
 from modelbenchtools.suites import _copy_folder
 
@@ -112,6 +112,9 @@ def fill(target, test_folder, verb, letters, settings, python, tools_folder):
         copy_attempt(test_folder, target, letter)
         if verb == "faults":
             file(f"faults/{letter}.json")
+    proof = find_proven(test_folder)[0] if verb == "run" else None
+    if proof:
+        file(proof)
     if verb == "run" and settings.given_suite:
         folder(settings.given_suite)
     if verb == "measure":
@@ -383,7 +386,8 @@ class ProgramFolder:
         return said if verb == "measure" else {}
 
     def not_new(self, verb):
-        return ()
+        """The results that were sent, and so are not brought home again: the names of the proven tests."""
+        return ("prove",) if verb == "run" and find_proven(self.test_folder)[0] else ()
 
 
 def _say_where_it_is_heard(line):

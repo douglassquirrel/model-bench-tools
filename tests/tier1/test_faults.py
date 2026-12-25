@@ -98,7 +98,6 @@ def assessed(outcomes=None, problem=""):
     return assess(one("a", "b"), "a", ["t.A.one", "t.A.two"], lambda _text: SuiteResult(outcomes=outcomes or {}, problem=problem), 30)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_test_that_did_not_run_on_the_planted_program_caught_the_fault():
     assert assessed({"unittest.loader._FailedTest.t": "error"}) == (
         {"result": "caught", "by": ["t.A.one", "t.A.two"], "did_not_run": ["t.A.one", "t.A.two"]},
@@ -107,7 +106,6 @@ def test_a_test_that_did_not_run_on_the_planted_program_caught_the_fault():
         {"result": "caught", "by": ["t.A.one", "t.A.two"], "did_not_run": ["t.A.two"]}, "caught by t.A.one, t.A.two (did not run)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_planted_run_that_did_not_finish_is_not_said_to_hang():
     problem = "did not finish run 1: no outcomes recorded (see fault-1-1.txt)"
     assert assessed(problem=problem) == ({"result": "did not finish", "reason": problem}, problem)

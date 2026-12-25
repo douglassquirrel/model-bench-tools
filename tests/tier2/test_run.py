@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 
-import pytest
 from conftest import (
     GREET,
     KEPT_BACK,
@@ -251,7 +250,6 @@ def proven(set_test, sandbox, capsys):
     return code
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_proven_test_of_a_file_that_the_attempt_keeps_from_loading_is_an_error(set_test, sandbox, tmp_path, capsys):
     (set_test / "kept-back" / "test_greet.py").write_text(AS_IT_LOADS)
     (set_test / "kept-back" / "test_other.py").write_text("import unittest\n\n\nclass Other(unittest.TestCase):\n    def test_it(self):\n"
@@ -266,7 +264,6 @@ def test_each_proven_test_of_a_file_that_the_attempt_keeps_from_loading_is_an_er
             "  error: test_greet.Greet.test_greets_by_name, test_greet.Greet.test_greets_the_world_by_default, test_other.Other.test_it\n") in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_proof_of_these_tests_a_file_that_does_not_load_is_not_counted_as_one_error(set_test, sandbox, tmp_path, capsys):
     (set_test / "kept-back" / "test_greet.py").write_text(AS_IT_LOADS)
     assert proven(set_test, sandbox, capsys) == 0

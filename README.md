@@ -270,9 +270,9 @@ Lists are separated by spaces.
 
 Runs the kept-back tests on an empty program (every test must fail or error), on
 `throwaway/PROGRAM` (every test must pass in both runs), and on a copy of the throwaway program with
-each fault from `faults/throwaway.json` planted. A fault is caught when a test that passed on the
-throwaway program in both runs fails or errors on the copy. Each fault is reported as `caught by …`,
-`NOT CAUGHT`, `planted wrongly`, `not plantable: <reason>` or `hung`. The last line says `PROVEN:` or
+each fault from `faults/throwaway.json` planted. When all pass, their names go in `kept-back-tests.json`, for `run`. A fault is caught when a test that passed on the
+throwaway program in both runs fails or errors on the copy, or does not run there. Each fault is reported as `caught by …`,
+`NOT CAUGHT`, `planted wrongly`, `not plantable: <reason>`, `hung` or `did not finish …`. The last line says `PROVEN:` or
 `NOT PROVEN:` with the reasons.
 
 A kept-back test named in `EMPTY_MAY_PASS` may pass on the empty program; each that does is named
@@ -310,7 +310,7 @@ For each letter, runs the kept-back tests on its program, and its own tests (or 
 its own program, twice each. A letter that was not received, or whose received files no longer
 match their record, is refused. Raw output goes to `results/LETTER/<time>/` (`kept-back-1.txt`,
 `kept-back-2.txt`, `own-1.txt`, `own-2.txt`), with `summary.json` beside it. Each run makes a new
-folder, and earlier results are never touched.
+folder, and earlier results are never touched. A kept-back test that was proven and did not run, since its file or its class could not be loaded or set up, counts as an error; that needs a proof (`prove`) of the kept-back files as they are now.
 
 ### `exam faults TEST-FOLDER LETTER...`
 
@@ -318,7 +318,7 @@ Every letter's `faults/LETTER.json` (the fault-file format above, fitted to that
 person) is read before anything runs. For each letter, the attempt's own tests run twice on its
 unchanged program: the baseline. Then each fault is planted in a fresh copy of the attempt and the
 own tests run on it twice. A fault is caught when a test that passed in both baseline runs fails or
-errors on the copy; an unsteady test never counts. Each fault is reported as `caught by …`, `NOT
+errors on the copy, or does not run there; an unsteady test never counts. Each fault is reported as `caught by …`, `NOT
 CAUGHT`, `not plantable: <reason>`, `planted wrongly: <why>` or `hung`, then `A: N of M plantable
 faults caught` (not plantable and planted wrongly are left out of M). Results go to
 `results/LETTER/faults-<time>/`.
@@ -1698,6 +1698,9 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 - 25 December 2026 (gardener's Request 58, point 1): `round` letters only an attempt that its model or a limit ended. One whose model was gone, or that the relay stopped at Claude's budget, is carried on by the next run (raise `CLAUDE_BUDGET` first); before, the second run
   lettered it as it was. `attempt`'s `end` event says `why`, and failures to answer and answers with no block are counted apart. Attempts of earlier releases are judged by their logs' last events. To see whether an old round lettered one: `attempt-report` says "the model
   stopped answering" or "stopped by the relay" of its log. An attempt cut short that is home already is refused (exit 27). Install this release on a server for `attempt`'s part.
+- 25 December 2026 (gardener's Request 58, point 3), `exam` for a program: a test that did not run is counted. When a class or a module of tests cannot be set up, each test in it has that error, not one entry for them all. When a kept-back file cannot be loaded, `run` counts each of its
+  proven tests as an error; `prove` now keeps their names (`kept-back-tests.json` in its results), so **run `prove` once more for a test folder proven before**: without it, such a run is said not to have finished (exit 5). `faults` says a fault is caught, with "(did not run)", by a test
+  that passed before planting and did not run after it, and "did not finish" where it said "hung". To see whether an old mark is touched: kept-back totals that differ between attempts, and `setUpClass` or `_FailedTest` in the kept outputs. The marking code has changed: install this release on a server.
 
 ## Contributing
 

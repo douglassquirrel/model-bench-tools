@@ -89,7 +89,7 @@ def plant(text, fault):
 
 
 def assess(fault, text, passed, run_planted, time_limit):
-    """One fault's result (caught, not caught, planted wrongly, not plantable, hung) and the words
+    """One fault's result (caught, not caught, planted wrongly, not plantable, hung, did not finish) and the words
     to print. passed: the tests that passed in both runs before planting. run_planted(text): runs
     the tests on a program with that text, returning a SuiteResult."""
     if fault.not_plantable:
@@ -101,8 +101,13 @@ def assess(fault, text, passed, run_planted, time_limit):
         return {"result": "planted wrongly", "reason": str(reason)}, f"planted wrongly: {reason}"
     result = run_planted(planted)
     if result.problem:
-        return {"result": "hung", "reason": result.problem}, f"hung (over {time_limit} seconds)"
-    caught_by = sorted(t for t in passed if result.outcomes.get(t) in ("failed", "error"))
+        if result.problem.startswith("hung"):
+            return {"result": "hung", "reason": result.problem}, f"hung (over {time_limit} seconds)"
+        return {"result": "did not finish", "reason": result.problem}, result.problem
+    # A test that is not there at all, though it passed before planting, was lost with its file or its class: the suite is red.
+    lost = sorted(t for t in passed if t not in result.outcomes)
+    caught_by = sorted([*lost, *(t for t in passed if result.outcomes.get(t) in ("failed", "error"))])
     if caught_by:
-        return {"result": "caught", "by": caught_by}, f"caught by {', '.join(caught_by)}"
+        words = ", ".join(t + (" (did not run)" if t in lost else "") for t in caught_by)
+        return {"result": "caught", "by": caught_by, **({"did_not_run": lost} if lost else {})}, f"caught by {words}"
     return {"result": "not caught"}, "NOT CAUGHT"

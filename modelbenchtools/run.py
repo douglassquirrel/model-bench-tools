@@ -1,15 +1,61 @@
 """exam run: each received letter's kept-back tests and own tests, twice, in the sandbox."""
 
+import hashlib
 import json
 import os
 import sys
 
+from modelbenchtools.outcomes import count
 from modelbenchtools.receive import Refused, _files_under, _same_form
 from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused, warn_launcher
 from modelbenchtools.sums import sum_of
 from modelbenchtools.where import where
 
 LABELS = {"kept-back": "kept-back tests", "own": "own tests", "given": "given suite"}
+
+
+# In results/prove/<time>/: the names of the kept-back tests that were proven, and the sum of the files that hold them.
+PROVEN_TESTS = "kept-back-tests.json"
+# How unittest names a file of tests that could not be loaded, or that skips itself as it loads: one entry, none for the tests in it.
+_A_WHOLE_FILE = "unittest.loader."
+
+
+def kept_back_sum(test_folder):
+    """One sum over the kept-back files, by which a proof is known to be of them."""
+    folder, total = os.path.join(test_folder, "kept-back"), hashlib.sha256()
+    for name in _files_under("kept-back", folder):
+        if "__pycache__" not in name.split("/"):
+            total.update(f"{sum_of(os.path.join(folder, name))}  {name}\n".encode("utf-8", "surrogateescape"))
+    return total.hexdigest()
+
+
+def find_proven(test_folder):
+    """(path in the test folder, names) of the newest proof of the kept-back tests as they are now, or (None, None)."""
+    folder = os.path.join(test_folder, "results", "prove")
+    for stamp in sorted(os.listdir(folder), reverse=True) if os.path.isdir(folder) else []:
+        try:
+            with open(os.path.join(folder, stamp, PROVEN_TESTS), encoding="utf-8") as handle:
+                found = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if found["sum"] == kept_back_sum(test_folder):
+            return f"results/prove/{stamp}/{PROVEN_TESTS}", found["tests"]
+    return None, None
+
+
+def count_proven(result, proven):
+    """Each proven test that did not run counted as an error, in place of the file it was lost with."""
+    lost = [test for test in result.outcomes if test.startswith(_A_WHOLE_FILE)]
+    if result.problem or (proven is None and not lost):
+        return
+    if proven is None:
+        result.problem = ("did not finish: a file of them could not be loaded, and no proof of these tests says which it holds: run exam prove, "
+                          "then run again")
+        return
+    for test in lost:
+        del result.outcomes[test]
+    result.outcomes.update({test: "error" for test in proven if test not in result.outcomes})
+    result.counts, result.names = count(result.outcomes)
 
 
 def verify_received(test_folder, letter):
@@ -75,6 +121,8 @@ def _run_letter(test_folder, letter, settings, now, sandbox):
     finished, python = True, None
     for suite in suites:
         result = run_suite(suite, settings, test_folder, sandbox, results)
+        if suite.kind == "kept-back":
+            count_proven(result, find_proven(test_folder)[1])
         summary[suite.kind] = {"runs": result.runs, "problem": result.problem,
                                "counts": result.counts, "outcomes": result.outcomes}
         finished = finished and not result.problem

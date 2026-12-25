@@ -771,7 +771,6 @@ def test_an_output_that_takes_no_more_leaves_no_copy_and_no_traceback(bench, abo
     assert bench.left() == [] and bench.records() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_is_sent_the_names_of_the_proven_tests_and_nothing_else_of_the_proof(bench, tmp_path, capsys):
     (bench.test / "faults").mkdir()
     (bench.test / "faults" / "throwaway.json").write_text('{"faults": []}')

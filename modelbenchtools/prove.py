@@ -9,7 +9,7 @@ import tempfile
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faults import assess, read_faults
-from modelbenchtools.run import new_results_folder
+from modelbenchtools.run import PROVEN_TESTS, kept_back_sum, new_results_folder
 from modelbenchtools.suites import Suite, check_can_run, run_suite, say_refused, warn_launcher
 from modelbenchtools.where import where
 
@@ -94,6 +94,9 @@ def prove(test_folder, settings, now, sandbox):
         _empty_result, empty_ok = _empty(test_folder, settings, sandbox, results, scratch)
         thrown, passed, throwaway_ok = _throwaway(test_folder, settings, sandbox, results,
                                                   throwaway)
+        if throwaway_ok:
+            with open(os.path.join(results, PROVEN_TESTS), "x", encoding="utf-8") as handle:
+                json.dump({"sum": kept_back_sum(test_folder), "tests": passed}, handle, indent=1)
         reasons = []
         if not empty_ok:
             reasons.append("a test does not fail on the empty program")
