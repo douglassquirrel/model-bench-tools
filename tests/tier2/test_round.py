@@ -387,7 +387,7 @@ def test_a_job_that_ended_on_the_server_while_round_was_away_is_brought_home_unr
     assert '"turn": 3' in (bench / "work" / "beta.q4" / "log.jsonl").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("where", ["running", "waiting", pytest.param("beside", marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+@pytest.mark.parametrize("where", ["running", "waiting", "beside"])
 def test_refuses_while_a_job_of_the_round_is_still_on_the_card(bench, capsys, where):
     job = {"id": 9, "who": "model-bench-tools", "name": "round a1b2c3 alpha-7b", "command": []}
     other = {**job, "id": 8, "who": "another", "name": "theirs"}

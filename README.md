@@ -1682,6 +1682,7 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   changed: install this release on a server before using `exam on-server` with a task on a tree. `replay`'s release has changed too.
 - 25 December 2026: `mark run`, `yardstick` and `replay` give Claude Code eight of your environment variables and no others (see "`mark`"); before, the first two gave it all, a changed address or a key among them, and `replay` all but those
   that begin with `ANTHROPIC` or `CLAUDE`. `attempt` asks its model past any proxy (on a server from the next install). `replay`'s release has changed.
+- 25 December 2026: `round` finds its own job on the card also when it runs beside others (server-tools' `--shares`), and refuses to run it a second time (exit 26).
 
 ## Contributing
 

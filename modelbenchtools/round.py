@@ -383,7 +383,8 @@ class _Round:
                              "above.", 22)
         status = json.loads(out)
         name = job_name(self.id, model)
-        for job in [status.get("running")] + list(status.get("waiting") or []):
+        # running_beside: the others, when several jobs share the card.
+        for job in [status.get("running"), *status.get("running_beside", []), *(status.get("waiting") or [])]:
             if job and job.get("name") == name:
                 raise RoundError(f"job {job['id']} \"{name}\" of this round is still on the card: "
                                  f"wait for it (server-card wait {job['id']}), then run round "
