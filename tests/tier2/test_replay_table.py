@@ -317,7 +317,6 @@ def test_the_tasks_asked_in_blocks_are_named_and_none_when_there_are_none(tmp_pa
     assert as_json(work, capsys)["asked in blocks"] == ["jam-lids"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_answer_whose_suite_did_not_end_is_named(tmp_path, capsys):
     hung, stopped = "hung (over 300 seconds; see suite-1-again.txt)", "did not finish (pytest ended with exit 3; see suite-2-again.txt)"
     steps = [ask("small", 0, "x"), mark("small", 0, "x", False, problem=hung), ask("small", 1, "x"), mark("small", 1, "x", True, problem=""),

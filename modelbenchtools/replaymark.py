@@ -16,7 +16,7 @@ from modelbenchtools.replayconf import CODER
 from modelbenchtools.replaycopy import remove
 from modelbenchtools.suites import _copy_folder
 from modelbenchtools.task import LEFT_OVERS
-from modelbenchtools.taskmark import FAULTS, find_proof
+from modelbenchtools.taskmark import FAULTS, NOT_MARKED, find_proof
 
 # exam's exits that brought results home: every run ended, or one of them did not, which the results say.
 MARKED = (0, 5)
@@ -79,7 +79,7 @@ def _of_the_summary(work, results):
     given = found["suite"]["given"]
     return {"results": results, "passes": found["passes"], "problem": found["suite"]["problem"],
             "given": {name: len(given[name]) for name in ("pass", "fail", "unsteady")}, "broken": len(found["suite"]["broken"]),
-            "kept_back": found["kept_back"], "form": found["form"],
+            "kept_back": found["kept_back"], "form": found["form"], "run_again": found["run_again"],
             "faults": os.path.join(results, FAULTS) if found["faults_for_the_maker"] else None}
 
 
@@ -94,6 +94,8 @@ def mark(answers, number, now, home):
     taken_in, before = time.monotonic(), _results(marking, letter)
     code = exam(answers.mark(number)[1:], now, home)
     new = sorted(_results(marking, letter) - before)
+    if code == NOT_MARKED:
+        return Marked("the tests did not come to their end on the server, with the task's known good change neither (see exam's message above)", code)
     # Stopped once the results were home, all of them were: it is a marking like any other.
     if code not in MARKED and not (code in STOPPED and new):
         return Marked(f"exam on-server ended with exit {code} (see its message above)", code)

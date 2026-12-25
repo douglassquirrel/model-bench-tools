@@ -250,7 +250,6 @@ def test_a_coder_that_says_it_answered_and_left_no_module_is_not_done(bench, cap
     assert steps(bench) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_kept_of_a_marking(bench):
     claude_will(bench, 1, FAULTY)
     claude_will(bench, 2, RIGHT)
@@ -636,7 +635,6 @@ def test_a_marking_that_was_home_when_it_was_stopped_is_on_record(bench, monkeyp
     assert claude_runs(bench) == 1 and len(bench.marked) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_the_server_could_not_mark_is_held_against_no_maker_and_marked_by_the_next_run(bench, capsys):
     claude_will(bench, 1, FAULTY)
     claude_will(bench, 2, RIGHT)

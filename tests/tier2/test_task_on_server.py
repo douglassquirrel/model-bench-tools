@@ -269,15 +269,14 @@ def test_exam_there_is_told_which_folder_is_the_rounds_own(bench, tmp_path, caps
     assert (bench.seen()["round"] or "").endswith(R)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-def test_an_answer_the_server_cannot_mark_is_not_marked_and_what_was_printed_comes_home(bench, tmp_path, capsys):
+def test_an_answer_the_server_cannot_mark_is_not_marked_and_what_was_printed_comes_home(bench, tmp_path, capfd):
     only_there = 'case "$TMPDIR" in */rounds/x-*) exit 3;; esac\n'
     write(bench.test, {"good/jam/spread.py": SAID_GOOD + only_there})
-    proven(bench, capsys)
+    proven(bench, capfd)
     received(bench, tmp_path, text="exit 3\n")
-    capsys.readouterr()
+    capfd.readouterr()
     assert bench.exam("run", "A") == 6
-    out, err = capsys.readouterr()
+    out, err = capfd.readouterr()
     assert err.startswith("exam: A is not marked: the suite did not finish (it stopped with exit 3 ") and R not in err
     marked, = bench.results()
     assert sorted(os.listdir(bench.test / "results" / "A" / marked)) == ["good-suite.txt", "suite-1-again.txt", "suite-1.txt"]

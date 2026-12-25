@@ -279,7 +279,7 @@ class _Marking:
         if code == 255:
             raise ExamError(f"the connection to the server was lost while {verb} was going on there; nothing was "
                             "brought home. Run it again.", 26)
-        if code not in (0, 2, 3, 4, 5):
+        if code not in (0, 2, 3, 4, 5, 6):
             raise ExamError(f"{verb} did not end properly on the server (exit {code}): see any message above; "
                             "nothing was brought home.", 26)
         return code

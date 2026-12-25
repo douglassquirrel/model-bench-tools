@@ -354,7 +354,6 @@ def marked_with_a_proof(folder, sandbox, tmp_path, capsys, **answers):
     (PROOF + 1, "suite-1", "suite", "it came to its end"), (PROOF + 2, "suite-2", "suite", "it came to its end"),
     (PROOF + 3, "kept-back-1", "kept-back tests", "they came to their end")])
 @pytest.mark.parametrize("how, words", [(HANG, "hung (over 30 seconds"), ("exit 3", "did not finish (it stopped with exit 3 before pytest's end")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_that_does_not_end_is_made_once_more_before_it_counts(
         folder, sandbox, tmp_path, capsys, hangs_at_once, cut, raw, what, ended, how, words):
     code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=SAID_GOOD + in_run(cut, how))
@@ -367,7 +366,6 @@ def test_a_run_that_does_not_end_is_made_once_more_before_it_counts(
     assert (results(folder) / f"{raw}-again.txt").exists() and not (results(folder) / "good-suite.txt").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_that_hangs_where_the_good_change_does_not_is_said_and_told_to_the_maker(folder, sandbox, tmp_path, capsys, hangs_at_once):
     code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=HANG + "\n")
     assert (code, err) == (5, "")
@@ -382,7 +380,6 @@ def test_an_answer_that_hangs_where_the_good_change_does_not_is_said_and_told_to
         "faults-for-the-maker.md", "good-suite.txt", "kept-back-1.txt", "kept-back.json", "suite-1-again.txt", "suite-1.txt", "summary.json"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_kept_back_tests_that_hang_where_the_good_change_does_not_are_said(folder, sandbox, tmp_path, capsys, hangs_at_once):
     code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=KEPT_HANGS)
     assert (code, err) == (5, "")
@@ -396,7 +393,6 @@ def test_kept_back_tests_that_hang_where_the_good_change_does_not_are_said(folde
     (HANG + "\n", in_run(PROOF + 3), "the suite hung (over 30 seconds", "suite"),
     ("exit 3\n", in_run(PROOF + 3, "exit 3"), "the suite did not finish (it stopped with exit 3 before pytest's end", "suite"),
     (KEPT_HANGS, in_run(PROOF + 5), "kept-back tests hung (over 30 seconds", "kept-back")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_the_good_change_does_not_end_either_nothing_is_marked_or_held_against_the_answer(
         sandbox, tmp_path, capsys, hangs_at_once, answer, good, what, raw):
     folder = make_said(tmp_path / "task", kept_back=True, good=SAID_GOOD + good)
@@ -409,7 +405,6 @@ def test_where_the_good_change_does_not_end_either_nothing_is_marked_or_held_aga
     assert "B given tests: 3 of 3 pass\n" in out and summary(folder, "B")["passes"] is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_letter_refused_beside_one_that_is_not_marked_is_what_the_exit_says(sandbox, tmp_path, capsys, hangs_at_once):
     folder = make_said(tmp_path / "task", good=SAID_GOOD + in_run(7))
     assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0

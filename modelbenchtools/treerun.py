@@ -23,7 +23,8 @@ RECORDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exam_record
 class Ran:
     """outcomes: each test's, by its name here (read_run). why: each failure's own words. not_collected: files pytest could not
     read, each with why. problem and detail: said when the run, whose output is in raw, did not come to its end; the
-    rest is then not to be used."""
+    rest is then not to be used. files: those it was held to; none is the whole suite. first_try: what became of the run
+    before it, if that did not come to its end (run_to_its_end)."""
 
     outcomes: dict[str, str] = field(default_factory=dict)
     why: dict[str, str] = field(default_factory=dict)
@@ -33,6 +34,8 @@ class Ran:
     problem: str = ""
     detail: str = ""
     raw: str = ""
+    files: tuple[str, ...] = ()
+    first_try: str = ""
 
     def said(self):
         """What became of a run that did not come to its end, and where its output is; nothing of one that did."""
@@ -176,7 +179,7 @@ def run_tree(task, tree, sandbox, raw_path, files=()):
         ran, end = read_run(_records(outcomes), tree, scratch, round_folder and os.path.realpath(round_folder))
     finally:
         _remove(scratch)
-    ran.raw = os.path.basename(raw_path)
+    ran.raw, ran.files = os.path.basename(raw_path), tuple(files)
     if code is None:
         ran.problem, ran.detail = "hung", f"over {task.time_limit} seconds"
     elif end is None:
@@ -186,17 +189,29 @@ def run_tree(task, tree, sandbox, raw_path, files=()):
     return ran
 
 
-def twice(task, tree, sandbox, results, name, files=()):
-    """Two runs, kept as NAME-1.txt and NAME-2.txt, put together: two different outcomes are unsteady."""
-    first = run_tree(task, tree, sandbox, os.path.join(results, f"{name}-1.txt"), files)
+def run_to_its_end(task, tree, sandbox, raw_path, files=()):
+    """run_tree, and once more, its output in NAME-again.txt, if that run did not come to its end: a busy machine can cut one off that would have."""
+    first = run_tree(task, tree, sandbox, raw_path, files)
+    if not first.problem:
+        return first
+    start, ending = os.path.splitext(raw_path)
+    again = run_tree(task, tree, sandbox, f"{start}-again{ending}", files)
+    again.first_try = first.said()
+    return again
+
+
+def twice(task, tree, sandbox, results, name, files=(), run=run_tree):
+    """Two runs, kept as NAME-1.txt and NAME-2.txt, put together: two different outcomes are unsteady. run: how each is made."""
+    first = run(task, tree, sandbox, os.path.join(results, f"{name}-1.txt"), files)
     if first.problem:
         return first
-    second = run_tree(task, tree, sandbox, os.path.join(results, f"{name}-2.txt"), files)
+    second = run(task, tree, sandbox, os.path.join(results, f"{name}-2.txt"), files)
     if second.problem:
         return second
     first.outcomes = combine(first.outcomes, second.outcomes)
     first.why = {**second.why, **first.why}
     first.not_collected = {**second.not_collected, **first.not_collected}
+    first.first_try = first.first_try or second.first_try
     return first
 
 

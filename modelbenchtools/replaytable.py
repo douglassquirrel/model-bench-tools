@@ -203,6 +203,13 @@ def same_lines(said):
     return [f"{task}: {', '.join(makers)}" for task, each in said.items() for makers in each]
 
 
+def _suites_that_did_not_end(found):
+    """A line for each such answer, also one that was mended since: a reader must see where a fault is only that."""
+    return [f"{task}, {maker}, {'mend ' + str(each['round']) if each['round'] else 'first answer'}: {each['marked']['problem']}\n"
+            for task, makers in found.told.items() for maker, one in makers.items() for each in one.answers
+            if each["marked"] and each["marked"].get("problem")]
+
+
 def for_a_person(found):
     said, makers = as_json(found), found.makers
     def rows(cell):
@@ -210,6 +217,9 @@ def for_a_person(found):
 
     parts = ["When the given tests passed, with nothing else broken:\n" + rows(lambda one: one.result),
              "Kept-back tests that pass, in the last answer marked:\n" + rows(lambda one: _kept_back(one.marked))]
+    not_ended = _suites_that_did_not_end(found)
+    if not_ended:
+        parts.append("The repository's tests did not come to their end with these answers in place:\n" + "".join(not_ended))
     if found.in_blocks:
         parts.append(f"Asked in blocks, of the coders: {', '.join(found.in_blocks)}\n")
     forms = [f"{task}, {maker}: {form_line(one.marked['form'])}\n" for task, each in found.told.items() for maker, one in each.items()

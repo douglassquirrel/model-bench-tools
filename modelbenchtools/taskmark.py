@@ -16,11 +16,16 @@ from modelbenchtools.run import new_results_folder, verify_received
 from modelbenchtools.task import _files, file_of, task_sum
 from modelbenchtools.taskform import check_form, form_line, measure_form
 from modelbenchtools.taskproof import kept_back_layer
-from modelbenchtools.treerun import check_task_can_run, run_tree, tree_with, twice
+from modelbenchtools.treerun import check_task_can_run, run_to_its_end, run_tree, tree_with, twice
 from modelbenchtools.where import where
 
 FAULTS = "faults-for-the-maker.md"
 NOT_RUN = "not run"
+# exam's exit when this machine could not mark an answer.
+NOT_MARKED = 6
+# What is said of each kind of run: its name, that it came to its end, that it does so.
+SUITE = ("the suite", "it came to its end", "it comes to its end")
+KEPT_BACK = ("kept-back tests", "they came to their end", "they come to their end")
 # An object's address differs from run to run: without it the same fault always reads the same.
 _ADDRESS = re.compile(r"\bat 0x[0-9a-f]+")
 
@@ -69,18 +74,42 @@ def _same_python(proof, ran):
                         "first.", 2)
 
 
+class NotMarked(Exception):
+    """This machine could not bring the tests to their end, whatever was in place: why."""
+
+
+def _settle(task, what, ran, sandbox, results, *layers):
+    """For a run that did not come to its end, twice: the known good change in the answer's place, once, in the same files. Where that does not come to its
+    end either it is this machine that cannot, and nothing is marked; where it does, it was the answer. layers: laid over the tree too."""
+    raw = "good-kept-back.txt" if layers else "good-suite.txt"
+    with tree_with(task, (os.path.join(task.folder, "good"), task.good), *layers) as tree:
+        good = run_tree(task, tree, sandbox, os.path.join(results, raw), ran.files)
+    if good.problem:
+        raise NotMarked(f"{what[0]} {ran.said()}, twice, and with the known good change too ({raw}), so it is this machine's trouble and not the "
+                        f"answer's. Mark it again when the machine is less busy. What was printed is in {os.path.relpath(results, task.folder)}.")
+
+
+def _say_how_it_ended(letter, what, ran):
+    """Says it of a run that did not come to its end at once, and nothing of one that did."""
+    name, came, comes = what
+    if ran.problem:
+        print(f"{letter} {name} {ran.said()}" + (f", twice; with the known good change {comes}" if ran.first_try else ""))
+    elif ran.first_try:
+        print(f"{letter} {name} {ran.first_try}; run once more, {came}")
+
+
 def _run_suite(task, attempt, names, proof, sandbox, results):
     """(the run, or the one that did not end; each test's outcome over both, or None). The whole suite once; then only the files that hold a
     given test, or one that passed before the change and did not now."""
     given, rest = proof["suite"]["given"], proof["suite"]["rest"]
     with tree_with(task, (attempt, names)) as tree:
-        first = run_tree(task, tree, sandbox, os.path.join(results, "suite-1.txt"))
+        first = run_to_its_end(task, tree, sandbox, os.path.join(results, "suite-1.txt"))
         _same_python(proof, first)
         if first.problem:
             return first, None
         again = given + [test for test in rest if first.outcomes.get(test) != "passed"]
         files = sorted({file_of(test) for test in again})
-        second = run_tree(task, tree, sandbox, os.path.join(results, "suite-2.txt"), files)
+        second = run_to_its_end(task, tree, sandbox, os.path.join(results, "suite-2.txt"), files)
     if second.problem:
         return second, None
 
@@ -89,20 +118,25 @@ def _run_suite(task, attempt, names, proof, sandbox, results):
         return once if file_of(test) not in files or second.outcomes.get(test, NOT_RUN) == once else "unsteady"
 
     first.why = {**second.why, **first.why}
+    first.first_try = first.first_try or second.first_try
     return first, outcome
 
 
-def _run_kept_back(task, attempt, names, proof, sandbox, results):
-    """The kept-back tests' counts, for summary.json; their names go in kept-back.json."""
-    tests = proof["kept_back"]["given"] + proof["kept_back"]["rest"]
-    with tree_with(task, (attempt, names), kept_back_layer(task)) as tree:
-        ran = twice(task, tree, sandbox, results, "kept-back", sorted({file_of(test) for test in tests}))
+def _run_kept_back(task, attempt, names, proof, sandbox, results, suite_ended):
+    """(the run, the kept-back tests' counts for summary.json); their names go in kept-back.json. After a suite that the answer keeps from its end, it is
+    known that the answer can do that, so these are neither run again nor tried with the good change."""
+    tests, layer = proof["kept_back"]["given"] + proof["kept_back"]["rest"], kept_back_layer(task)
+    with tree_with(task, (attempt, names), layer) as tree:
+        ran = twice(task, tree, sandbox, results, "kept-back", sorted({file_of(test) for test in tests}),
+                    run_to_its_end if suite_ended else run_tree)
+    if ran.problem and suite_ended:
+        _settle(task, KEPT_BACK, ran, sandbox, results, layer)
     found = Sorted() if ran.problem else sort_out(tests, lambda test: ran.outcomes.get(test, NOT_RUN))
     _write_json(os.path.join(results, "kept-back.json"), {
         "problem": ran.said(), "pass": found.passed, "fail": found.fail, "unsteady": found.unsteady,
         "why": {test: ran.why[test] for test in found.fail if test in ran.why}, "not_collected": ran.not_collected})
-    return {"problem": ran.said(), "pass": len(found.passed), "fail": len(found.fail),
-            "unsteady": len(found.unsteady)}
+    return ran, {"problem": ran.said(), "pass": len(found.passed), "fail": len(found.fail),
+                 "unsteady": len(found.unsteady)}
 
 
 def _write_json(path, found):
@@ -164,9 +198,7 @@ def _say(letter, given, rest, not_collected, total):
 def _say_kept_back(letter, kept):
     if kept is None:
         print(f"{letter} kept-back tests: none in this task")
-    elif kept["problem"]:
-        print(f"{letter} kept-back tests {kept['problem']}")
-    else:
+    elif not kept["problem"]:
         unsteady = f", {kept['unsteady']} unsteady" if kept["unsteady"] else ""
         print(f"{letter} kept-back tests: {kept['pass']} of {kept['pass'] + kept['fail'] + kept['unsteady']} pass"
               + unsteady)
@@ -205,10 +237,16 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
     missing = {file_of(test) for test in [*given.fail, *rest.fail]}
     not_collected = {name: why for name, why in sorted(ran.not_collected.items()) if name in missing}
     if ran.problem:
-        print(f"{letter} the suite {ran.said()}")
-    else:
+        _settle(task, SUITE, ran, sandbox, results)
+    endings = [(SUITE, ran)]
+    _say_how_it_ended(letter, SUITE, ran)
+    if not ran.problem:
         _say(letter, given, rest, not_collected, len(proof["suite"]["given"]))
-    kept = _run_kept_back(task, attempt, names, proof, sandbox, results) if proof["kept_back"] else None
+    kept = None
+    if proof["kept_back"]:
+        ran_kept_back, kept = _run_kept_back(task, attempt, names, proof, sandbox, results, not ran.problem)
+        endings.append((KEPT_BACK, ran_kept_back))
+        _say_how_it_ended(letter, KEPT_BACK, ran_kept_back)
     _say_kept_back(letter, kept)
     form = measure_form(task, attempt, names, changed, sandbox, results)
     if form:
@@ -224,6 +262,7 @@ def _mark(task, letter, proof_path, proof, now, sandbox):
         "changed": changed, "passes": False if faulty else None if given.unsteady else True,
         "suite": {"problem": ran.said(), "given": {"pass": given.passed, "fail": given.fail, "unsteady": given.unsteady},
                   "broken": rest.fail, "unsteady": rest.unsteady, "not_collected": not_collected},
+        "run_again": [f"{what[0]} {each.first_try}" for what, each in endings if each.first_try and not each.problem],
         "kept_back": kept, "form": form, "faults_for_the_maker": FAULTS if faulty else None, "proof": proof_path,
         "where": {**where(sandbox, ran.python), "pytest": ran.pytest}})
     print(f"{letter}: results in {results}")
@@ -234,12 +273,15 @@ def run_task(task, letters, now, sandbox):
     check_task_can_run(task, sandbox)
     check_form(task)
     proof_path, proof = find_proof(task)
-    refused = unfinished = 0
+    refused = not_marked = unfinished = 0
     for letter in letters:
         try:
             unfinished += not _mark(task, letter, proof_path, proof, now, sandbox)
         except Refused as reason:
             refused += 1
             print(f"exam: {letter} refused: {reason}", file=sys.stderr)
+        except NotMarked as reason:
+            not_marked += 1
+            print(f"exam: {letter} is not marked: {reason}", file=sys.stderr)
         sys.stdout.flush()
-    return 3 if refused else 5 if unfinished else 0
+    return 3 if refused else NOT_MARKED if not_marked else 5 if unfinished else 0

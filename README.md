@@ -490,7 +490,11 @@ its changed files only, at their paths in the tree.
 `exam run TEST-FOLDER LETTER...` marks answers against the newest proof of this very task (run `prove` first; a proof made
 before the task changed, or under another Python, does not count: exit 2). For each letter the whole suite runs once, then
 once more only the files that hold a given test or a test that passed before the change and did not now; the kept-back tests run
-twice, on a copy of their own. A test with two different outcomes is unsteady, and counted neither way. Three results are kept
+twice, on a copy of their own. A test with two different outcomes is unsteady, and counted neither way. A run that does not come to
+its end (over `TIME_LIMIT`, or stopped before pytest's end) is made once more, its output in a file `…-again.txt`: a busy machine can cut
+one off, and what is said then is `A the suite hung (over 300 seconds; see suite-1.txt); run once more, it came to its end`. If the second does not end either,
+the known good change is run once in the answer's place. Where that comes to its end, it was the answer; where it does not, it is the
+machine: the answer is **not marked** (exit 6, no `summary.json`), and nothing is held against it. Three results are kept
 apart; for an invented answer that is wrong in two ways:
 
 ```
@@ -506,14 +510,16 @@ In `results/LETTER/<time>/`:
 - `faults-for-the-maker.md`, only when a given test fails, something is broken or the suite did not end: the faults in plain
   words, each with pytest's own message, to hand back for a mend. It is made only from runs in which no kept-back test was there.
 - `summary.json`: `passes` (`true`; `false` when there is a fault; `null` when a given test is unsteady and nothing fails), `suite`
-  (the given tests that pass, fail or are unsteady; what is `broken`; test files that could not be collected), `kept_back` as
+  (the given tests that pass, fail or are unsteady; what is `broken`; test files that could not be collected), `run_again` (the runs that came to
+  their end only when made once more), `kept_back` as
   **counts only**, `changed` (the answer's files that are not the tree's own: empty when it changes nothing), the `proof` used,
   and `where`, with pytest's version.
 - `kept-back.json` and `kept-back-1.txt`, `kept-back-2.txt`: the kept-back tests by name. **Never hand these to a maker.** Nothing
   that `run` prints, and no other file here, names one.
 
 The exit code says whether the marking was done, not whether the answer is right: 0 marked, 3 a letter refused, 5 a run that
-did not come to its end (one that hangs, say; `passes` is then `false`, and the maker's file says so).
+did not come to its end though it does with the known good change (one that hangs, say; `passes` is then `false`, and the maker's file says
+so), 6 not marked, by this machine's own trouble.
 
 **The form of an answer** is measured by `run` when `task.conf` asks for it, the same for every answer. It is recorded, in one
 printed line and in `summary.json`'s `form`; it is no part of `passes`, and is not in the maker's file:
@@ -1124,7 +1130,7 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **The order:** a maker at a time; all its first answers, then their marks, then all first mends, their marks, and the second ones.
 - **Marking** is `exam receive` and `exam on-server run`, never on this machine, in a copy of the task's folder in `WORK/marking/TASK/`, each
   answer under a letter of its own (`A`, `B`, `C` are the first maker's answer and mends, `D`, `E`, `F` the next one's). A run of its tests that
-  does not finish is a marking too.
+  does not finish is a marking too, but only when it does with the task's known good change; otherwise it was the server, and the answer is not marked (see "A task on a tree, with pytest").
 - **A mend** is asked for when a given test fails, something that passed before is broken, or the answer cannot be used; never because a
   kept-back test fails: the maker is not told there are any. What a maker is sent is kept in `WORK/faults/MAKER/TASK-N.md`: `mend.md`, then the
   faults file `exam` makes for the maker, or why the answer could not be used. Nothing else of the marking goes to a maker.
@@ -1134,7 +1140,7 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **Not done is not wrong.** A Claude's call that ends in an error, gives no result in 30 minutes, reaches its cap or is cut, and a coder's job that never ran, was
   stopped at its limit or lost its connection, is held against no maker: it is said, and asked again
   when the same command is run again. What is done is never asked again. After two bad ends in a row it stops. A marking that did not come home
-  is not done either, and is done again without asking the maker.
+  is not done either, nor is one the server could not bring to its end, and is done again without asking the maker.
 - **Carrying on:** cut at any moment, `replay` ends, when the same command is run again, as if it had never been cut. A Claude's call that was cut
   is asked, and paid for, again.
 - **The money:** `WORK/money.jsonl` has a line before each call and one after it; a call that was cut counts at its cap. At half of `USD_CEILING` it stops
@@ -1286,6 +1292,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
 | 5 | could not run or finish: an attempt on a Mac (`run`, `faults`, `measure`), no sandbox (no `sandbox-exec` on a Mac, no bubblewrap on Linux, or a system that is neither), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline), or two tests of one run that cannot be told apart by name | use `exam on-server`, or Linux with bubblewrap; fix `PYTHON`; look at the raw output |
+| 6 | a task on a tree: an answer is not marked, since its tests did not come to their end, twice, and with the known good change neither | mark it again when the machine is less busy; if the good change never ends, `TIME_LIMIT` is too short: `prove` again with a longer one |
 | 20 | `on-server`: server-tools is not where `SERVER_TOOLS` says | clone it, or set `SERVER_TOOLS` |
 | 22 | `on-server`: server-tools refused the server or its settings | see its message; check `SERVER` |
 | 23 | `on-server`: the server cannot be reached | it may be stopped, or its address changed |
@@ -1705,6 +1712,9 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   that passed before planting and did not run after it, and "did not finish" where it said "hung". To see whether an old mark is touched: kept-back totals that differ between attempts, and `setUpClass` or `_FailedTest` in the kept outputs. The marking code has changed: install this release on a server.
 - 25 December 2026 (gardener's Request 58, point 2): `mark tally` counts a mark only when it has every field the scheme names (`sums`, `means`, `lists`), each in its form; one without is malformed, listed with the reason, and in the `--again` sheet. Before, such a field
   counted as nothing: a total too low, a mean over fewer answers than the column beside it said, a maker with no faults. To see whether an old tally is touched: run it again on the same marks; it is touched if it now names more malformed ones.
+- 25 December 2026 (gardener's Request 58, point 4), `exam run` for a task on a tree, and `replay`: a suite or a kept-back run that does not come to its end is made once more, and then tried with the known good change, before it counts against the answer. Where the good change does
+  not end either, the answer is not marked (`exam` exit 6), and `replay` marks it when it is run again. Before, one slow moment of the server was held against the maker, who was asked, and paid, for a mend. A suite that an answer really hangs now takes about twice as long to mark.
+  `replay table` names each answer whose suite did not end, in old records too: there, nobody tried the good change. The marking code has changed: install this release on a server.
 
 ## Contributing
 
