@@ -88,9 +88,10 @@ def by_replays_claude(line, folder):
 
 
 def by_replays_coder(line, folder):
-    from modelbenchtools.replaycoder import _run
+    from modelbenchtools.replaycoder import _begun
 
-    _run(line, folder, os.path.join(folder, "said"))
+    with _begun(line, folder, os.path.join(folder, "said")) as wait:
+        wait()
 
 
 def by_on_server(line, folder):
