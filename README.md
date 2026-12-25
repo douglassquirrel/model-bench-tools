@@ -1801,7 +1801,7 @@ server, and a Claude asked what it had said none. It names five plugins built in
   then for its own turn, up to 47 minutes for some seconds of work. What a coder is sent has not changed. The seconds to an answer now hold its wait behind the others of its round, so do not compare them with those of an earlier replay; the card's
   seconds can be compared. Each answer's line and `replay table` say how it was asked, and which releases the server had, and from which answer on others. `replay`'s own files have changed, so one begun before cannot go on (exit 28).
 - 25 December 2026 (model-bench's Request 10): `round` runs Claude's attempt by server-tools' `server-job`, not as a card job, so that it no longer keeps the card empty and its queue waiting for hours. A run that lost the
-  connection goes on with the job that still runs; before, it said to wait for a job that nobody answered. **Until server-tools' mend is on your server (its notice of 25 December 2026), start no `server-job --run-as` under the name of a project that has a release there.**
+  connection goes on with the job that still runs; before, it said to wait for a job that nobody answered. **Before a round with `claude` in MODELS, install a release of server-tools of after 25 December 2026 on the server:** in those before it, starting a `server-job` as root was not safe on a server where models' attempts run.
   Nothing changes for the card's models. The key and the budget are as they were.
 
 ## Contributing
