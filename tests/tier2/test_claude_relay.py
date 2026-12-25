@@ -328,9 +328,9 @@ def wait(folder, seconds="0"):
 def test_the_waiter_gives_the_newest_request_without_an_answer(tmp_path):
     for k in (1, 2, 10):
         (tmp_path / f"request-{k}.json").write_text(json.dumps({"k": k}))
-    (tmp_path / "answer-10.json").write_text("{}")
+    (tmp_path / "answer-2.json").write_text("{}")
     (tmp_path / "request-11.json.tmp").write_text("half")
-    assert wait(tmp_path) == 'request 2\n{"k": 2}'
+    assert wait(tmp_path) == 'request 10\n{"k": 10}'
 
 def test_the_waiter_says_ended_first_and_waiting_when_there_is_nothing(tmp_path):
     assert wait(tmp_path) == "waiting\n"
@@ -522,3 +522,11 @@ def test_a_log_in_a_folder_that_is_not_there_is_a_plain_message(bench, api, caps
     assert capsys.readouterr().err == (f"claude-relay: --log {bench / 'none' / 'relay.jsonl'} cannot be written (No such file or directory): name a file "
                                        "in a folder that is there.\n")
     assert got == []
+
+
+@WAITING
+def test_a_request_the_attempt_gave_up_on_is_never_asked_once_a_newer_one_is_answered(tmp_path):
+    """The attempt waits for its newest request alone: an answer to an older one is paid for and read by nobody."""
+    for name in ("request-1.json", "request-2.json", "answer-2.json"):
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+    assert wait(tmp_path) == "waiting"
