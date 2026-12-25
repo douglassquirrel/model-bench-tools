@@ -153,8 +153,11 @@ def _say(letter, given, rest, not_collected, total):
         count = len(rest.fail)
         print(f"{letter} the rest of the suite: {count} that passed before {'does' if count == 1 else 'do'} not now: "
               f"{_listed(rest.fail)}")
+    elif rest.unsteady:
+        steady = len(rest.passed)
+        print(f"{letter} the rest of the suite: {steady} of {steady + len(rest.unsteady)} that passed before still pass, {len(rest.unsteady)} unsteady")
     else:
-        print(f"{letter} the rest of the suite: all {len(rest.passed) + len(rest.unsteady)} that passed before still pass")
+        print(f"{letter} the rest of the suite: all {len(rest.passed)} that passed before still pass")
     if not_collected:
         print(f"{letter} could not be collected: "
               + ", ".join(f"{name} ({why})" for name, why in not_collected.items()))

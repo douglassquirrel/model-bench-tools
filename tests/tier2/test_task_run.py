@@ -191,7 +191,6 @@ def test_a_test_that_passes_once_and_fails_once_is_counted_neither_way(folder, s
     assert found["passes"] is None and found["faults_for_the_maker"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_all_is_not_said_of_the_rest_of_the_suite_when_one_of_it_is_unsteady(folder, sandbox, tmp_path, capsys):
     slices = SAID_GOOD.replace("tests/test_jars.py::test_label_plain tests/test_slices.py::test_slices", "tests/test_jars.py::test_label_plain\n"
                                "    if [ $RUN = 1 ]; then failed tests/test_slices.py::test_slices; else passed tests/test_slices.py::test_slices; fi")

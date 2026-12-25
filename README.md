@@ -1660,7 +1660,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   Stopped yourself (Ctrl-C, or the terminal closed), they leave no Claude running.
 - 24 December 2026: `replay` and `exam on-server` clear up too when their terminal closes (exit 129): no Claude runs on, and the copy with the kept-back tests is removed from the server, which it is also when this
   machine's disk is full. `replay` accepts no answer of a Claude whose tools it has not seen to be the five, whatever its record says first. A card job whose time is not known counts its whole limit. `replay`'s release has changed.
-- 24 December 2026: in `replay`, a second asking of `lmt-code`'s own that is lost counts its whole limit too, and an answer that is not done says when a limit was counted.
+- 24 December 2026: when a test of the rest of the suite is unsteady, `exam run` for a task on a tree says how many still pass and how many are unsteady; it said "all" of both together. What is recorded has not changed, but the marking code has:
+  install this release on a server before using `exam on-server` with a task on a tree. In `replay`, a second asking of `lmt-code`'s own that is lost counts its whole limit too, and an answer that is not done says when a limit was counted.
 - 25 December 2026 (model-bench's Request 20): a task's folder may hold `coder-format`: with `blocks` in it, `replay` asks every coder for that task in search/replace blocks. `replay task` writes it from `CODER_FORMAT`.
   Without it nothing changes, but `replay`'s release has: a replay already begun would be refused (exit 28).
 - 25 December 2026: `exam on-server`, stopped when the results were home already, says so, and `replay` keeps such a marking. `replay` stops when its terminal closes while an answer is being marked: since the day
