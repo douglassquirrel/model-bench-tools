@@ -170,7 +170,6 @@ def test_yardstick_itself_opens_no_network_connection(yard, monkeypatch):
 
 # --- what it writes ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_answers_are_written_in_lmt_batchs_form(yard, capsys):
     assert ask(yard) == 0
     got = lines(yard / "answers" / "checks.jsonl")

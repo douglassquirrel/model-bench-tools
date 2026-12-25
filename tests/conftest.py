@@ -70,10 +70,10 @@ def claude_stream(result, tools=(), servers=(), plugins=OWN_PLUGINS, start=True,
 NOT_HELD = [({"tools": ["mcp__mail__send"]}, "it has the tool mcp__mail__send"),
             ({"servers": [{"name": "documents", "status": "connected"}]}, "it has the MCP server documents"),
             ({"tools": ["Read"]}, "it has the tool Read"),
-            pytest.param({"plugins": [*OWN_PLUGINS, {"name": "helper", "path": "/Users/x/helper", "source": "helper@a-market"}]}, "it has the plugin helper", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-            pytest.param({"plugins": [{"name": "helper", "path": "/Users/x/helper", "source": "helper@builtin"}]}, "it has the plugin helper", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-            pytest.param({"plugins": ["helper"]}, "it has the plugin helper", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-            pytest.param({"plugins": None}, "its record does not say what plugins it has", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+            ({"plugins": [*OWN_PLUGINS, {"name": "helper", "path": "/Users/x/helper", "source": "helper@a-market"}]}, "it has the plugin helper"),
+            ({"plugins": [{"name": "helper", "path": "/Users/x/helper", "source": "helper@builtin"}]}, "it has the plugin helper"),
+            ({"plugins": ["helper"]}, "it has the plugin helper"),
+            ({"plugins": None}, "its record does not say what plugins it has"),
             ({"start": False}, "its record does not begin by saying what tools it has")]
 NO_TOOLS = ["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--permission-prompts", "none", "--tools", ""]
 

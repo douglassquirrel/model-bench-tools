@@ -169,7 +169,6 @@ def test_an_answer_is_kept_in_the_form_exam_receives(bench):
                  str(arrived / "D.sums"), "--dry-run"], now=fixed_now) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_kept_of_an_answer_comes_from_the_claudes_own_record(bench):
     claude_will(bench, 1, FIXED, usd=0.0123, model="claude-invented-1-20261201")
     assert ask(bench, "--tasks", "jam-jars") == 0
@@ -482,7 +481,6 @@ def test_a_claude_is_given_no_variable_that_could_take_the_task_elsewhere(bench,
     assert handed_on(seen(bench, "env", 1)) == HANDED_ON
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_claude_with_a_plugin_that_is_not_claude_codes_own_is_stopped(bench, capsys):
     claude_will(bench, 1, FIXED, plugins=[{"name": "helper", "path": "/Users/x/helper", "source": "helper@a-market"}])
     assert ask(bench, "--tasks", "jam-jars") == 31

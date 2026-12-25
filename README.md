@@ -906,7 +906,7 @@ For answers that are not code (answers to questions, notes, readings), marked si
   through a proxy that a variable names, these commands cannot reach Claude.
 
   **It has no tool, and nothing of the account's.** `--tools ""` takes away only Claude Code's own tools; the other flags keep out connected ones (MCP servers, such as a mail or documents connector), your settings and your CLAUDE.md. The first
-  line of its record says what it has, and it is looked at before anything else: a Claude that has a tool or a server, or does not say, is stopped, nothing is written, and the command ends with exit 31. `yardstick` does the same, and
+  line of its record says what it has, and it is looked at before anything else: a Claude that has a tool, a server or a plugin that is not built into Claude Code (`--restricted` leaves those on), or does not say, is stopped, nothing is written, and the command ends with exit 31. `yardstick` does the same, and
   `replay`, which allows its five tools.
 - **`mark tally`** unblinds. SCHEME is JSON, such as
   `{"mark": "mark", "values": ["right", "partly", "wrong"], "lists": ["errors"], "means":
@@ -1020,7 +1020,7 @@ Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheet
   answer in 30 minutes is stopped, with all it started; that question has failed, and the next is asked.
 - **Answers:** `FOLDER/NAME.jsonl` for each `NAME.jsonl` (FOLDER is made if it is not there), one line
   an answer: `id`, `model`, `answer`, `raw`, `finish` (`stop`; `length` when cut at Claude's length
-  limit; `error`), `max_tokens`, `usage`, `seconds`, `cost_usd`, and `error` when it failed. Lines are
+  limit; `error`), `max_tokens`, `usage`, `seconds`, `cost_usd`, `plugins` (those Claude Code named), and `error` when it failed. Lines are
   only ever added, and the last line for an id counts. A file that holds an answer of another model, or of none it names, is refused (exit 4). Run the same command again and it asks only
   the questions that failed or were not reached.
 - **Everything is checked first** (every jobs file, every picture, the answers already in FOLDER, the
@@ -1545,7 +1545,7 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 so they were blamed (exit 5); with a good change that hangs from a set time on, as on a server gone slow, the answer was not marked (exit 6).
 
 **What a held Claude has, by hand** (25 December 2026, Claude Code 2.1.332): `mark run` on an invented sheet (four marks of four, USD 0.02) and `yardstick` on two invented questions (USD 0.01). The first line of the record named no tool and no MCP
-server, and a Claude asked what it had said none. It names five plugins built into Claude Code itself, which `--restricted` leaves on; plugins are not looked at.
+server, and a Claude asked what it had said none. It names five plugins built into Claude Code itself, which `--restricted` leaves on.
 
 ## Known limitations and non-goals
 
@@ -1728,6 +1728,8 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 25 December 2026 (gardener's Request 58, point 7): `exam measure` calls vulture's output unreadable when vulture failed (a program that does not parse, say); before, it said 0 findings. No row of the table of marks uses it. The marking code has changed: install this release on a server.
 - 25 December 2026, `attempt`: a model whose answer was cut at the length limit after whole blocks is told that what came after them was not carried out; before, it could believe that a half-written file was there. The log's `start` and `resume` then have `tells_of_a_cut`, and `attempt-report` says which way it was, so do not put attempts of
   before and after beside each other unsaid. Install this release on a server.
+- 25 December 2026: `mark run`, `yardstick` and `replay` also stop a Claude (exit 31) that has a plugin which is not built into Claude Code, or does not say which it has: one could bring text or programs of your own machine into a mark. The names are kept: in the raw reply, in `yardstick`'s answer lines, and in `replay`'s steps.
+  `replay`'s own files have changed, so one begun before cannot go on (exit 28).
 
 ## Contributing
 

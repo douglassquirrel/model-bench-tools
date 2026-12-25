@@ -12,7 +12,14 @@ import tempfile
 import time
 
 from modelbenchtools import pictures
-from modelbenchtools.headless import CALL_SECONDS, NotHeld, TookTooLong, limits, run_headless
+from modelbenchtools.headless import (
+    CALL_SECONDS,
+    NotHeld,
+    TookTooLong,
+    limits,
+    plugin_names,
+    run_headless,
+)
 from modelbenchtools.stopping import Stopped
 
 ANSWERED = ("stop", "length")
@@ -186,16 +193,8 @@ def _result(stdout):
     return None
 
 
-def _ask(line, blocks, call_seconds):
-    """Claude's answer to one question: (finish, text, usage, cost, error)."""
-    given = json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
-    folder = tempfile.mkdtemp(prefix="yardstick-")
-    try:
-        done = run_headless(line, given, folder, call_seconds)
-    except TookTooLong as late:
-        return "error", None, None, None, str(late)
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
+def _answer(done):
+    """(finish, text, usage, cost, error) of a Claude that ended."""
     if done.returncode:
         said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
         return "error", None, None, None, f"claude ended with exit {done.returncode}: {said}"
@@ -209,6 +208,19 @@ def _ask(line, blocks, call_seconds):
                 f"claude's result is an error: {result.get('subtype') or 'no subtype'}")
     finish = "length" if result.get("stop_reason") == "max_tokens" else "stop"
     return finish, text, usage, cost, None
+
+
+def _ask(line, blocks, call_seconds):
+    """Claude's answer to one question: (finish, text, usage, cost, error, the plugins it named)."""
+    given = json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
+    folder = tempfile.mkdtemp(prefix="yardstick-")
+    try:
+        done = run_headless(line, given, folder, call_seconds)
+    except TookTooLong as late:
+        return "error", None, None, None, str(late), None
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return (*_answer(done), plugin_names(done.start))
 
 
 def _budget(text):
@@ -272,14 +284,14 @@ def _run(a, clock, call_seconds):
         for name, system, blocks, _, tokens in questions:
             started = clock()
             try:
-                finish, text, usage, cost, error = _ask(_line(program, a.model, system, budget), blocks, call_seconds)
+                finish, text, usage, cost, error, plugins = _ask(_line(program, a.model, system, budget), blocks, call_seconds)
             except NotHeld as more:
                 raise YardstickError(f"{name}: Claude was stopped, since {more}: it may have no tool and no MCP server. Its answer is not kept, and "
                                      "no more are asked; those before it are kept. See whether this Claude Code still takes the limits it is "
                                      "started with.", 31) from None
             seconds = round(clock() - started, 1)
             row = {"id": name, "model": a.model, "answer": text, "raw": text, "finish": finish,
-                   "max_tokens": tokens, "usage": usage, "seconds": seconds, "cost_usd": cost}
+                   "max_tokens": tokens, "usage": usage, "seconds": seconds, "cost_usd": cost, "plugins": plugins}
             if error:
                 row["error"] = error
                 failed.append(str(name))

@@ -7,7 +7,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
-from modelbenchtools.headless import listen
+from modelbenchtools.headless import listen, plugin_names
 
 # In the order --tools is given them.
 TOOLS = ("Read", "Edit", "Write", "Glob", "Grep")
@@ -84,7 +84,7 @@ def ask(line, copy, kept, words, cap, limit):
 def of_the_record(ended):
     """What the Claude's own record says of its settings and its work, for the step's line."""
     usage = ended.result.get("usage") or {}
-    return {"model": ended.start.get("model"), "tools": ended.start.get("tools"),
+    return {"model": ended.start.get("model"), "tools": ended.start.get("tools"), "plugins": plugin_names(ended.start),
             "claude_code": ended.start.get("claude_code_version"), "usd": ended.usd, "turns": ended.result.get("num_turns"),
             "refused_calls": len(ended.result.get("permission_denials") or []),
             "tokens": {"input": usage.get("input_tokens"), "cache_written": usage.get("cache_creation_input_tokens"),

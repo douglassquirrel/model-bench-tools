@@ -21,6 +21,7 @@ CALL_SECONDS = 1800
 PASSED_ON = ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")
 
 NO_START = "its record does not begin by saying what tools it has"
+NO_PLUGINS = "its record does not say what plugins it has"
 
 
 class TookTooLong(Exception):
@@ -31,7 +32,7 @@ class TookTooLong(Exception):
 
 
 class NotHeld(Exception):
-    """A Claude that had a tool or an MCP server, or did not say what it had, and was stopped."""
+    """A Claude that had a tool, an MCP server or a plugin that it may not, or did not say what it had, and was stopped."""
 
 
 def environment():
@@ -70,15 +71,31 @@ def _is_start(event):
     return (event.get("type"), event.get("subtype")) == ("system", "init")
 
 
+def _is_claude_codes_own(plugin):
+    return isinstance(plugin, dict) and plugin.get("path") == "builtin" and str(plugin.get("source")).endswith("@builtin")
+
+
+def plugin_names(start):
+    """The plugins a Claude named in its first line, for the record: a later Claude Code may have others. None if it named none that can be read."""
+    found = start.get("plugins")
+    return [str(each.get("name") if isinstance(each, dict) else each) for each in found] if isinstance(found, list) else None
+
+
 def _too_much(start, tools):
-    """What is wrong with a line that says what a Claude has, or nothing: it must say these tools, or fewer, and no MCP server."""
+    """What is wrong with a line that says what a Claude has, or nothing: it must say these tools, or fewer, no MCP server, and no plugin but
+    Claude Code's own, which --restricted leaves on: another could bring words or programs of this machine's into the answer."""
     if not isinstance(start.get("tools"), list):
         return NO_START
     others = [str(name) for name in start["tools"] if name not in tools]
     servers = [str(each.get("name") if isinstance(each, dict) else each) for each in start.get("mcp_servers") or []]
     if others:
         return f"it has the tool {', '.join(others)}"
-    return f"it has the MCP server {', '.join(servers)}" if servers else ""
+    if servers:
+        return f"it has the MCP server {', '.join(servers)}"
+    if not isinstance(start.get("plugins"), list):
+        return NO_PLUGINS
+    plugins = plugin_names({"plugins": [each for each in start["plugins"] if not _is_claude_codes_own(each)]})
+    return f"it has the plugin {', '.join(plugins)}" if plugins else ""
 
 
 def _not_held(heard, event, tools):
@@ -124,6 +141,16 @@ def listen(line, folder, sent, said, limit, tools, keep):
     return heard
 
 
+@dataclass
+class Done:
+    """How a headless Claude ended, what it printed, and its first line."""
+
+    returncode: int | None
+    stdout: str
+    stderr: str
+    start: dict
+
+
 def run_headless(line, given, folder, limit):
     """line, a Claude that may have no tool, run once in folder with given on its standard input: how it ended and what it printed. NotHeld if it has
     one, TookTooLong after limit seconds."""
@@ -138,4 +165,4 @@ def run_headless(line, given, folder, limit):
         raise NotHeld(heard.not_held)
     if heard.late:
         raise TookTooLong(limit)
-    return subprocess.CompletedProcess(line, heard.code, b"".join(printed).decode("utf-8", "replace"), complaint)
+    return Done(heard.code, b"".join(printed).decode("utf-8", "replace"), complaint, heard.start)
