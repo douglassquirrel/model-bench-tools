@@ -584,3 +584,35 @@ def test_exam_is_run_by_its_own_command_line(tmp_path, capsys):
 
     assert exam(["receive", str(tmp_path / "nowhere"), "A", "--from", "x", "--sums", "y"], fixed_now, str(tmp_path)) == 2
     assert capsys.readouterr().err.startswith("exam: no test folder at ")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_task_in_blocks_is_asked_so_at_the_answer_and_each_mend_also_after_a_cut(bench, capsys):
+    write(bench.folder / "tasks" / "jam-jars", {"coder-format": "blocks\n"})
+    coder_will(bench, 1, module=WRONG)
+    coder_will(bench, 2, module=None, mended=1, exit_code=17, record=False)
+    assert flash(bench) == 26
+    coder_will(bench, 3, module=WRONG + "# try 2\n", mended=1)
+    coder_will(bench, 4, module=GOOD, mended=2)
+    assert flash(bench) == 0
+    for number in (1, 2, 3, 4):
+        words = (bench.stub / f"coder-args-{number}.log").read_text(encoding="utf-8").splitlines()
+        assert words[words.index("--format") + 1] == "blocks", number
+    assert [step["asked_in"] for step in steps(bench) if step["do"] == "ask"] == ["blocks"] * 3
+    coder_will(bench, 5)
+    assert bench.replay("--only", "flash", "--tasks", "jam-lids", now=fixed_now) == 0
+    assert "--format" not in (bench.stub / "coder-args-5.log").read_text(encoding="utf-8").splitlines()
+    assert steps(bench)[-2]["asked_in"] == "marks"
+    capsys.readouterr()
+    assert bench_table(bench) == 0
+    assert "Asked in blocks, of the coders: jam-jars\n" in capsys.readouterr().out
+    # The form is part of the task: another one now is another replay.
+    write(bench.folder / "tasks" / "jam-jars", {"coder-format": "marks\n"})
+    assert flash(bench) == 28
+    assert "the task jam-jars is not as it was" in capsys.readouterr().err
+
+
+def bench_table(bench):
+    from modelbenchtools.replay import main
+
+    return main(["table", str(bench.work)])

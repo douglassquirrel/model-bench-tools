@@ -493,3 +493,16 @@ def test_stopped_half_way_it_leaves_nothing_of_that_task(jam, monkeypatch, capsy
     assert jam.make() == 128 + signal.SIGTERM
     assert jam.there() == []
     assert capsys.readouterr().err == "replay: stopped; every task folder that is there is whole, and nothing is left of any other.\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_form_a_coder_is_asked_in_comes_from_the_description(jam, capsys):
+    jam.describe(CODER_FORMAT="blocks")
+    assert jam.make() == 0
+    assert (jam.into / "jam-jars" / "coder-format").read_text(encoding="utf-8") == "blocks\n"
+    jam.describe("jam-lids")
+    assert jam.make("jam-lids") == 0
+    assert not (jam.into / "jam-lids" / "coder-format").exists()
+    capsys.readouterr()
+    jam.describe("jam-pots", CODER_FORMAT="block")
+    assert refused(jam, capsys, "jam-pots") == "CODER_FORMAT must hold one word, marks or blocks, and holds 'block'."

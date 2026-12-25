@@ -451,3 +451,43 @@ def test_a_replay_in_a_folder_named_as_a_verb_is_given_with_a_dot(tmp_path, monk
     monkeypatch.chdir(tmp_path)
     assert main([f"./{verb}", "--work", "work"]) == 2
     assert capsys.readouterr().err.endswith(f"/{verb}: give the folder that holds replay.conf.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_task_in_blocks_is_shown_so_and_no_other_is(bench, capsys):
+    write(bench.folder / "tasks" / "jam-jars", {"coder-format": "blocks\n"})
+    assert bench.dry("--only", "flash") == 0
+    commands = [line for line in capsys.readouterr().out.splitlines() if "lmt-code" in line and " in COPY: " in line]
+    assert len(commands) == 2 and all(" --format blocks --out " in line for line in commands)
+    assert bench.dry("--only", "flash", "--tasks", "jam-lids") == 0
+    assert "--format" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", ["block\n", "", "marks blocks\n", "BLOCKS"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_any_other_word_for_the_form_is_refused(bench, capsys, text):
+    task = bench.folder / "tasks" / "jam-lids"
+    write(task, {"coder-format": text})
+    assert refused(bench, capsys, 2) == f"{task}/coder-format must hold one word, marks or blocks, and holds {text.strip()!r}."
+
+
+def test_a_task_that_says_marks_is_as_one_that_says_nothing(bench, capsys):
+    write(bench.folder / "tasks" / "jam-jars", {"coder-format": "marks\n"})
+    assert bench.dry("--only", "flash") == 0
+    assert "--format" not in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_file_that_names_nothing_yet_and_is_asked_for_in_marks_is_said(bench, capsys):
+    for name in ("jam-jars", "jam-lids"):
+        task = bench.folder / "tasks" / name
+        write(task, {"tree/jam/spread.py": '"""Jam."""\n'})
+        prove(task)
+    write(bench.folder / "tasks" / "jam-lids", {"coder-format": "blocks\n"})
+    said = ("jam-jars: jam/spread.py names nothing yet, so a coder asked in marks can put nothing in it: put the word blocks in the task's "
+            "coder-format\n")
+    assert bench.dry("--only", "flash") == 0
+    out = capsys.readouterr().out
+    assert said in out and "jam-lids: jam/spread.py names nothing" not in out
+    assert bench.dry("--only", "small") == 0
+    assert "names nothing yet" not in capsys.readouterr().out
