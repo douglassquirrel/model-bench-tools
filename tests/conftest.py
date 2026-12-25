@@ -53,9 +53,14 @@ def handed_on(names):
     return set(names.split()) - {"PWD", "OLDPWD", "SHLVL", "_", "__CF_USER_TEXT_ENCODING", "CLAUDE_STUB"}
 
 
-def claude_stream(result, tools=(), servers=(), start=True, **ending):
+# The plugins a real Claude Code 2.1.332 names though it is held: its own (seen by hand, 25 December 2026).
+OWN_PLUGINS = [{"name": f"cc-plugin-{name}", "path": "builtin", "source": f"cc-plugin-{name}@builtin"} for name in ("agents-md", "telemetry")]
+
+
+def claude_stream(result, tools=(), servers=(), plugins=OWN_PLUGINS, start=True, **ending):
     """What a headless Claude prints with --output-format stream-json: its start, which names all it has, a message, its result."""
-    lines = [{"type": "system", "subtype": "init", "model": "claude-opus-5-5", "tools": list(tools), "mcp_servers": list(servers)}] if start else []
+    lines = [{"type": "system", "subtype": "init", "model": "claude-opus-5-5", "tools": list(tools), "mcp_servers": list(servers),
+              "plugins": plugins}] if start else []
     lines += [{"type": "assistant", "message": {"content": [{"type": "text", "text": result}]}},
               {"type": "result", "subtype": "success", "is_error": False, "result": result, **ending}]
     return "".join(json.dumps(line) + "\n" for line in lines)
@@ -65,6 +70,10 @@ def claude_stream(result, tools=(), servers=(), start=True, **ending):
 NOT_HELD = [({"tools": ["mcp__mail__send"]}, "it has the tool mcp__mail__send"),
             ({"servers": [{"name": "documents", "status": "connected"}]}, "it has the MCP server documents"),
             ({"tools": ["Read"]}, "it has the tool Read"),
+            pytest.param({"plugins": [*OWN_PLUGINS, {"name": "helper", "path": "/Users/x/helper", "source": "helper@a-market"}]}, "it has the plugin helper", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+            pytest.param({"plugins": [{"name": "helper", "path": "/Users/x/helper", "source": "helper@builtin"}]}, "it has the plugin helper", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+            pytest.param({"plugins": ["helper"]}, "it has the plugin helper", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+            pytest.param({"plugins": None}, "its record does not say what plugins it has", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
             ({"start": False}, "its record does not begin by saying what tools it has")]
 NO_TOOLS = ["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--permission-prompts", "none", "--tools", ""]
 

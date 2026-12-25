@@ -7,7 +7,7 @@ import json
 import os
 
 import pytest
-from conftest import NO_TOOLS, say_where_the_claude_stand_in_keeps
+from conftest import NO_TOOLS, OWN_PLUGINS, say_where_the_claude_stand_in_keeps
 
 from modelbenchtools.mark import main
 
@@ -18,7 +18,7 @@ BRIEF = "Which mouth follows the spoken line, A or B? One JSON object a line.\n"
 SHEET = {"item": "clip-1", "line": "Good morning", "answers": {"A": "strip A", "B": "strip B"}}
 RESULT = '{"item": "clip-1", "letter": "A", "mark": "follows"}\n' \
          '{"item": "clip-1", "letter": "B", "mark": "does not"}\n'
-STREAM = [{"type": "system", "subtype": "init", "tools": [], "mcp_servers": []},
+STREAM = [{"type": "system", "subtype": "init", "tools": [], "mcp_servers": [], "plugins": OWN_PLUGINS},
           {"type": "assistant", "message": {"content": [{"type": "text", "text": RESULT}]}},
           {"type": "result", "result": RESULT, "total_cost_usd": 0.05, "duration_ms": 4000}]
 

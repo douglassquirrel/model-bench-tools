@@ -5,7 +5,7 @@ import json
 import os
 import shutil
 
-from conftest import STUBS, say_where_the_claude_stand_in_keeps
+from conftest import OWN_PLUGINS, STUBS, say_where_the_claude_stand_in_keeps
 from tasks import GOOD, make_task, set_key, write
 
 LMT_CODE = os.path.join(STUBS, "in-house-tools", "lmt-code")
@@ -163,13 +163,13 @@ def mark_by_content(folder, letter, now, code=0):
 FIVE = ["Edit", "Glob", "Grep", "Read", "Write"]
 
 
-def said(usd=0.02, tools=FIVE, servers=(), subtype="success", start=True, message=True, end=True, model="claude-invented-1", before=""):
+def said(usd=0.02, tools=FIVE, servers=(), plugins=OWN_PLUGINS, subtype="success", start=True, message=True, end=True, model="claude-invented-1", before=""):
     """What a headless Claude prints: its start, one message, its result; of the shape seen by hand on 24 December 2026. before: what comes
     before all that."""
     lines = []
     if start:
         lines.append({"type": "system", "subtype": "init", "cwd": "/private/invented", "tools": list(tools),
-                      "mcp_servers": list(servers), "model": model, "permissionMode": "acceptEdits",
+                      "mcp_servers": list(servers), "plugins": plugins, "model": model, "permissionMode": "acceptEdits",
                       "claude_code_version": "2.1.332"})
     if message:
         lines.append({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}})

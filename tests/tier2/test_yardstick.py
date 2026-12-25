@@ -15,6 +15,7 @@ from conftest import (
     HANDED_ON,
     NO_TOOLS,
     NOT_HELD,
+    OWN_PLUGINS,
     claude_stream,
     handed_on,
     say_where_the_claude_stand_in_keeps,
@@ -50,7 +51,7 @@ OURS = "claude-opus-5-5"
 
 
 def stream(text, stop_reason="end_turn", subtype="success", is_error=False, cost=0.03):
-    lines = [{"type": "system", "subtype": "init", "model": "claude-opus-5-5", "tools": [], "mcp_servers": []},
+    lines = [{"type": "system", "subtype": "init", "model": "claude-opus-5-5", "tools": [], "mcp_servers": [], "plugins": OWN_PLUGINS},
              {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}},
              {"type": "result", "subtype": subtype, "is_error": is_error, "result": text,
               "stop_reason": stop_reason, "usage": USAGE, "total_cost_usd": cost,
@@ -169,12 +170,13 @@ def test_yardstick_itself_opens_no_network_connection(yard, monkeypatch):
 
 # --- what it writes ---
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_answers_are_written_in_lmt_batchs_form(yard, capsys):
     assert ask(yard) == 0
     got = lines(yard / "answers" / "checks.jsonl")
     assert got[0] == {"id": "q01", "model": "claude-opus-5-5", "answer": '{"colour": "red"}',
                       "raw": '{"colour": "red"}', "finish": "stop", "max_tokens": 4000,
-                      "usage": USAGE, "seconds": 4.0, "cost_usd": 0.03}
+                      "usage": USAGE, "seconds": 4.0, "cost_usd": 0.03, "plugins": [each["name"] for each in OWN_PLUGINS]}
     assert [line["id"] for line in got] == ["q01", "q02", 3]
     assert got[1]["max_tokens"] is None
     out = capsys.readouterr().out
@@ -258,7 +260,7 @@ def test_a_failed_claude_is_recorded_and_the_rest_are_still_asked(yard, capsys):
 
 
 def test_a_reply_with_no_result_line_is_a_failure(yard):
-    (yard / "stub" / "reply-2.json").write_text('{"type": "system", "subtype": "init", "tools": []}\nnot json\n',
+    (yard / "stub" / "reply-2.json").write_text('{"type": "system", "subtype": "init", "tools": [], "plugins": []}\nnot json\n',
                                                 encoding="utf-8")
     assert ask(yard) == 6
     got = lines(yard / "answers" / "checks.jsonl")[1]
