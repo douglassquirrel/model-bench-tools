@@ -1186,8 +1186,10 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **The order:** a maker at a time; all its first answers, then their marks, then all first mends, their marks, and the second ones.
 - **A coder's answers of one round are asked for together:** an `lmt-code` for each, begun 2 seconds apart, then waited for in that order. `card` runs short jobs in the order they were queued and
   leaves a model loaded for the next job that uses it, so the round waits for its turn once and the model is loaded once. The jobs still run one after another.
-  - **What can still come between:** a job of the server's owner, one that was put back in the queue, or one that was queued in those seconds. A `LIMIT_NAME` over 30 minutes makes a long job of each
-    (with `card`'s usual settings), and every short job goes before it.
+  Seen on a real server (25 December 2026, three invented tasks, other projects' jobs in the queue): loading the model took 3 to 5 minutes, an answer about a second. Three mends ran within 6 seconds on one load. Of the three
+  first answers two did; the third had another project's job before it, and waited for a load of its own.
+  - **What can still come between:** a job of the server's owner, one that was put back in the queue, or one that was queued meanwhile: each `lmt-code` copies its files to the server first, so on a slow connection those three jobs
+    took 14 seconds to be queued. A `LIMIT_NAME` over 30 minutes makes a long job of each (with `card`'s usual settings), and every short job goes before it.
   - **Only as many are begun as `CARD_SECONDS_CEILING` has room for,** each counted at its whole `LIMIT_NAME` until it ends; the others follow when those have ended. So a ceiling of tasks times `LIMIT_NAME`, and some more, lets a
     whole round stand together. Half the ceiling is looked at before each such lot, not between its jobs. `--dry-run` says how many jobs stand in the queue at once.
   - A job that ends badly is not done, and holds up none of the others: every answer that came is on record before `replay` stops at two in a row.
