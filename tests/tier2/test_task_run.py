@@ -342,7 +342,6 @@ def test_a_second_run_that_hangs_is_said(folder, sandbox, tmp_path, capsys, hang
     assert "A kept-back tests: 2 of 2 pass\n" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("breaks", [False, True])
 def test_a_test_whose_name_carries_the_trees_path_is_marked_and_no_path_of_ours_is_told(sandbox, tmp_path, capsys, breaks):
     case = 'suite() {\n    passed "t.py::a[$PWD/b]"'

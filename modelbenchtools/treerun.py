@@ -21,7 +21,7 @@ RECORDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exam_record
 
 @dataclass
 class Ran:
-    """outcomes: each test's, by pytest's node id. why: each failure's own words. not_collected: files pytest could not
+    """outcomes: each test's, by its name here (read_run). why: each failure's own words. not_collected: files pytest could not
     read, each with why. problem and detail: said when the run, whose output is in raw, did not come to its end; the
     rest is then not to be used."""
 
@@ -110,15 +110,45 @@ def _outcome(phases):
     return "passed" if phases.get("call") == "passed" else "error"
 
 
-def read_run(records, tree):
-    """(what the recorder's lines say, pytest's own exit code or None). Paths in the tree are said from its top."""
+def own_folders(tree, scratch="", round_folder=""):
+    """(path, word) for each folder that is this run's own, a folder after those inside it. pytest puts a parameter's
+    text in a test's name, so a path of the run's own would give the same test another name in the next run. A word
+    for each: tests that differ in nothing but which folder they name must stay apart."""
+    named = ((tree, "<tree>"), (os.path.dirname(tree), "<tree>/.."), (scratch, "<scratch>"), (round_folder, "<round>"))
+    return [(path, word) for path, word in named if path]
+
+
+def _name(test, folders):
+    for path, word in folders:
+        test = test.replace(path, word)
+    return test
+
+
+def _names(records, folders):
+    """What each test of the run is called here, by pytest's name for it."""
+    names, taken = {}, {}
+    for test in dict.fromkeys(record["test"] for record in records if "test" in record):
+        names[test] = _name(test, folders)
+        other = taken.setdefault(names[test], test)
+        if other != test:
+            raise ExamError(f"two tests of one run cannot be told apart: {other} and {test} are both {names[test]} once the "
+                            "run's own folders are taken out of their names. Give one of them another id, or leave their "
+                            "file out of TEST_COMMAND.", 5)
+    return names
+
+
+def read_run(records, tree, scratch="", round_folder=""):
+    """(what the recorder's lines say, pytest's own exit code or None). Paths in the tree are said from its top, and the
+    run's own folders in a test's name as words (own_folders)."""
     ran, phases, end = Ran(), {}, None
+    names = _names(records, own_folders(tree, scratch, round_folder))
     for record in records:
         why = str(record.get("why", "")).replace(tree + "/", "")
         if "test" in record:
-            phases.setdefault(record["test"], {})[record["when"]] = record["outcome"]
+            test = names[record["test"]]
+            phases.setdefault(test, {})[record["when"]] = record["outcome"]
             if why:
-                ran.why.setdefault(record["test"], why)
+                ran.why.setdefault(test, why)
         elif "not_collected" in record:
             ran.not_collected[record["not_collected"]] = why
         elif "end" in record:
@@ -138,7 +168,8 @@ def run_tree(task, tree, sandbox, raw_path, files=()):
                    "--continue-on-collection-errors", *files]
         code = sandboxed(command, tree, _environment(task, scratch, outcomes), scratch, sandbox, task.time_limit,
                          raw_path, read_only=[tree])
-        ran, end = read_run(_records(outcomes), tree)
+        round_folder = os.environ.get("EXAM_ROUND", "")  # set by on-server; the temporary folder of a Mac is no run's own
+        ran, end = read_run(_records(outcomes), tree, scratch, round_folder and os.path.realpath(round_folder))
     finally:
         _remove(scratch)
     ran.raw = os.path.basename(raw_path)

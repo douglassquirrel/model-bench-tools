@@ -478,6 +478,12 @@ results in /…/results/prove/20261206T173005Z
 PROVEN: the named tests fail before the change and pass with the good one, and nothing else breaks.
 ```
 
+pytest puts a parameter's text in a test's name. So that a test keeps its name from run to run, `exam` says the run's own folders
+there as words: the copy of the tree is `<tree>` (the folder it stands in `<tree>/..`), the folder of the run's `HOME` and `TMPDIR`
+`<scratch>`, and the copy's folder on a server `<round>`; for example `tests/test_it.py::test_it[<tree>/tests/a-check]`. Write such a name
+so in `task.conf` too. Any other path is left as it is. If two tests of one run would then have the same name, `exam` stops (exit 5)
+and names both.
+
 `exam receive` is as for a program, and an attempt that brings a file not in `MAY_CHANGE` is refused (exit 3): an attempt is
 its changed files only, at their paths in the tree.
 
@@ -1268,7 +1274,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 2 | bad arguments, settings, sums list or fault file; a `PYTHON` that is Apple's launcher, or on Linux a `PYTHON` or `TOOLS_FOLDER` outside `/usr`; a missing test folder, throwaway program, fault file, stand-in or allowed tool; a table whose rows or figures were changed by hand, or whose results are missing | fix what the message names |
 | 3 | a letter was refused (`receive`, `run`, `faults`, `measure`) | read the reason; for a mismatch, ask for the attempt again |
 | 4 | not proven (`prove`); a fault planted wrongly (`faults`) | fix the kept-back tests, the throwaway program or the fault file, as the message says |
-| 5 | could not run or finish: an attempt on a Mac (`run`, `faults`, `measure`), no sandbox (no `sandbox-exec` on a Mac, no bubblewrap on Linux, or a system that is neither), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline) | use `exam on-server`, or Linux with bubblewrap; fix `PYTHON`; look at the raw output |
+| 5 | could not run or finish: an attempt on a Mac (`run`, `faults`, `measure`), no sandbox (no `sandbox-exec` on a Mac, no bubblewrap on Linux, or a system that is neither), `PYTHON` missing, a stand-in not executable in its scratch copy, a run hung or recorded no outcomes (for `faults`, the baseline), or two tests of one run that cannot be told apart by name | use `exam on-server`, or Linux with bubblewrap; fix `PYTHON`; look at the raw output |
 | 20 | `on-server`: server-tools is not where `SERVER_TOOLS` says | clone it, or set `SERVER_TOOLS` |
 | 22 | `on-server`: server-tools refused the server or its settings | see its message; check `SERVER` |
 | 23 | `on-server`: the server cannot be reached | it may be stopped, or its address changed |
@@ -1666,6 +1672,9 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   Without it nothing changes, but `replay`'s release has: a replay already begun would be refused (exit 28).
 - 25 December 2026: `exam on-server`, stopped when the results were home already, says so, and `replay` keeps such a marking. `replay` stops when its terminal closes while an answer is being marked: since the day
   before it cleared up that marking and went on. An error of the system in any verb of `exam` is a line and exit 24, no traceback.
+- 25 December 2026 (model-bench's Request 22): in `exam` for a task on a tree, a test whose name carries a path of the run's own folders is one test, not a new one each run: the path is said as `<tree>`, `<scratch>` or `<round>`.
+  Before, `prove` said of a sound task that such a test "passed before and does not with the good change (not run)", and `run` told a right answer of a fault it did not have. A proof made before stays good. The marking code has
+  changed: install this release on a server before using `exam on-server` with a task on a tree. `replay`'s release has changed too.
 
 ## Contributing
 

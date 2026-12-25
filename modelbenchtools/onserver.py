@@ -24,10 +24,11 @@ from modelbenchtools.suites import _copy_folder
 VERBS = ("prove", "run", "faults", "measure", "clean")
 
 # Run on the server by sh, the copy's folder as $1; nothing is ever pasted into either text.
-# START: notes its own process, so that it can be stopped, keeps exam's scratch folders in the copy, then
+# START: notes its own process, so that it can be stopped, keeps exam's scratch folders in the copy, names the
+# copy's folder (EXAM_ROUND, read by treerun), then
 # becomes exam. TIDY: stops that process if it is still this copy's own, and opens folders a model's code may
 # have closed, so that the copy can be removed; exit 3 when there is no such folder.
-START = 'echo $$ > "$1/pid"; TMPDIR="$1/t"; export TMPDIR; shift; exec "$@"'
+START = 'echo $$ > "$1/pid"; TMPDIR="$1/t"; EXAM_ROUND="$1"; export TMPDIR EXAM_ROUND; shift; exec "$@"'
 TIDY = """\
 [ -d "$1" ] || exit 3
 if [ -f "$1/pid" ]; then

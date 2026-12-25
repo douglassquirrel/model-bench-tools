@@ -271,7 +271,6 @@ def test_it(command, wait):
 """
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_test_whose_name_carries_the_trees_path_is_one_test_to_the_real_pytest(folder, sandbox, capsys):
     make_task(folder, tree={"tests/test_paths.py": PATHS})
     assert prove(folder, sandbox) == 0
@@ -280,7 +279,6 @@ def test_a_test_whose_name_carries_the_trees_path_is_one_test_to_the_real_pytest
         "tests/test_paths.py::test_it[/usr/bin/true-True]", "tests/test_paths.py::test_it[<tree>/tests/stubs/a-check-False]"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_cases_that_differ_only_in_which_of_the_runs_own_folders_they_name_stay_two(folder, sandbox, capsys, monkeypatch, tmp_path):
     own = tmp_path / "round"
     (own / "t").mkdir(parents=True)
@@ -293,7 +291,6 @@ def test_two_cases_that_differ_only_in_which_of_the_runs_own_folders_they_name_s
         "t.py::a[<round>/b]", "t.py::a[<scratch>/home/b]", "t.py::a[<tree>/b]"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_tests_that_would_have_one_name_stop_the_proof(folder, sandbox, capsys):
     cases = 'suite() {\n    passed "t.py::a[$PWD/b]" "t.py::a[<tree>/b]"'
     make_said(folder, before=SAID_BEFORE.replace("suite() {", cases), good=SAID_GOOD.replace("suite() {", cases))

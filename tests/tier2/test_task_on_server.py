@@ -261,7 +261,6 @@ def test_an_answers_summary_names_its_folder_from_the_tests_and_nothing_of_the_s
     assert R not in text
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_exam_there_is_told_which_folder_is_the_rounds_own(bench, tmp_path, capsys):
     received(bench, tmp_path)
     proven(bench, capsys)
