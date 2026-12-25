@@ -341,3 +341,12 @@ def test_it_writes_nothing_and_opens_no_network_connection(six_runs, folder, mon
     before = {path.name: path.read_bytes() for path in folder.iterdir()}
     assert lists(*six_runs, more=["--show-missing"]) == 0
     assert {path.name: path.read_bytes() for path in folder.iterdir()} == before
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("more", [[], ["--json"]])
+def test_half_a_character_in_an_answer_is_printed_as_its_escape(more, capfdbinary):
+    write_run("a1", line("q1", '{"answer": ["Zo\u00eb \\ud800"], "complete": "\\ud800"}'), line("q2", said([], "no")))
+    assert lists("a1", more=more) == 0
+    out = capfdbinary.readouterr().out
+    assert b"\\ud800" in out and out.decode("utf-8")
