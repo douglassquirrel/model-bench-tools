@@ -150,6 +150,42 @@ def test_a_write_through_a_link_is_refused(setup):
     assert (setup / "task.md").read_text() == TASK
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("act", ['<write path="{}">\nx\n</write>', '<edit path="{}">\n<old>there</old>\n<new>x</new>\n</edit>'])
+@pytest.mark.parametrize("path", ["door/theirs.txt", "door/sub/theirs.txt", "door/new/theirs.txt", "in/../door/theirs.txt"])
+def test_nothing_is_written_or_read_through_a_link_to_a_folder_outside(setup, act, path):
+    outside = setup / "outside"
+    (outside / "sub").mkdir(parents=True)
+    for name in ("theirs.txt", "sub/theirs.txt"):
+        (outside / name).write_text("there\n", encoding="utf-8")
+    model = Model([f"<run>mkdir in; ln -s {outside} door</run>", act.format(path), "<done/>"])
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert results(setup)[1] == f"[error: outside the folder: {path}]"
+    assert {str(each.relative_to(outside)): each.read_text(encoding="utf-8") for each in outside.rglob("*") if each.is_file()} == {
+        "theirs.txt": "there\n", "sub/theirs.txt": "there\n"}
+    assert not (outside / "new").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("path", ["again/test_given.py", "again/again/test_given.py"])
+def test_a_given_file_is_not_changed_through_a_link_to_its_own_folder(setup, path):
+    given = setup / "given"
+    given.mkdir()
+    (given / "test_given.py").write_text("# given\n", encoding="utf-8")
+    model = Model(["<run>ln -s . again</run>", f'<write path="{path}">\nx\n</write>',
+                   f'<edit path="{path}">\n<old>given</old>\n<new>x</new>\n</edit>', "<done/>"])
+    assert main(arguments(setup, "--given", str(given)), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert results(setup)[1:] == [f"[error: {path} was given and cannot be changed]"] * 2
+    assert (setup / "work" / "test_given.py").read_text(encoding="utf-8") == "# given\n"
+
+
+def test_a_link_to_a_folder_of_the_attempts_own_may_be_used(setup):
+    model = Model(["<run>mkdir real; ln -s real also</run>", '<write path="also/a.txt">\nx\n</write>', "<done/>"])
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert results(setup)[1] == "[wrote also/a.txt: 1 characters]"
+    assert (setup / "work" / "real" / "a.txt").read_text(encoding="utf-8") == "x\n"
+
+
 def test_long_output_is_shortened_and_a_slow_command_cut(setup):
     model = Model(["<run>head -c 9000 /dev/zero | tr '\\0' x</run>\n<run>sleep 5; echo late</run>",
                    "<done/>"])
