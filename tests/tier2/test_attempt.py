@@ -795,7 +795,6 @@ def never_waits():
 @pytest.mark.parametrize("act", ['<write path="{}">\nx\n</write>', '<edit path="{}">\n<old>there</old>\n<new>x</new>\n</edit>'])
 @pytest.mark.parametrize("make, path", [("mkfifo pipe.txt", "pipe.txt"), ("mkdir also; mkfifo also/pipe.txt", "also/pipe.txt"),
                                         ("mkdir notes.txt", "notes.txt")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_an_ordinary_file_is_written_or_edited(setup, never_waits, act, make, path):
     model = Model([f"<run>{make}</run>", act.format(path), "<done/>"])
     assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
@@ -803,7 +802,6 @@ def test_only_an_ordinary_file_is_written_or_edited(setup, never_waits, act, mak
 
 
 @pytest.mark.parametrize("instead", ["mkfifo prog", "ln -s /etc/passwd prog"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_from_the_start_that_is_no_ordinary_file_any_more_is_said_and_not_read(setup, never_waits, earlier, instead):
     model = Model([f"<run>rm prog; {instead}</run>", "<done/>"])
     assert main(arguments(setup, "--start-from", str(earlier)), ask=model, clock=Clock(0.0), sleep=None) == 0
@@ -813,7 +811,6 @@ def test_a_file_from_the_start_that_is_no_ordinary_file_any_more_is_said_and_not
 NO_TEXT = "(This answer held no text.)"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_with_no_text_goes_back_into_the_talk_as_words_and_is_logged_as_it_was(setup):
     model = Model(["", " \n", "<done/>"], finish="length")
     assert main(arguments(setup, "--keep-reasoning"), ask=model, clock=Clock(0.0), sleep=None) == 0
@@ -822,7 +819,6 @@ def test_an_answer_with_no_text_goes_back_into_the_talk_as_words_and_is_logged_a
     assert [event["text"] for event in events(setup) if event["event"] == "answer"] == ["", " \n", "<done/>"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_resume_puts_words_for_an_answer_with_no_text_too(setup):
     interrupted(setup)
     log = setup / "log.jsonl"

@@ -24,6 +24,7 @@ from modelbenchtools.sums import sum_of
 KEYS = ("BWRAP", "CHECKERS", "PYTHON_SAID")
 _ERRORS_BEFORE_GIVING_UP = 5
 _EMPTY_BEFORE_STUCK = 8
+_NO_TEXT = "(This answer held no text.)"
 _SAMPLING = ("top_p", "top_k", "min_p", "presence_penalty")
 _REQUEST = re.compile(r"request-(\d+)\.json")
 _NOT_THE_FORM = ("is not an answer the relay writes ({\"text\": ...}, {\"error\": ...} or "
@@ -280,8 +281,11 @@ class _Run:
         changes = {}
         for name, was in self.at_start.items():
             path = os.path.join(self.folder, name)
-            if not os.path.exists(path):
+            if not os.path.lexists(path):
                 changes[name] = "gone"
+                continue
+            if os.path.islink(path) or not os.path.isfile(path):
+                changes[name] = "not an ordinary file"
                 continue
             with open(path, "rb") as handle:
                 now = handle.read()
@@ -312,6 +316,9 @@ class _Run:
             raise ValueError("outside the folder: " + path)
         if os.path.relpath(real, own) in self.given:
             raise ValueError(path + " was given and cannot be changed")
+        # A named pipe would hold us, and the card, until the job's limit.
+        if os.path.lexists(real) and not os.path.isfile(real):
+            raise ValueError(path + " is there and is not an ordinary file: remove it, or use another name")
         return real
 
     def sandbox(self, command):
@@ -397,8 +404,9 @@ class _Run:
         return messages
 
     def assistant(self, text, reasoning):
-        """An answer as it goes back into the talk: with its reasoning, with --keep-reasoning."""
-        message = {"role": "assistant", "content": text}
+        """An answer as it goes back into the talk: with its reasoning, with --keep-reasoning. One with no text goes back as words that say
+        so, since Claude's API is believed to refuse a talk that holds an empty message, and each later turn with it."""
+        message = {"role": "assistant", "content": text if text.strip() else _NO_TEXT}
         if self.a.keep_reasoning and reasoning:
             message["reasoning"] = reasoning
         return message
@@ -497,7 +505,8 @@ class _Run:
                     break
                 continue
             failures = 0
-            clean, _cut = talk.clean_answer(text, reasoning, self.think, finish)
+            # Claude's reasoning never comes back, so through the relay its absence is no sign that a cut fell in it.
+            clean, _cut = talk.clean_answer(text, reasoning, self.think and not a.handover, finish)
             self.log(event="answer", turn=turn, usage=usage, finish=finish,
                      reasoning_chars=len(reasoning) or max(0, len(text) - len(clean)),
                      text=clean[-60000:],

@@ -659,7 +659,7 @@ for whoever set the task, is taken off). Each answer may hold blocks:
 
 They are carried out in order, and what came back is the next message. A model that answers in its
 own tool-call form (`<tool_call><function=run>…`) is read the same way. A write or edit outside the
-folder, through a link, or to a given file is refused, and the model is told. A command runs only
+folder, through a link, to a given file, or to anything there that is not an ordinary file (a named pipe, a folder) is refused, and the model is told. A command runs only
 through the sandbox: bubblewrap, as user 65534, with no network, `/usr` read-only and only the
 folder writable (at `/work`), memory capped at about 4 GB and processes at 400. It is cut after
 `--command-seconds` (120 unless given), and its output at 8,000 characters. A command that is empty
@@ -675,11 +675,12 @@ are set), or after nine answers in a row with no block in them ("stuck").
 - `--model NAME`, `--endpoint URL`: the model's name as served, and its chat completions address,
   the only address `attempt` ever reaches. `--think on|off`: whether the model reasons; with it on,
   an answer that stopped at the length limit with no reasoning and no `</think>` is taken as cut off
-  while still reasoning, and not carried out.
+  while still reasoning, and not carried out. Not so with `--handover`: Claude's reasoning never comes back, so whatever text there is was written as the answer, and its
+  complete blocks are carried out. An answer with no text at all goes back into the talk as `(This answer held no text.)`; the log keeps it as it came.
 - `--given FOLDER`: files put in the folder at the start, read-only to the model; at the end the log
   says whether they are unchanged (`given-check`).
 - `--start-from FOLDER`: an earlier attempt's files to begin from (a mending round); the given files
-  replace any of the same name. At the end the log says what changed (`changed-from-start`).
+  replace any of the same name. At the end the log says what changed (`changed-from-start`): the lines added and removed, `unchanged`, `gone` or `not an ordinary file`.
 - `--max-context N`: older messages are shortened when the talk grows past about N tokens (90,000), by
   an estimate (characters / 3).
 - `--window N`: the served window. Each turn the prompt is counted by the model server itself (its
@@ -1715,6 +1716,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 - 25 December 2026 (gardener's Request 58, point 4), `exam run` for a task on a tree, and `replay`: a suite or a kept-back run that does not come to its end is made once more, and then tried with the known good change, before it counts against the answer. Where the good change does
   not end either, the answer is not marked (`exam` exit 6), and `replay` marks it when it is run again. Before, one slow moment of the server was held against the maker, who was asked, and paid, for a mend. A suite that an answer really hangs now takes about twice as long to mark.
   `replay table` names each answer whose suite did not end, in old records too: there, nobody tried the good change. The marking code has changed: install this release on a server.
+- 25 December 2026 (gardener's Request 58, points 5 and 8), `attempt`: what Claude wrote before it was cut at the length limit is carried out; before, the whole answer was thrown away and Claude was told that no block was found. No empty message goes back into a talk. To see whether an old Claude attempt
+  is touched: `"finish": "length"` with `"text": ""` in its log. Only an ordinary file is written, edited, or read at the end: a named pipe a model made could hold the job until its limit. Install this release on a server.
 
 ## Contributing
 
