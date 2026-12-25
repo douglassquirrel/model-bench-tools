@@ -14,16 +14,8 @@ import tempfile
 
 from modelbenchtools import desk, pictures
 from modelbenchtools.headless import CALL_SECONDS, NotHeld, TookTooLong, limits, run_headless
+from modelbenchtools.markfiles import MarkError, lmt_answers, read_json, read_jsonl, read_text
 from modelbenchtools.stopping import Stopped
-
-
-class MarkError(Exception):
-    """A plain message, and the exit code to leave with."""
-
-    def __init__(self, message, code):
-        super().__init__(message)
-        self.message = message
-        self.code = code
 
 
 def _parser():
@@ -111,36 +103,8 @@ def _parser():
     return parser
 
 
-def _read(path):
-    try:
-        with open(path, encoding="utf-8") as handle:
-            return handle.read()
-    except FileNotFoundError:
-        raise MarkError(f"cannot read {path}: it is not there.", 2) from None
-
-
-def _json(path):
-    try:
-        return json.loads(_read(path))
-    except ValueError:
-        raise MarkError(f"{path} is not JSON; give a JSON file.", 4) from None
-
-
-def _jsonl(path):
-    """(line number, value) for each line that is not blank."""
-    found = []
-    for number, line in enumerate(_read(path).splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            found.append((number, json.loads(line)))
-        except ValueError:
-            raise MarkError(f"{path}, line {number}, is not JSON; give JSON lines.", 4) from None
-    return found
-
-
 def _key(path):
-    key = _json(path)
+    key = read_json(path)
     if not (isinstance(key, dict) and all(
             isinstance(letters, dict) and all(isinstance(s, str) for s in letters.values())
             for letters in key.values())):
@@ -150,7 +114,7 @@ def _key(path):
 
 
 def _scheme(path):
-    scheme = _json(path)
+    scheme = read_json(path)
     names = ("values", "lists", "means")
     if not (isinstance(scheme, dict) and isinstance(scheme.get("mark"), str)
             and isinstance(scheme.get("values"), list)
@@ -206,7 +170,7 @@ class _Tally:
     def read(self, sources):
         candidates = collections.defaultdict(list)
         for path in sources:
-            for number, mark in _jsonl(path):
+            for number, mark in read_jsonl(path):
                 where = f"{path}, line {number}"
                 why = self._why_malformed(mark)
                 if why:
@@ -288,7 +252,7 @@ def _by(tally, a):
     """{item: group} from --items and --by; every gap named on stderr; no group at all refused
     (Request 09, Settled 28)."""
     of, no_id, no_field = {}, [], []
-    for number, item in _jsonl(a.items):
+    for number, item in read_jsonl(a.items):
         if not isinstance(item, dict) or a.id not in item:
             no_id.append(str(number))
         elif a.by not in item:
@@ -339,7 +303,7 @@ def _again(tally, a):
     """The sheet lines of the items with a mark missing, malformed or given twice."""
     items = {item for item, _ in tally.missing} | {item for item, _, _ in tally.twice}
     items |= {tally.prefix + str(item) for item, _, _, _ in tally.malformed}
-    lines = [line for path in a.sheets for _, line in _jsonl(path)
+    lines = [line for path in a.sheets for _, line in read_jsonl(path)
              if isinstance(line, dict) and tally.prefix + str(line.get("item")) in items]
     with open(a.again, "x", encoding="utf-8") as handle:
         handle.writelines(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
@@ -388,7 +352,7 @@ def _tally(a):
 
 
 def _pairs_scheme(path):
-    scheme = _json(path)
+    scheme = read_json(path)
     names = ("sums", "means", "lists")
     if not (isinstance(scheme, dict) and scheme.get("pairs") is True
             and all(isinstance(scheme.get(n, []), list)
@@ -408,12 +372,12 @@ class _PairTally(_Tally):
         for path in sources:
             if item_from_name:
                 found = re.search(item_from_name, os.path.basename(path))
-                mark = _json(path)
+                mark = read_json(path)
                 if isinstance(mark, dict) and found and found.groups():
                     mark = dict(mark, item=found.group(1))
                 entries = [(1, mark)]
             else:
-                entries = _jsonl(path)
+                entries = read_jsonl(path)
             for number, mark in entries:
                 why = self._why_malformed(mark)
                 if why:
@@ -596,7 +560,7 @@ def _sets(words):
 
 def _items(a):
     items, seen = [], set()
-    for number, item in _jsonl(a.items):
+    for number, item in read_jsonl(a.items):
         if not isinstance(item, dict) or a.id not in item:
             raise MarkError(f"{a.items}, line {number}, has no {a.id}.", 4)
         name = str(item[a.id])
@@ -627,7 +591,7 @@ def _sheets(a, shuffle):
     if there:
         raise MarkError(f"{os.path.join(a.out, there[0])} is there already; give an OUT folder "
                         "with no sheets in it.", 3)
-    answers = {name: {str(line[a.id]): line.get(a.answer) for _, line in _jsonl(path)
+    answers = {name: {str(line[a.id]): line.get(a.answer) for _, line in read_jsonl(path)
                       if isinstance(line, dict) and a.id in line}
                for name, path in sets.items()}
     items = dict(_items(a))
@@ -669,7 +633,7 @@ def _sheets(a, shuffle):
 def _sheet_lines(path):
     """The lines of a sheet, each checked to be a sheet's line."""
     _expected(path)
-    lines = [line for _, line in _jsonl(path)]
+    lines = [line for _, line in read_jsonl(path)]
     if not lines:
         raise MarkError(f"{path} has no items: give a sheet that mark sheets made.", 4)
     return lines
@@ -693,7 +657,7 @@ def _read_page(a):
     _new(a.out)
     lines = _sheet_lines(a.sheet)
     try:
-        marks, unmarked = desk.read_page(_read(a.page), lines)
+        marks, unmarked = desk.read_page(read_text(a.page), lines)
     except desk.DeskError as error:
         raise MarkError(str(error), 4) from None
     if unmarked:
@@ -707,7 +671,7 @@ def _read_page(a):
 def _expected(path):
     """The item-and-letter pairs a sheet asks to be marked, in its order."""
     pairs, items = [], 0
-    for number, line in _jsonl(path):
+    for number, line in read_jsonl(path):
         if not (isinstance(line, dict) and "item" in line and isinstance(line.get("answers"), dict)):
             raise MarkError(f"{path}, line {number}, is not a sheet's line: give each line an item "
                             "and its answers by letter.", 4)
@@ -780,14 +744,14 @@ def _jobs(a):
     if doubled:
         raise MarkError(f"two sheets are named {doubled[0]}: each question's id is its sheet's "
                         "name, so give sheets with different names.", 2)
-    brief = _read(a.brief)
+    brief = read_text(a.brief)
     folder = os.path.dirname(os.path.abspath(a.out))
     for path in a.images or []:
         _picture(path)
     questions, items = [], 0
     for name, path in zip(ids, a.sheet):
         items += _expected(path)[1]
-        text = brief + "\n" + _read(path)
+        text = brief + "\n" + read_text(path)
         content = text
         if a.images:
             content = [{"type": "text", "text": text}]
@@ -807,27 +771,12 @@ def _jobs(a):
     return 0
 
 
-def _lmt_answers(path):
-    """{id: (line number, answer line)} from lmt-batch's answers file, the last line for an id
-    counting; nothing read past a line that is not lmt-batch's."""
-    answers = {}
-    for number, line in _jsonl(path):
-        if not isinstance(line, dict) or "id" not in line:
-            raise MarkError(f"{path}, line {number}, has no id: give the answers file lmt-batch "
-                            "wrote.", 4)
-        answers[str(line["id"])] = (number, line)
-    for name, (number, line) in answers.items():
-        if line.get("finish") in ("stop", "length") and not isinstance(line.get("answer"), str):
-            raise MarkError(f"{path}, line {number} ({name}), has an answer that is not text.", 4)
-    return answers
-
-
 def _take(a):
     """A local marker's answers, one a sheet, read back as marks (PLAN.md, "A local marker through
     lmt-batch")."""
     _new(a.out)
     sheets = [(_sheet_id(path), path, _expected(path)) for path in a.sheet]
-    answers = _lmt_answers(a.answers)
+    answers = lmt_answers(a.answers)
     found, taken, failed = [], 0, False
     for name, path, (expected, items) in sheets:
         if name not in answers:
@@ -847,7 +796,7 @@ def _take(a):
         taken += 1
         text = line["answer"]
         if a.pairs:
-            letters = {str(item["item"]): list(item["answers"]) for _, item in _jsonl(path)}
+            letters = {str(item["item"]): list(item["answers"]) for _, item in read_jsonl(path)}
             marks = _pairs_in(text, letters)
             have = {str(mark["item"]) for mark in marks}
             missing = [item for item in letters if item not in have]
@@ -888,7 +837,7 @@ def _run(a, call_seconds):
     for path in (a.out, raw):
         if os.path.lexists(path):
             raise MarkError(f"{path} is there already; give a new file.", 3)
-    brief, sheet = _read(a.brief), _read(a.sheet)
+    brief, sheet = read_text(a.brief), read_text(a.sheet)
     expected, items = _expected(a.sheet)
     program = shutil.which(a.claude)
     if not program:
@@ -931,7 +880,7 @@ def _run(a, call_seconds):
                         f"is kept in {raw}; no marks written.", 6) from None
     if a.pairs:
         letters = {}
-        for _, line in _jsonl(a.sheet):
+        for _, line in read_jsonl(a.sheet):
             letters[str(line["item"])] = list(line["answers"])
         found = _pairs_in(text, letters)
         with open(a.out, "x", encoding="utf-8") as handle:
