@@ -697,3 +697,78 @@ def test_what_an_earlier_run_left_and_cannot_be_removed_stops_the_next(bench, ab
     assert f"exam: THE COPY IS STILL ON THE SERVER, in {R}" in capsys.readouterr().err
     assert "about" not in bench.did()
     assert bench.records() == ["x-00a1b2c3.json"]
+
+
+HOME_ALREADY = "exam: stopped; the results were home already, so there is nothing to mark again\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_asked_to_end_as_the_results_come_home_it_says_that_they_are(bench, about, tmp_path, monkeypatch, capsys):
+    from modelbenchtools import onserver
+
+    real = onserver.bring_in
+
+    def asked_meanwhile(*arguments):
+        os.kill(os.getpid(), 2)
+        return real(*arguments)
+
+    about()
+    received(bench, tmp_path)
+    monkeypatch.setattr(onserver, "bring_in", asked_meanwhile)
+    capsys.readouterr()
+    assert bench.exam("run", "A") == 130
+    out, err = capsys.readouterr()
+    assert err == HOME_ALREADY and out.endswith(GONE[6:])
+    assert len(bench.results()) == 1
+    assert bench.left() == [] and bench.records() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_asked_to_end_as_the_copy_is_removed_it_says_the_same(bench, about, tmp_path, monkeypatch, capsys):
+    from modelbenchtools import onserver
+
+    real = onserver._Server.remove
+
+    def asked_meanwhile(*arguments):
+        os.kill(os.getpid(), 15)
+        return real(*arguments)
+
+    about()
+    received(bench, tmp_path)
+    monkeypatch.setattr(onserver._Server, "remove", asked_meanwhile)
+    capsys.readouterr()
+    assert bench.exam("run", "A") == 143
+    out, err = capsys.readouterr()
+    assert err == HOME_ALREADY and out.endswith(GONE[6:])
+    assert bench.left() == [] and bench.records() == [] and len(bench.results()) == 1
+
+
+class Closes:
+    """A standard output that takes so many lines and then no more."""
+
+    def __init__(self, lines, error):
+        self.left, self.error, self.said = lines, error, ""
+
+    def write(self, text):
+        if self.left <= 0:
+            raise self.error
+        self.said += text
+        self.left -= text.count("\n")
+        return len(text)
+
+    def flush(self):
+        pass
+
+
+@pytest.mark.parametrize("error", [BrokenPipeError(32, "Broken pipe"), OSError(28, "No space left on device")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_output_that_takes_no_more_leaves_no_copy_and_no_traceback(bench, about, tmp_path, monkeypatch, capsys, error):
+    about()
+    received(bench, tmp_path)
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "stdout", Closes(2, error))
+    assert bench.exam("run", "A") == 24
+    err = capsys.readouterr().err
+    assert err == (f"exam: this machine failed (its output: {error.strerror}); nothing more was brought home. Run it again once that is mended.\n"
+                   f"exam: {GONE[6:]}")
+    assert bench.left() == [] and bench.records() == []

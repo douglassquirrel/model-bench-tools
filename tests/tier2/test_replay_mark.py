@@ -333,7 +333,7 @@ def test_a_copy_left_on_the_server_stops_the_replay_at_once(bench, capsys):
     assert small(bench, tasks=("jam-jars", "jam-lids")) == 0
 
 
-@pytest.mark.parametrize("code", [130, 143])
+@pytest.mark.parametrize("code", [130, 143, pytest.param(129, marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
 def test_a_marking_that_is_stopped_stops_the_replay(bench, capsys, code):
     claude_will(bench, 1, RIGHT)
     bench.exam_ends[1] = code
@@ -615,3 +615,22 @@ def bench_table(bench):
     from modelbenchtools.replay import main
 
     return main(["table", str(bench.work)])
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_marking_that_was_home_when_it_was_stopped_is_on_record(bench, monkeypatch):
+    from modelbenchtools import replaymark
+
+    marks = replaymark.exam
+
+    def stopped_after(words, now, home):
+        code = marks(words, now, home)
+        return 130 if words[0] == "on-server" and len(bench.marked) == 1 else code
+
+    monkeypatch.setattr(replaymark, "exam", stopped_after)
+    claude_will(bench, 1, RIGHT)
+    assert small(bench) == 130
+    assert done(bench) == [("small", 0, "ask", "jam-jars"), ("small", 0, "mark", "jam-jars")]
+    assert steps(bench)[1]["passes"] is True and steps(bench)[1]["exit"] == 130
+    assert small(bench) == 0
+    assert claude_runs(bench) == 1 and len(bench.marked) == 1
