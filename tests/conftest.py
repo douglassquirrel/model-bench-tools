@@ -36,6 +36,30 @@ def fixed_now():
     return FIXED_TIME
 
 
+# What a headless Claude is given of the account's variables, and some that could send its words elsewhere, or charge a key.
+HANDED_ON = {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"}
+NOT_HANDED_ON = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:9", "ANTHROPIC_API_KEY": "invented", "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+                 "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9", "JAM_UNKNOWN": "1"}
+
+
+def set_the_accounts_variables(monkeypatch):
+    for name, value in {**dict.fromkeys(HANDED_ON - {"PATH", "HOME", "TMPDIR"}, "C"), **NOT_HANDED_ON}.items():
+        monkeypatch.setenv(name, value)
+
+
+def handed_on(names):
+    """The variables a stand-in says it had, less those a shell or macOS adds by itself, and the stand-in's own."""
+    return set(names.split()) - {"PWD", "OLDPWD", "SHLVL", "_", "__CF_USER_TEXT_ENCODING", "CLAUDE_STUB"}
+
+
+def say_where_the_claude_stand_in_keeps(stub, monkeypatch):
+    """tests/stubs/claude finds the test's folder by a variable, which a real Claude would not be given."""
+    from modelbenchtools import headless
+
+    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    monkeypatch.setattr(headless, "PASSED_ON", (*getattr(headless, "PASSED_ON", ()), "CLAUDE_STUB"), raising=False)
+
+
 def sha256(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 

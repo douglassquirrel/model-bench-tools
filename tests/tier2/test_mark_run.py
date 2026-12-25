@@ -8,6 +8,12 @@ import subprocess
 import sys
 
 import pytest
+from conftest import (
+    HANDED_ON,
+    handed_on,
+    say_where_the_claude_stand_in_keeps,
+    set_the_accounts_variables,
+)
 
 from modelbenchtools.mark import main
 
@@ -28,7 +34,7 @@ RESULT = ("Here are the marks.\n```json\n"
 def marker(tmp_path, monkeypatch):
     stub = tmp_path / "stub"
     stub.mkdir()
-    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    say_where_the_claude_stand_in_keeps(stub, monkeypatch)
     (stub / "reply.json").write_text(json.dumps(
         {"type": "result", "result": RESULT, "total_cost_usd": 0.42, "duration_ms": 61000}),
         encoding="utf-8")
@@ -204,3 +210,10 @@ def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker, capsys, nam
     assert main(["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")], call_seconds=20) == code
     assert capsys.readouterr().err == "mark: stopped; no marks written.\n"
     assert is_gone(marker) and not list(marker.glob("marks.jsonl*"))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_marker_is_given_no_variable_that_could_take_the_answers_elsewhere(marker, monkeypatch):
+    set_the_accounts_variables(monkeypatch)
+    assert run(marker) == 0
+    assert handed_on((marker / "stub" / "env-1.log").read_text(encoding="utf-8")) == HANDED_ON

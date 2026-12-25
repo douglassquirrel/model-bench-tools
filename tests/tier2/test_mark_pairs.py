@@ -5,6 +5,7 @@ import json
 import os
 
 import pytest
+from conftest import say_where_the_claude_stand_in_keeps
 
 from modelbenchtools.mark import main
 
@@ -111,7 +112,7 @@ def test_pairs_refuse_a_scheme_with_nothing_to_count(paired, capsys):
 def marker(tmp_path, monkeypatch):
     stub = tmp_path / "stub"
     stub.mkdir()
-    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    say_where_the_claude_stand_in_keeps(stub, monkeypatch)
     bin_folder = tmp_path / "bin"
     bin_folder.mkdir()
     os.symlink(os.path.join(STUBS, "claude"), bin_folder / "claude")

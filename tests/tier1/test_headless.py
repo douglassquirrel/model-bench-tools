@@ -6,6 +6,7 @@ import signal
 import time
 
 import pytest
+from conftest import HANDED_ON, handed_on, set_the_accounts_variables
 
 
 def gone(pid):
@@ -64,3 +65,11 @@ def test_a_hang_up_that_was_to_be_ignored_still_is(tmp_path):
         assert run(tmp_path, f"kill -HUP {os.getpid()}; echo done").stdout == "done\n"
     finally:
         signal.signal(signal.SIGHUP, earlier)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_it_is_given_a_short_list_of_the_accounts_variables(tmp_path, monkeypatch):
+    set_the_accounts_variables(monkeypatch)
+    monkeypatch.delenv("LC_ALL")
+    assert handed_on(run(tmp_path, "env | cut -d= -f1").stdout) == HANDED_ON - {"LC_ALL"}
+    assert run(tmp_path, 'printf "%s" "$USER"').stdout == "C"

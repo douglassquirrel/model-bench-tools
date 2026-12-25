@@ -10,7 +10,7 @@ import subprocess
 from datetime import datetime, timezone
 
 import pytest
-from conftest import fixed_now
+from conftest import HANDED_ON, fixed_now, handed_on, set_the_accounts_variables
 from replays import (
     CLAUDE,
     FIVE,
@@ -111,7 +111,7 @@ Other files that belong to the task:
     assert seen(bench, "args", 1) == "\n".join([
         "-p", "--model", "claude-invented-1", "--effort", "medium", *LIMITS, "--append-system-prompt", own, "--output-format",
         "stream-json", "--verbose", "--no-session-persistence", "--max-budget-usd", "0.50"]) + "\n"
-    assert seen(bench, "env", 1) == ""
+    assert not {"ANTHROPIC_API_KEY", "CLAUDECODE"} & handed_on(seen(bench, "env", 1))
     assert seen(bench, "tree", 1).splitlines() == ["./CLAUDE.md", "./jam/__init__.py", "./jam/spread.py", "./tests/test_jars.py",
                                                    "./tests/test_slices.py"]
     copy = seen(bench, "cwd", 1).strip()
@@ -472,3 +472,11 @@ def test_a_notice_before_a_good_start_is_kept_in_the_record_and_passed_over(benc
     step, = steps(bench)
     assert step["model"] == "claude-invented-1" and step["tools"] == FIVE
     assert (bench.work / step["record"]).read_text(encoding="utf-8").startswith(NOTICE)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_claude_is_given_no_variable_that_could_take_the_task_elsewhere(bench, monkeypatch):
+    set_the_accounts_variables(monkeypatch)
+    claude_will(bench, 1, FIXED)
+    assert ask(bench, "--tasks", "jam-jars") == 0
+    assert handed_on(seen(bench, "env", 1)) == HANDED_ON

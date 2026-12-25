@@ -7,6 +7,7 @@ import json
 import os
 
 import pytest
+from conftest import say_where_the_claude_stand_in_keeps
 
 from modelbenchtools.mark import main
 
@@ -26,7 +27,7 @@ STREAM = [{"type": "system", "subtype": "init"},
 def pictures(tmp_path, monkeypatch):
     stub = tmp_path / "stub"
     stub.mkdir()
-    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    say_where_the_claude_stand_in_keeps(stub, monkeypatch)
     (stub / "reply.json").write_text("".join(json.dumps(line) + "\n" for line in STREAM),
                                      encoding="utf-8")
     bin_folder = tmp_path / "bin"

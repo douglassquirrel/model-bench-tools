@@ -7,7 +7,7 @@
 # keeps each run's own copies as args-N.log, cwd-N.log, listing-N.log and stdin-N.txt; where reply-N.json or
 # exit-N is there, run N prints or exits with that instead.
 # For replay's tests: CLAUDE_STUB may be left out of its environment, and then ROUND_STUB says it; each run also notes every file it
-# can see under its folder (tree-N.log), its process (pid-N.log) and which CLAUDE and ANTHROPIC variables it was given (env-N.log). The files of the folder
+# can see under its folder (tree-N.log), its process (pid-N.log) and the names of the variables it was given (env-N.log). The files of the folder
 # answer-N are copied into its own. Where there is a file look-N, its folder as it found it is kept as saw-N. With "hang-N" there it prints its reply and then hangs; with "stop-me-N", holding "PID SIGNAL", it
 # sends that signal there first, and hangs.
 # Asked only for its --version, it says one, or exits with the code in "$CLAUDE_STUB/claude-version-exit", and counts no run.
@@ -26,7 +26,7 @@ for to in "$stub/cwd.log" "$stub/cwd-$n.log"; do pwd -P > "$to"; done
 ls -A | tee "$stub/listing.log" > "$stub/listing-$n.log"
 tee "$stub/stdin.txt" > "$stub/stdin-$n.txt"
 find . ! -type d | sort > "$stub/tree-$n.log"
-env | grep -E "^(CLAUDE|ANTHROPIC)" > "$stub/env-$n.log"
+env | cut -d= -f1 > "$stub/env-$n.log"
 echo "$$" > "$stub/pid-$n.log"
 [ -f "$stub/look-$n" ] && cp -R . "$stub/saw-$n"
 [ -d "$stub/answer-$n" ] && cp -R "$stub/answer-$n/." .

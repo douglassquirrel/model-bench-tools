@@ -11,6 +11,12 @@ import subprocess
 import sys
 
 import pytest
+from conftest import (
+    HANDED_ON,
+    handed_on,
+    say_where_the_claude_stand_in_keeps,
+    set_the_accounts_variables,
+)
 
 from modelbenchtools.mark import main as mark_main
 from modelbenchtools.yardstick import main
@@ -78,7 +84,7 @@ def runs(stub):
 def yard(tmp_path, monkeypatch):
     stub = tmp_path / "stub"
     stub.mkdir()
-    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    say_where_the_claude_stand_in_keeps(stub, monkeypatch)
     (stub / "reply.json").write_text(stream('{"colour": "red"}'), encoding="utf-8")
     bin_folder = tmp_path / "bin"
     bin_folder.mkdir()
@@ -528,3 +534,11 @@ def test_stopped_it_leaves_no_claude_and_keeps_the_answers_there_are(yard, capsy
     assert [line["id"] for line in lines(yard / "answers" / "checks.jsonl")] == ["q01"]
     with pytest.raises(ProcessLookupError):
         os.kill(int((yard / "stub" / "pid-2.log").read_text(encoding="utf-8")), 0)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_no_claude_is_given_a_variable_that_could_take_the_questions_elsewhere(yard, monkeypatch):
+    set_the_accounts_variables(monkeypatch)
+    assert ask(yard) == 0
+    for n in (1, 2, 3):
+        assert handed_on((yard / "stub" / f"env-{n}.log").read_text(encoding="utf-8")) == HANDED_ON

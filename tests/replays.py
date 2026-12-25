@@ -5,7 +5,7 @@ import json
 import os
 import shutil
 
-from conftest import STUBS
+from conftest import STUBS, say_where_the_claude_stand_in_keeps
 from tasks import GOOD, make_task, set_key, write
 
 LMT_CODE = os.path.join(STUBS, "in-house-tools", "lmt-code")
@@ -99,7 +99,7 @@ def make_bench(tmp_path, monkeypatch):
     (installed / "current").mkdir(parents=True)
     os.symlink(os.path.join(STUBS, "server-tools", "release-exam"), installed / "current" / "exam")
     monkeypatch.setenv("ROUND_STUB", str(stub))
-    monkeypatch.setenv("CLAUDE_STUB", str(stub))
+    say_where_the_claude_stand_in_keeps(stub, monkeypatch)
     monkeypatch.setenv("PATH", os.path.join(STUBS, "git") + os.pathsep + os.environ["PATH"])
     home = tmp_path / "home"
     home.mkdir()

@@ -702,3 +702,16 @@ def test_window_counts_at_the_endpoints_own_host_and_reaches_nothing_else(setup,
     assert set(reached) == {("127.0.0.1", port)}
     assert [path for path, _ in sent] == ["/tokenize", "/v1/chat/completions"] * 2
     assert sent[0][1]["add_generation_prompt"] is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_model_is_asked_past_any_proxy_the_account_has_set(setup, model_server, monkeypatch):
+    for name in ("http_proxy", "HTTP_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")  # nothing answers there
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    endpoint, sent = model_server
+    argv = arguments(setup, "--window", "100000")
+    argv[argv.index("--endpoint") + 1] = endpoint
+    assert main(argv, clock=Clock(0.0), sleep=lambda _seconds: None) == 0
+    assert {path for path, _ in sent} == {"/tokenize", "/v1/chat/completions"}
