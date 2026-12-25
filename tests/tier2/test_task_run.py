@@ -191,6 +191,19 @@ def test_a_test_that_passes_once_and_fails_once_is_counted_neither_way(folder, s
     assert found["passes"] is None and found["faults_for_the_maker"] is None
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_all_is_not_said_of_the_rest_of_the_suite_when_one_of_it_is_unsteady(folder, sandbox, tmp_path, capsys):
+    slices = SAID_GOOD.replace("tests/test_jars.py::test_label_plain tests/test_slices.py::test_slices", "tests/test_jars.py::test_label_plain\n"
+                               "    if [ $RUN = 1 ]; then failed tests/test_slices.py::test_slices; else passed tests/test_slices.py::test_slices; fi")
+    assert slices != SAID_GOOD
+    receive(folder, tmp_path, "A", {"jam/spread.py": slices}, capsys)
+    assert run(folder, sandbox, "A") == 0
+    out = capsys.readouterr().out
+    assert "A the rest of the suite: 1 of 2 that passed before still pass, 1 unsteady\n" in out
+    assert "A unsteady, counted neither way: tests/test_slices.py::test_slices\n" in out
+    assert summary(folder)["passes"] is True
+
+
 def test_an_answer_that_hangs_is_said_and_told_to_the_maker(folder, sandbox, tmp_path, capsys, hangs_at_once):
     set_key(folder, "TIME_LIMIT", "30")
     assert main(["prove", str(folder)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
