@@ -884,11 +884,11 @@ For answers that are not code (answers to questions, notes, readings), marked si
   `{"item": …, <context>, "answers": {"A": …, "B": …}}`; an answer a set lacks is put as
   "(no answer)" and named. The key, `{item: {letter: set}}`, goes to `--key`, outside OUT.
 - **`mark run`** gives one sheet to one fresh headless marker: Claude Code's `claude -p --model
-  MODEL --tools "" --output-format json --no-session-persistence --max-budget-usd BUDGET`, started in
+  MODEL --restricted --strict-mcp-config --disable-slash-commands --no-chrome --permission-prompts none --tools "" --output-format stream-json --verbose --no-session-persistence --max-budget-usd BUDGET`, started in
   a new empty folder of its own, with the brief, a line break and the sheet on standard input, and
   nothing else (never the key). The brief is a file, so every marker of a round is told the same.
   The reply's lines that are JSON objects with `item` and `letter` go to OUT; the whole reply to
-  `OUT.raw.json`. It prints the marks kept, the item-and-letter pairs missing, the other lines, the
+  `OUT.raw.json`, a JSON object a line: the first names the tools the marker had, the last is its result. It prints the marks kept, the item-and-letter pairs missing, the other lines, the
   cost and the time. Default model `claude-opus-5-5`, budget USD 2 a marker. It costs money. A marker
   that gives no answer in 30 minutes is stopped, with all it started: exit 6, nothing written, and the
   same command can be run again.
@@ -897,6 +897,10 @@ For answers that are not code (answers to questions, notes, readings), marked si
   others, here, in `yardstick` and in `replay`: one that changes its address, sets a proxy, turns telemetry on or names a key does not reach it.
   (The Claude app sets `ANTHROPIC_BASE_URL` in every session of its own.) It finds its login by `USER`. If your network can be left only
   through a proxy that a variable names, these commands cannot reach Claude.
+
+  **It has no tool, and nothing of the account's.** `--tools ""` takes away only Claude Code's own tools; the other flags keep out connected ones (MCP servers, such as a mail or documents connector), your settings and your CLAUDE.md. The first
+  line of its record says what it has, and it is looked at before anything else: a Claude that has a tool or a server, or does not say, is stopped, nothing is written, and the command ends with exit 31. `yardstick` does the same, and
+  `replay`, which allows its five tools.
 - **`mark tally`** unblinds. SCHEME is JSON, such as
   `{"mark": "mark", "values": ["right", "partly", "wrong"], "lists": ["errors"], "means":
   ["helpfulness"]}`. Every mark is checked against the key: one of an item or letter the key lacks,
@@ -995,7 +999,7 @@ Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheet
   A user message is text, or a list of parts `{"type": "text", "text": …}` and `{"type": "image",
   "path": …}`, a relative path being from the jobs file's folder. Pictures are PNG, JPEG, GIF or WebP
   (by their first bytes), 5 MB each at most. Anything else (an assistant turn, a sound) is refused.
-- **Each question goes to a fresh Claude**, one at a time: `claude -p --model MODEL --tools ""
+- **Each question goes to a fresh Claude**, one at a time: `claude -p --model MODEL --restricted --strict-mcp-config --disable-slash-commands --no-chrome --permission-prompts none --tools ""
   --system-prompt TEXT --input-format stream-json --output-format stream-json --verbose
   --no-session-persistence --max-budget-usd BUDGET`, started in a new empty folder of its own. Its
   standard input holds that question's parts, in their order, and nothing else; TEXT is the job's
@@ -1016,7 +1020,7 @@ Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheet
 ```
 $ yardstick set/checks.jsonl --out answers --budget 0.5 --dry-run
 yardstick: would ask 2 questions (of 2; 0 already answered here), with 3 pictures, each to a fresh claude-opus-5-5 at USD 0.5 at most
-yardstick: would run, in a new empty folder each: /opt/homebrew/bin/claude -p --model claude-opus-5-5 --tools '' --system-prompt '' --input-format stream-json --output-format stream-json --verbose --no-session-persistence --max-budget-usd 0.5 (a job's system message in place of '' where it has one)
+yardstick: would run, in a new empty folder each: /opt/homebrew/bin/claude -p --model claude-opus-5-5 --restricted --strict-mcp-config --disable-slash-commands --no-chrome --permission-prompts none --tools '' --system-prompt '' --input-format stream-json --output-format stream-json --verbose --no-session-persistence --max-budget-usd 0.5 (a job's system message in place of '' where it has one)
 yardstick: would write the answers in answers
 yardstick: dry run: nothing sent or written.
 $ yardstick set/checks.jsonl --out answers --budget 0.5
@@ -1356,7 +1360,8 @@ again with the same arguments: it carries on from where it got.
 | 3 | an output is there already (the key, a sheet in OUT, the marks, the raw reply, the tally, the sheet to mark again, a desk page or the marks read from one, a jobs file) | give a new name |
 | 4 | a file not in the form expected: not JSON lines, an item without its id or a context field, an id twice, a key that is not `{item: {letter: set}}`, a scheme without `mark` and `values` (with `--pairs`: without `"pairs": true` and something to count), a sheet line without `item` and `answers`; `take`: an answers line without `id`, or an answer that is not text | look at the file the message names |
 | 5 | `run`: `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
-| 6 | `run`: `claude` gave no answer in 30 minutes (nothing is written), or it failed, or its reply is not the JSON expected (with pictures: has no result line); the raw reply is kept, no marks written. `take`: a sheet with no answer, a failed one, or one cut at its `max_tokens`; the other sheets' marks are written | read the message; ask `lmt-batch` again for the sheets named |
+| 6 | `run`: `claude` gave no answer in 30 minutes (nothing is written), or it failed, or its reply has no result line, or one that is not text; the raw reply is kept, no marks written. `take`: a sheet with no answer, a failed one, or one cut at its `max_tokens`; the other sheets' marks are written | read the message; ask `lmt-batch` again for the sheets named |
+| 31 | `run`: the marker had a tool or an MCP server, or did not say what it had, and was stopped; nothing is written | see whether this Claude Code still takes the limits it is started with |
 
 `yardstick`'s failures are one line on stderr starting `yardstick:`. Nothing is sent until every check
 has passed.
@@ -1368,6 +1373,7 @@ has passed.
 | 4 | a file not in the form expected: a jobs file or answers file not JSON lines; a job without an id, with an id twice, with messages other than one user message after at most one system message, a part neither text nor image, or `max_tokens` not a whole number; an answers line without an id | look at the file and line the message names |
 | 5 | `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
 | 6 | one or more questions failed (claude's exit, no answer in 30 minutes, no result line, or an error result such as the budget reached); each is written with `finish: error`, and the rest were still asked | run the same command again: it asks only those |
+| 31 | a Claude had a tool or an MCP server, or did not say what it had, and was stopped; its answer is not kept, and no more were asked | see whether this Claude Code still takes the limits it is started with |
 
 `replay`'s failures are one line on stderr starting `replay:`. Nothing is asked of any maker until every check has passed.
 
@@ -1685,6 +1691,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 - 25 December 2026: `round` finds its own job on the card also when it runs beside others (server-tools' `--shares`), and refuses to run it a second time (exit 26).
 - 25 December 2026: `mark run`, `yardstick`, `replay` and `exam on-server`, asked to end in the very moment they start Claude Code, `lmt-code` or server-tools, now stop that too. Before, it could run on by itself, a Claude for up to 30 minutes and on your allowance. It was seen in a
   test on a busy machine, never in use. `replay`'s release has changed.
+- 25 December 2026 (gardener's Request 58, point 9): `mark run` and `yardstick` hold their Claudes as `replay` does: no connected tool, none of your settings or CLAUDE.md, and stopped (exit 31) if the first line of the record names more. Before, a marker could have had the
+  account's connected tools. `OUT.raw.json` is now always a JSON object a line, as it was with pictures; without them it was one object. To see whether an old marker used a tool: its result's `num_turns` is 1 if it did not.
 
 ## Contributing
 

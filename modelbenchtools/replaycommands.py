@@ -7,14 +7,15 @@ import os
 from dataclasses import dataclass
 
 from modelbenchtools.about import TOP
+from modelbenchtools.headless import limits
+from modelbenchtools.replayclaude import TOOLS
 from modelbenchtools.replayconf import Conf, Maker
 from modelbenchtools.replayfolder import MARKS, PastTask
 from modelbenchtools.replaysteps import letter_of
 from modelbenchtools.roundconf import Machine
 
 # Held to its own copy, with no tool that runs a command or reaches the web: checked by hand (PLAN.md, "Things to be checked").
-CLAUDE_LIMITS = ("--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--permission-prompts", "none",
-                 "--permission-mode", "acceptEdits", "--tools", "Read,Edit,Write,Glob,Grep")
+CLAUDE_LIMITS = limits(TOOLS)
 # The heading each shown file has in the coder's question; lmt-code puts its path beside it.
 SHOWN = "A file of the repository"
 # What stands for the words of the tree's own CLAUDE.md where a command is shown or kept.

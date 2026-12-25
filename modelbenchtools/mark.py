@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 from modelbenchtools import desk, pictures
-from modelbenchtools.headless import CALL_SECONDS, TookTooLong, run_headless
+from modelbenchtools.headless import CALL_SECONDS, NotHeld, TookTooLong, limits, run_headless
 from modelbenchtools.stopping import Stopped
 
 
@@ -879,16 +879,18 @@ def _run(a, call_seconds):
     # Rule L1 (Settled 22): the marker gets the brief and the sheet (and the pictures named),
     # nothing else; it starts in a new empty folder of its own, so that it sees no project file,
     # memory or key.
-    line = [program, "-p", "--model", a.model, "--tools", "", "--output-format",
-            "stream-json" if a.images else "json", "--no-session-persistence",
-            "--max-budget-usd", a.budget]
+    line = [program, "-p", "--model", a.model, *limits(), "--output-format", "stream-json", "--verbose",
+            "--no-session-persistence", "--max-budget-usd", a.budget]
     given = brief + "\n" + sheet
     if a.images:
-        line += ["--input-format", "stream-json", "--verbose"]
+        line += ["--input-format", "stream-json"]
         given = _with_pictures(given, a.images)
     folder = tempfile.mkdtemp(prefix="mark-")
     try:
         done = run_headless(line, given, folder, call_seconds)
+    except NotHeld as more:
+        raise MarkError(f"the marker was stopped, since {more}: it may have no tool and no MCP server. No marks written. See whether this Claude "
+                        "Code still takes the limits it is started with.", 31) from None
     except TookTooLong as late:
         raise MarkError(f"{late}; no marks written. Its connection may have died: run the same command again.", 6) from None
     except Stopped as stopped:
@@ -902,7 +904,7 @@ def _run(a, call_seconds):
         raise MarkError(f"claude ended with exit {done.returncode} ({said}); its reply is kept in "
                         f"{raw}; no marks written.", 6)
     try:
-        reply = _result_line(done.stdout, raw) if a.images else json.loads(done.stdout)
+        reply = _result_line(done.stdout, raw)
         text = reply["result"]
         if not isinstance(text, str):
             raise TypeError

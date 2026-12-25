@@ -52,7 +52,6 @@ def image(data, media):
                                         "data": base64.b64encode(data).decode("ascii")}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_pictures_go_to_the_marker_each_after_its_name_and_nothing_else_does(pictures, capsys):
     assert run(pictures) == 0
     stub = pictures / "stub"

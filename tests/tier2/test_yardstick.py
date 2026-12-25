@@ -112,7 +112,6 @@ def ask(tmp_path, *extra, jobs=("checks.jsonl",), **keywords):
 
 # --- what each Claude is sent (rule L1) ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_question_goes_to_a_fresh_claude_with_only_its_words_and_pictures(yard):
     assert ask(yard) == 0
     stub = yard / "stub"
@@ -135,7 +134,6 @@ def test_each_question_goes_to_a_fresh_claude_with_only_its_words_and_pictures(y
     assert len(folders) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_jobs_system_message_becomes_the_system_prompt_and_the_parts_keep_their_order(yard):
     assert ask(yard) == 0
     stub = yard / "stub"
@@ -259,7 +257,7 @@ def test_a_failed_claude_is_recorded_and_the_rest_are_still_asked(yard, capsys):
 
 
 def test_a_reply_with_no_result_line_is_a_failure(yard):
-    (yard / "stub" / "reply-2.json").write_text('{"type": "system"}\nnot json\n',
+    (yard / "stub" / "reply-2.json").write_text('{"type": "system", "subtype": "init", "tools": []}\nnot json\n',
                                                 encoding="utf-8")
     assert ask(yard) == 6
     got = lines(yard / "answers" / "checks.jsonl")[1]
@@ -406,6 +404,7 @@ def test_a_dry_run_checks_everything_and_starts_and_writes_nothing(yard, capsys)
         ("yardstick: would ask 3 questions (of 3; 0 already answered here), with 3 pictures, each "
          "to a fresh claude-opus-5-5 at USD 1 at most"),
         (f"yardstick: would run, in a new empty folder each: {program} -p --model claude-opus-5-5 "
+         "--restricted --strict-mcp-config --disable-slash-commands --no-chrome --permission-prompts none "
          "--tools '' --system-prompt '' --input-format stream-json --output-format stream-json "
          "--verbose --no-session-persistence --max-budget-usd 1 (a job's system message in place "
          "of '' where it has one)"),
@@ -549,7 +548,6 @@ def test_no_claude_is_given_a_variable_that_could_take_the_questions_elsewhere(y
 
 
 @pytest.mark.parametrize("has, why", NOT_HELD)
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_claude_that_has_a_tool_or_a_server_ends_the_run_and_its_answer_is_not_kept(yard, capsys, has, why):
     (yard / "stub" / "reply-2.json").write_text(claude_stream("4", **has), encoding="utf-8")
     (yard / "stub" / "hang-2").touch()

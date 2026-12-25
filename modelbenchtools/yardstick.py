@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from modelbenchtools import pictures
-from modelbenchtools.headless import CALL_SECONDS, TookTooLong, run_headless
+from modelbenchtools.headless import CALL_SECONDS, NotHeld, TookTooLong, limits, run_headless
 from modelbenchtools.stopping import Stopped
 
 ANSWERED = ("stop", "length")
@@ -166,7 +166,7 @@ def _done(path):
 def _line(program, model, system, budget):
     # Rule L1 (Settled 27): no tools, Claude Code's system prompt replaced by the job's (or by
     # nothing), no session kept; what goes in is only the job's own words and pictures.
-    return [program, "-p", "--model", model, "--tools", "", "--system-prompt", system,
+    return [program, "-p", "--model", model, *limits(), "--system-prompt", system,
             "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--no-session-persistence", "--max-budget-usd", budget]
 
@@ -267,8 +267,12 @@ def _run(a, clock, call_seconds):
     for answers, questions, _ in work:
         for name, system, blocks, _, tokens in questions:
             started = clock()
-            finish, text, usage, cost, error = _ask(_line(program, a.model, system, budget),
-                                                    blocks, call_seconds)
+            try:
+                finish, text, usage, cost, error = _ask(_line(program, a.model, system, budget), blocks, call_seconds)
+            except NotHeld as more:
+                raise YardstickError(f"{name}: Claude was stopped, since {more}: it may have no tool and no MCP server. Its answer is not kept, and "
+                                     "no more are asked; those before it are kept. See whether this Claude Code still takes the limits it is "
+                                     "started with.", 31) from None
             seconds = round(clock() - started, 1)
             row = {"id": name, "model": a.model, "answer": text, "raw": text, "finish": finish,
                    "max_tokens": tokens, "usage": usage, "seconds": seconds, "cost_usd": cost}
