@@ -328,10 +328,6 @@ def test_half_a_character_in_an_answer_is_printed_as_its_escape(more, capfdbinar
     assert b"\\ud800" in out and out.decode("utf-8")
 
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
-@WAITING
 @pytest.mark.parametrize("later, finish, why", [
     ('{"answer": ["2031-04-02", "2031-05', "length",
      "cannot be read (a later list begins after the last whole one, and is cut at its max_tokens, 24000); names nothing"),
@@ -345,7 +341,6 @@ def test_a_draft_before_a_list_that_cannot_be_read_is_not_marked(later, finish, 
     assert run["questions"]["q1"]["notes"] == [why]
 
 
-@WAITING
 def test_an_answer_cut_in_words_after_its_list_counts_and_that_is_said(capsys):
     run = one_run(capsys, line("q1", said(DATES, "yes") + "\nI am sure, since", finish="length"),
                   line("q2", said(["Ada Quill"], "no"), finish="length"))
@@ -354,7 +349,6 @@ def test_an_answer_cut_in_words_after_its_list_counts_and_that_is_said(capsys):
     assert run["questions"]["q2"]["notes"] == []
 
 
-@WAITING
 @pytest.mark.parametrize("key, why", [
     ('{"q1": {"answer": ["Ada Quill"]}, "q2": {"answer": ["Ben"]}, "q1": {"answer": ["Cy Marsh"]}}', "it stands twice in the key"),
     ('{"q1": {"answer": ["Ada Quill"], "answer": ["Cy Marsh"]}}', '"answer" stands twice'),

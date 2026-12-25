@@ -1018,11 +1018,15 @@ For answers that are not code (answers to questions, notes, readings), marked si
     compared as its text.
   - An object in a code fence or among other words is read, and that is said; of several, the last counts. An answer that cannot be read, is not there, or
     failed **names nothing**, and is listed. `complete` is counted only of answers that could be read; anything but yes or no is "not said".
+  - **When the last list cannot be read, the one before it is not taken in its place:** it was a draft, so the answer names nothing, and "To look at" says
+    that a later list begins there. A later list is taken to begin wherever `"answer"` stands in quotes after the last whole list, and, in an answer cut at
+    its `max_tokens`, wherever a `{` does. An answer cut in the words after its list is marked, and that is said.
   - The share is of all true items together; beside it stands the mean of the questions' own shares. The middle of an even number of runs is the mean of the
     middle two.
   - `--json` prints the same as one object, by run and question. **What a run missed is part of the key,** so it is printed only with `--show-missing`; a
     message about a wrong key names the question and the place, never the item.
-  - A key in which one item stands twice (in `answer` and in `may`, say) is refused. An answer to a question that the key has not is named and not counted.
+  - A key in which one item stands twice (in `answer` and in `may`, say) is refused, as is one that holds a question, a field of it or an item under `also`
+    twice, of which JSON would keep the last without a word. An answer to a question that the key has not is named and not counted.
   - It writes no file, starts no program and opens no connection.
 - **Marking away from the box** (a machine with no network, or none where Claude can be reached): the sheets
   and the marks are plain files, so they can be carried. Nothing new is needed; `mark` does not decide whether
@@ -1805,6 +1809,8 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 25 December 2026 (model-bench's Request 10): `round` runs Claude's attempt by server-tools' `server-job`, not as a card job, so that it no longer keeps the card empty and its queue waiting for hours. A run that lost the
   connection goes on with the job that still runs; before, it said to wait for a job that nobody answered. **Before a round with `claude` in MODELS, install a release of server-tools of after 25 December 2026 on the server:** in those before it, starting a `server-job` as root was not safe on a server where models' attempts run.
   Nothing changes for the card's models. The key and the budget are as they were.
+- 25 December 2026: **`mark lists` marked a draft where an answer's last list could not be read** (cut at its `max_tokens`, or a comma too many), and did not say so. Such an answer now names nothing and is listed.
+  Figures made before: run the command again on the same files; only answers that "To look at" named as "read among other words" or "in a code fence" can change. A key that holds a question twice is now refused.
 
 ## Contributing
 

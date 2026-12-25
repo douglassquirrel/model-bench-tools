@@ -3,11 +3,15 @@ It writes no file and asks nobody, and says nothing of the key's items unless as
 
 import json
 import os
+import re
 import statistics
 import sys
 import unicodedata
 
-from modelbenchtools.markfiles import MarkError, lmt_answers, read_json
+from modelbenchtools.markfiles import JsonObject, MarkError, lmt_answers, read_json
+
+# The name a list stands under, in the quotes of JSON or in those that JSON does not know.
+_ANSWER_QUOTED = re.compile(r"""["']answer["']""")
 
 
 def add_parser(verbs):
@@ -73,6 +77,19 @@ def list_in(text):
     return value["answer"], value.get("complete"), note
 
 
+def _after_the_list(text):
+    """What stands after the list that list_in takes; nothing when it takes none."""
+    found = _objects_with_a_list(text)
+    return text[found[-1][2]:].strip() if found else ""
+
+
+def later_list_unread(text, cut):
+    """Whether another list begins after the one that list_in takes: that one is then only a draft of an answer that
+    cannot be read. cut: the answer ended at its limit, so that an object only begun may have been the list."""
+    after = _after_the_list(text)
+    return bool(_ANSWER_QUOTED.search(after)) or (cut and "{" in after)
+
+
 def _is_texts(value):
     return isinstance(value, list) and all(isinstance(entry, str) for entry in value)
 
@@ -82,12 +99,18 @@ class _Question:
     the key knows, as compared, and the item it stands for."""
 
     def __init__(self, entry, refuse):
-        may, also = entry.get("may", []), entry.get("also", {})
+        """entry: a JsonObject, as is what it holds under "also"."""
+        for field in ("answer", "may", "also"):
+            if field in entry.twice:
+                refuse(f'"{field}" stands twice')
+        may, also = entry.get("may", []), entry.get("also", JsonObject([]))
         for field, value in (("answer", entry.get("answer")), ("may", may)):
             if not _is_texts(value):
                 refuse(f'"{field}" is not a list of text')
         if not (isinstance(also, dict) and all(_is_texts(spellings) for spellings in also.values())):
             refuse('"also" is not an object from an item to a list of text')
+        if also.twice:
+            refuse('an item stands twice in "also"')
         if not entry["answer"]:
             refuse("it has no true item, so no share can be said")
         self.true = {compared(item): item for item in entry["answer"]}
@@ -122,7 +145,7 @@ class _Question:
 
 
 def _key(path):
-    key = read_json(path)
+    key = read_json(path, object_pairs_hook=JsonObject)
     if not (isinstance(key, dict) and key and all(isinstance(entry, dict) for entry in key.values())):
         raise MarkError(f'{path} is not a key of lists: give a JSON object from each question to {{"answer": [...], '
                         '"may": [...], "also": {...}}.', 4)
@@ -130,6 +153,8 @@ def _key(path):
     for name, entry in key.items():
         def refuse(why, name=name):
             raise MarkError(f"{path}, question {name}: {why}; mend the key.", 4)
+        if name in key.twice:
+            refuse("it stands twice in the key")
         questions[name] = _Question(entry, refuse)
     return questions
 
@@ -167,12 +192,19 @@ def _answer(question, line):
     if line.get("finish") not in ("stop", "length"):
         why = " ".join(str(line.get("error", line.get("finish"))).split())[:200]
         return _nothing_named(question, f"the answer failed ({why})"), False
+    cut = line["finish"] == "length"
+    cut_where = f"cut at its max_tokens, {line.get('max_tokens', '?')}"
     read = list_in(line["answer"])
     if read is None:
-        why = (f"cut at its max_tokens, {line.get('max_tokens', '?')}" if line["finish"] == "length"
-               else 'no JSON object with a list under "answer"')
+        why = cut_where if cut else 'no JSON object with a list under "answer"'
         return _nothing_named(question, f"cannot be read ({why})"), True
-    return _marked(question, *read), True
+    if later_list_unread(line["answer"], cut):
+        why = f"is {cut_where}" if cut else "is not whole JSON with a list"
+        return _nothing_named(question, f"cannot be read (a later list begins after the last whole one, and {why})"), True
+    marked = _marked(question, *read)
+    if cut and _after_the_list(line["answer"]):
+        marked["notes"].append(f"{cut_where}, after this list")
+    return marked, True
 
 
 def _model(path, lines):

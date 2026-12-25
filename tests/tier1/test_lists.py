@@ -61,7 +61,6 @@ def test_an_answer_with_no_whole_object_holding_a_list_cannot_be_read(text):
     assert list_in(text) is None
 
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 DRAFT = 'First: {"answer": ["a"], "complete": "no"} Better: '
 
 
@@ -70,20 +69,17 @@ def later_list_unread(text, cut=False):
     return lists.later_list_unread(text, cut)
 
 
-@WAITING
 @pytest.mark.parametrize("later", ['{"answer": ["a", "b", "c', '{"answer": ["a", "b",]}', "{'answer': ['a', 'b']}",
                                    '{"complete": "no", "answer": ["b"}', '{"answer": "a and b"}'])
 def test_a_later_list_that_cannot_be_read_is_seen(later):
     assert later_list_unread(DRAFT + later) is True
 
 
-@WAITING
 def test_an_object_begun_after_the_list_is_a_later_list_only_where_the_answer_was_cut():
     assert later_list_unread(DRAFT + '{"ans', cut=True) is True
     assert later_list_unread(DRAFT + "{one} is left out.", cut=False) is False
 
 
-@WAITING
 @pytest.mark.parametrize("text", [
     '{"answer": ["a"]}', '```json\n{"answer": ["a"]}\n```', 'Not {"answer": ["a",]} but {"answer": ["b"]}. Done.',
     "I found nothing."])

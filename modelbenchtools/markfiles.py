@@ -24,9 +24,19 @@ def read_text(path):
         raise MarkError(f"{path} is not text in UTF-8; give a text file.", 4) from None
 
 
-def read_json(path):
+class JsonObject(dict):
+    """A JSON object that still knows which of its names stood in the file more than once: a dict keeps the last alone."""
+
+    def __init__(self, pairs):
+        super().__init__(pairs)
+        names = [name for name, _ in pairs]
+        self.twice = [name for name in self if names.count(name) > 1] if len(names) > len(self) else []
+
+
+def read_json(path, **how):
+    """The file's JSON; how is json.loads's own."""
     try:
-        return json.loads(read_text(path))
+        return json.loads(read_text(path), **how)
     except ValueError:
         raise MarkError(f"{path} is not JSON; give a JSON file.", 4) from None
 
