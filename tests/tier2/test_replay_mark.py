@@ -647,3 +647,26 @@ def test_an_answer_the_server_could_not_mark_is_held_against_no_maker_and_marked
     assert done(bench) == [("small", 0, "ask", "jam-jars")] and claude_runs(bench) == 1
     assert small(bench) == 0
     assert done(bench)[1:] == [("small", 0, "mark", "jam-jars"), ("small", 1, "ask", "jam-jars"), ("small", 1, "mark", "jam-jars")]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_stopped_when_all_that_came_home_is_of_an_answer_that_could_not_be_marked_it_is_only_stopped(bench, monkeypatch, capsys):
+    from modelbenchtools import replaymark
+    from modelbenchtools.run import new_results_folder
+
+    real = replaymark.exam
+
+    def not_marked_then_stopped(words, now, home):
+        if words[0] == "receive":
+            return real(words, now, home)
+        new_results_folder(words[2], words[3], now)
+        return 130
+
+    claude_will(bench, 1, RIGHT)
+    monkeypatch.setattr(replaymark, "exam", not_marked_then_stopped)
+    assert small(bench) == 130
+    assert capsys.readouterr().err.startswith("replay: stopped; what was done is kept")
+    assert done(bench) == [("small", 0, "ask", "jam-jars")]
+    monkeypatch.setattr(replaymark, "exam", real)
+    assert small(bench) == 0
+    assert done(bench)[1:] == [("small", 0, "mark", "jam-jars")] and claude_runs(bench) == 1
