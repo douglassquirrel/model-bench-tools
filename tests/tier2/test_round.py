@@ -843,7 +843,6 @@ def will_end(bench, model, text):
 
 
 @pytest.mark.parametrize("changes", [{}, {"why": None}])  # the second: an attempt of an earlier release, whose end does not say why
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_attempt_whose_model_was_gone_is_carried_on_and_not_lettered_as_it_was(bench, tmp_path, capsys, changes):
     gone = will_end(bench, "invented/beta", the_real_log(tmp_path, ['<write path="a">x</write>', OSError("gone")], **changes))
     exits = fail_run(bench, "invented/beta", 6)
@@ -866,7 +865,6 @@ def test_an_attempt_that_came_to_its_own_end_or_a_limit_is_brought_home(bench, l
     assert sorted(os.listdir(bench / "out")) == ["C", "D", "SUMS-C-D.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claude_stopped_at_its_budget_is_not_lettered_and_carries_on_once_it_is_raised(with_claude, capsys):
     stop = "the budget of USD 20 is reached (USD 20.10 spent)"
     ends = will_end(with_claude, "claude-opus-5-5", "".join(json.dumps(event) + "\n" for event in (
@@ -883,7 +881,6 @@ def test_claude_stopped_at_its_budget_is_not_lettered_and_carries_on_once_it_is_
     assert sorted(os.listdir(with_claude / "out")) == ["C", "D", "SUMS-C-D.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_attempt_cut_short_that_an_earlier_release_brought_home_is_not_lettered(bench, capsys):
     exits = fail_run(bench, "invented/beta", 6)
     assert run(bench) == 27

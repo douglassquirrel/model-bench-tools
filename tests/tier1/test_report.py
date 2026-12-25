@@ -129,7 +129,6 @@ def test_a_stopped_attempt_carried_on_ends_as_its_last_stretch_did():
 
 @pytest.mark.parametrize("why, said", [
     ("gave up", "the model stopped answering"), ("done", "said it was done"), ("stuck", "stuck (nine answers in a row with no block)")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_why_the_end_says_it_came_is_believed(why, said):
     events = log(answer(1), results(1, "x"))
     events[-1]["why"] = why
@@ -141,3 +140,10 @@ def test_an_end_at_a_limit_is_said_as_that(why):
     events = log(answer(1), results(1, "x"))
     events[-1]["why"] = why
     assert "- Ended: did not say done (a limit was reached) after 12 answers, 37.5 min." in section("C", events)
+
+
+def test_an_older_attempt_whose_last_asking_failed_ended_for_want_of_its_model():
+    # Five answers with no block and one failure ended it, before the two were counted apart.
+    failed = {"t": 3.0, "event": "error", "turn": 12, "error": "gone"}
+    check = {"t": 3.0, "event": "given-check", "unchanged": True, "changed": []}
+    assert "- Ended: the model stopped answering after 12 answers, 37.5 min." in section("C", log(answer(1), results(1, "x"), failed, check))

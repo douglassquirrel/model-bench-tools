@@ -122,7 +122,6 @@ def test_an_answer_that_is_not_the_relays_form_is_logged_as_an_error(setup):
         "...}, {\"error\": ...} or {\"stop\": ...})")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_answer_ends_the_attempt_cleanly_and_resume_carries_on(setup, capsys):
     code, _ = run(setup, [said("<run>true</run>"),
                           {"stop": "the budget of USD 1 is reached (USD 1.02 spent)"}])

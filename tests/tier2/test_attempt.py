@@ -253,7 +253,7 @@ def test_the_time_limit_ends_it(setup):
     model = SlowModel(["<run>true</run>"] * 50)
     assert main(arguments(setup, "--minutes", "1"), ask=model, clock=clock, sleep=None) == 0
     assert len(model.sent) == 2
-    assert events(setup)[-1] == {"t": 60.0, "event": "end", "turn": 2, "minutes": 1.0}
+    assert events(setup)[-1] == {"t": 60.0, "event": "end", "why": "minutes", "turn": 2, "minutes": 1.0}
 def test_checkers_go_first_on_the_sandboxs_path(setup):
     model = Model(["<run>echo $PATH</run>", "<done/>"])
     assert main(arguments(setup, "--checkers"), ask=model, clock=Clock(0.0), sleep=None) == 0
@@ -759,7 +759,6 @@ WORKS, SAYS_NOTHING, GONE = "<run>true</run>", "Let me think.", OSError("connect
     ([WORKS], ["--turns", "0", "--minutes", "2"], 0, "minutes"),
     ([SAYS_NOTHING], [], 0, "stuck"),
     ([WORKS, GONE], [], 6, "gave up")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_end_says_why(setup, answers, limits, code, why):
     assert main(arguments(setup, *limits), ask=Model(answers), clock=Clock(10.0), sleep=lambda _seconds: None) == code
     assert (events(setup)[-1]["event"], events(setup)[-1]["why"]) == ("end", why)
@@ -768,7 +767,12 @@ def test_the_end_says_why(setup, answers, limits, code, why):
 @pytest.mark.parametrize("answers", [
     [SAYS_NOTHING] * 5 + [GONE, "<done/>"],                   # one failure after five answers with no block
     [GONE] * 5 + [SAYS_NOTHING] + [GONE] * 5 + ["<done/>"]])  # never six failures in a row
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_failures_to_answer_and_answers_with_no_block_are_counted_apart(setup, answers):
     assert main(arguments(setup), ask=Model(answers), clock=Clock(0.0), sleep=lambda _seconds: None) == 0
     assert events(setup)[-1]["why"] == "done"
+
+
+def test_a_limit_reached_while_the_model_was_gone_is_not_the_attempts_own_end(setup, capsys):
+    assert main(arguments(setup, "--turns", "4"), ask=Model([WORKS, WORKS, GONE]), clock=Clock(0.0), sleep=lambda _seconds: None) == 6
+    assert events(setup)[-1]["why"] == "gave up"
+    assert "attempt: the model did not answer the last 2 times it was asked, and a limit was reached, at http://127.0.0.1:8000" in capsys.readouterr().err

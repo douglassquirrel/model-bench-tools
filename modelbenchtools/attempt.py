@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 
 from modelbenchtools import talk
+from modelbenchtools.attemptlog import GAVE_UP, STOPPED
 from modelbenchtools.blocks import read_blocks
 from modelbenchtools.errors import ExamError as AttemptError
 from modelbenchtools.settings import _parse
@@ -474,7 +475,7 @@ class _Run:
         else:
             self.log(event="start", model=a.model, think=self.think,
                      command_seconds=a.command_seconds, settings=self.settings_logged())
-        gave_up, stopped = False, None
+        why, stopped, failures = "", None, 0
         while ((not a.turns or turn < a.turns)
                and (not a.minutes or self.clock() - self.start < a.minutes * 60)):
             turn += 1
@@ -484,16 +485,18 @@ class _Run:
             except _Stopped as stop:
                 turn -= 1
                 stopped = str(stop)
-                self.log(event="stopped", turn=turn, why=stopped)
+                self.log(event=STOPPED, turn=turn, why=stopped)
+                why = STOPPED
                 break
             except Exception as error:  # noqa: BLE001 - any failure to answer is logged alike
                 self.log(event="error", turn=turn, error=str(error)[:300])
                 sleep(5)
-                empty += 1
-                if empty > _ERRORS_BEFORE_GIVING_UP:
-                    gave_up = True
+                failures += 1
+                if failures > _ERRORS_BEFORE_GIVING_UP:
+                    why = GAVE_UP
                     break
                 continue
+            failures = 0
             clean, _cut = talk.clean_answer(text, reasoning, self.think, finish)
             self.log(event="answer", turn=turn, usage=usage, finish=finish,
                      reasoning_chars=len(reasoning) or max(0, len(text) - len(clean)),
@@ -503,6 +506,7 @@ class _Run:
             out = self.act(read_blocks(clean))
             if talk.said_done(clean) and not out:
                 self.log(event="done", turn=turn)
+                why = "done"
                 break
             results = "\n\n".join(out)
             if out:
@@ -516,6 +520,7 @@ class _Run:
                 empty += 1
             if empty > _EMPTY_BEFORE_STUCK:
                 self.log(event="stuck", turn=turn)
+                why = "stuck"
                 break
             if a.turns and a.minutes:
                 minutes_left = max(0, int(a.minutes - (self.clock() - self.start) / 60))
@@ -526,7 +531,9 @@ class _Run:
             messages.append({"role": "user", "content": results + "\n\n" + left})
         self.check_at_end()
         minutes = round((self.clock() - self.start) / 60, 1)
-        self.log(event="end", turn=turn, minutes=minutes)
+        # A limit reached while the model was gone: the failed askings used up what was left.
+        why = why or (GAVE_UP if failures else "turns" if a.turns and turn >= a.turns else "minutes")
+        self.log(event="end", why=why, turn=turn, minutes=minutes)
         print(f"ended after {turn} answers, {minutes} min")
         if a.handover:
             os.makedirs(a.handover, exist_ok=True)
@@ -534,12 +541,14 @@ class _Run:
                 pass
         if stopped:
             print(f"stopped: {stopped}; run again with --resume to carry on")
-        if gave_up and a.handover:
-            raise AttemptError(f"the relay did not answer six times in a row in {a.handover}; the "
+        times = ("six times in a row" if failures > _ERRORS_BEFORE_GIVING_UP else
+                 f"the last {failures} time{'s' if failures != 1 else ''} it was asked, and a limit was reached,")
+        if why == GAVE_UP and a.handover:
+            raise AttemptError(f"the relay did not answer {times} in {a.handover}; the "
                                f"attempt ended (see the errors in {a.log}). Check that claude-relay "
                                "is running, then run again with --resume.", 6)
-        if gave_up:
-            raise AttemptError(f"the model did not answer six times in a row at {a.endpoint}; "
+        if why == GAVE_UP:
+            raise AttemptError(f"the model did not answer {times} at {a.endpoint}; "
                                f"the attempt ended (see the errors in {a.log}). Check that the "
                                "model is being served, then run again with --resume.", 6)
         return 0

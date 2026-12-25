@@ -15,6 +15,7 @@ import sys
 import tempfile
 
 from modelbenchtools import letter
+from modelbenchtools.attemptlog import CUT_SHORT, read_events, the_stop, why_ended
 from modelbenchtools.roundconf import (
     CLAUDE,
     RoundError,
@@ -275,7 +276,13 @@ class _Round:
                          "--uses", model, "--", *line)
 
     def ended_at_home(self, model):
-        return _ended(os.path.join(self.a.work, model, "log.jsonl"))
+        """Whether it is home and came to its own end, or to a limit. One cut short, which an earlier release brought home, is refused."""
+        home = os.path.join(self.a.work, model)
+        why = why_ended(read_events(os.path.join(home, "log.jsonl")))
+        if why in CUT_SHORT:
+            raise RoundError(f"{model}'s attempt in {home} was cut short ({why}), so it is not lettered. Move that folder away and run round "
+                             "again: it carries on if the attempt is still on the server, and else runs it anew.", 27)
+        return why is not None
 
     def dry_run(self, services):
         given = len(os.listdir(self.given)) if self.has_given else 0
@@ -397,17 +404,29 @@ class _Round:
     def _ended_on_server(self, model):
         with tempfile.TemporaryDirectory() as scratch:
             self._copy("from", "get", f"{self.remote}/logs/{model}.jsonl", scratch)
-            return _ended(os.path.join(scratch, f"{model}.jsonl"))
+            why = why_ended(read_events(os.path.join(scratch, f"{model}.jsonl")))
+            return why is not None and why not in CUT_SHORT
+
+    def _refuse_if_cut_short(self, model, log):
+        events = read_events(log)
+        why = why_ended(events)
+        if why is None:
+            raise RoundError(f"{model}'s job ended (exit 0) but its log has no end: the "
+                             "attempt did not finish; its log is still on the server, in "
+                             f"{self.remote}/logs. Nothing was brought home.", 27)
+        if why in CUT_SHORT:
+            said, again = the_stop(events), "Run round again: it carries on from where it got."
+            if model == CLAUDE:
+                again = "Raise CLAUDE_BUDGET if that is why, then run round again: it carries on from where it got."
+            raise RoundError(f"{model}'s attempt was cut short ({why}{': ' + said if said else ''}), so it is not lettered; it is still on the "
+                             f"server. {again}", 27)
 
     def _fetch(self, model):
         home = os.path.join(self.a.work, model)
         with tempfile.TemporaryDirectory() as scratch:
             self._copy("from", "get", f"{self.remote}/attempts/{model}",
                        f"{self.remote}/logs/{model}.jsonl", scratch)
-            if not _ended(os.path.join(scratch, f"{model}.jsonl")):
-                raise RoundError(f"{model}'s job ended (exit 0) but its log has no end: the "
-                                 "attempt did not finish; its log is still on the server, in "
-                                 f"{self.remote}/logs. Nothing was brought home.", 27)
+            self._refuse_if_cut_short(model, os.path.join(scratch, f"{model}.jsonl"))
             os.makedirs(home)
             shutil.move(os.path.join(scratch, model), os.path.join(home, "attempt"))
             shutil.move(os.path.join(scratch, f"{model}.jsonl"), os.path.join(home, "log.jsonl"))
@@ -458,15 +477,6 @@ class _Round:
 
 def _quoted(line):
     return " ".join(shlex.quote(word) for word in line)
-
-
-def _ended(log):
-    """Whether an attempt's log holds its end event."""
-    try:
-        with open(log, encoding="utf-8") as handle:
-            return any(json.loads(line).get("event") == "end" for line in handle if line.strip())
-    except (OSError, ValueError):
-        return False
 
 
 def main(argv=None, now=None, rand=None, shuffle=None, home=None):

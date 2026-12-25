@@ -7,34 +7,22 @@ import os
 import re
 import sys
 
+from modelbenchtools.attemptlog import GAVE_UP, STOPPED, the_stop, why_ended, worked_out
 from modelbenchtools.errors import ExamError as ReportError
 
 _RAN = re.compile(r"Ran \d+ tests")
 _PRINTED = re.compile(r"-{20,}\nRan \d+ tests in [\d.]+s\n\n?\S+(?: \([^)]*\))?")
-_GAVE_UP_AFTER = 6
 _LETTER = re.compile(r"[A-Z]{1,2}")
 
 
+_ENDINGS = {"done": "said it was done", "stuck": "stuck (nine answers in a row with no block)", GAVE_UP: "the model stopped answering"}
+
+
 def _ending(events):
-    kinds = [event["event"] for event in events]
-    if "done" in kinds:
-        return "said it was done"
-    if "stuck" in kinds:
-        return "stuck (nine answers in a row with no block)"
-    resumed = [i for i, kind in enumerate(kinds) if kind == "resume"]
-    last_stretch = events[resumed[-1] if resumed else 0:]
-    stops = [event for event in last_stretch if event["event"] == "stopped"]
-    if stops:
-        return f'stopped by the relay ("{stops[-1].get("why", "")}")'
-    trailing = 0
-    for kind in reversed(kinds):
-        if kind == "error":
-            trailing += 1
-        elif kind in ("answer", "results"):
-            break
-    if trailing >= _GAVE_UP_AFTER:
-        return "the model stopped answering"
-    return "did not say done (a limit was reached)"
+    why = why_ended(events) or worked_out(events)
+    if why == STOPPED:
+        return f'stopped by the relay ("{the_stop(events) or ""}")'
+    return _ENDINGS.get(why, "did not say done (a limit was reached)")
 
 
 def _test_runs(texts, suite):

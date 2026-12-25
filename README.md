@@ -1307,11 +1307,11 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 
 | Code | Meaning | What to do |
 |---|---|---|
-| 0 | the attempt ran and ended: said done, a limit reached, or stuck (the log's last events say which) | read the log |
+| 0 | the attempt ran and ended: the log's last event says `why`: `done`, `turns` or `minutes` (a limit), `stuck`, or `stopped` (by the relay) | read the log; after `stopped`, `--resume` |
 | 2 | bad arguments or settings: a setting missing or unknown, a limit below its least, an endpoint that is not `http://` or `https://`, a task that is missing or not UTF-8, a `--window` too small for an answer and 4,000 tokens, a `--given` or `--start-from` that is not a folder, or a given folder holding anything but plain files | fix what the message names |
 | 3 | the folder is not empty or the log is there already (without `--resume`); with `--resume`, no log to carry on from | give a new folder and log, or `--resume` |
 | 5 | `BWRAP` is not a program that can be run | run on virtual Miao, where it is `/usr/bin/bwrap` |
-| 6 | the model did not answer six times in a row; the end events are logged | check that the model is served, then `--resume` |
+| 6 | the model did not answer six times in a row, or the last times it was asked before a limit; the log's end says `gave up` | check that the model is served, then `--resume` |
 
 `attempt-report`'s failures are one line on stderr starting `attempt-report:`.
 
@@ -1695,6 +1695,9 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   account's connected tools. `OUT.raw.json` is now always a JSON object a line, as it was with pictures; without them it was one object. To see whether an old marker used a tool: its result's `num_turns` is 1 if it did not.
 - 25 December 2026 (gardener's Request 58, point 8), **safety: install this release on a server before running `attempt` or `round` there again.** A write or edit through a link to a folder is refused when it leads outside the attempt's own folder, or to a given file. Before, only a
   link to a file was: a model could have a command make a link to a folder outside, and then write or change files there, as the account that ran the job. To see whether one did: look for `ln -s` in the logs' answers.
+- 25 December 2026 (gardener's Request 58, point 1): `round` letters only an attempt that its model or a limit ended. One whose model was gone, or that the relay stopped at Claude's budget, is carried on by the next run (raise `CLAUDE_BUDGET` first); before, the second run
+  lettered it as it was. `attempt`'s `end` event says `why`, and failures to answer and answers with no block are counted apart. Attempts of earlier releases are judged by their logs' last events. To see whether an old round lettered one: `attempt-report` says "the model
+  stopped answering" or "stopped by the relay" of its log. An attempt cut short that is home already is refused (exit 27). Install this release on a server for `attempt`'s part.
 
 ## Contributing
 
