@@ -44,7 +44,7 @@ def look(copy):
                 files[os.path.relpath(path, copy)] = handle.read()
     with open(os.path.join(STUB, "seen.json"), "w", encoding="utf-8") as handle:
         json.dump({"files": files, "mode": oct(os.stat(copy).st_mode & 0o777),
-                   "tmpdir": os.environ.get("TMPDIR")}, handle)
+                   "tmpdir": os.environ.get("TMPDIR"), "round": os.environ.get("EXAM_ROUND")}, handle)
 
 
 if sys.argv[1] == "about":

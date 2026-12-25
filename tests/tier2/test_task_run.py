@@ -7,7 +7,7 @@ import shutil
 
 import pytest
 from conftest import fixed_now, make_arrival, sandbox_calls
-from tasks import GOOD, HIDDEN, SAID_GOOD, make_said, make_task, set_key, write
+from tasks import GOOD, HIDDEN, SAID_BEFORE, SAID_GOOD, make_said, make_task, set_key, write
 
 from modelbenchtools.cli import main
 
@@ -340,3 +340,20 @@ def test_a_second_run_that_hangs_is_said(folder, sandbox, tmp_path, capsys, hang
     out = capsys.readouterr().out
     assert "A the suite hung (over 30 seconds; see suite-2.txt)\n" in out
     assert "A kept-back tests: 2 of 2 pass\n" in out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("breaks", [False, True])
+def test_a_test_whose_name_carries_the_trees_path_is_marked_and_no_path_of_ours_is_told(sandbox, tmp_path, capsys, breaks):
+    case = 'suite() {\n    passed "t.py::a[$PWD/b]"'
+    good, before = (text.replace("suite() {", case) for text in (SAID_GOOD, SAID_BEFORE))
+    task = make_said(tmp_path / "task", good=good, before=before)
+    assert main(["prove", str(task)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    capsys.readouterr()
+    receive(task, tmp_path, "A", {"jam/spread.py": good.replace('passed "t.py', 'failed "t.py') if breaks else good}, capsys)
+    assert run(task, sandbox, "A") == 0
+    printed = capsys.readouterr().out
+    assert summary(task)["suite"]["broken"] == ({"t.py::a[<tree>/b]": "failed"} if breaks else {})
+    assert summary(task)["passes"] is not breaks
+    assert "exam-" not in for_a_maker(task, printed)
+    assert ("- `t.py::a[<tree>/b]` (failed)" in for_a_maker(task, printed)) is breaks

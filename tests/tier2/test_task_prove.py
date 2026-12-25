@@ -257,3 +257,45 @@ def test_the_task_needs_its_python(folder, sandbox, capsys):
     assert prove(folder, sandbox) == 5
     assert "PYTHON /no/such/python3 is not there" in capsys.readouterr().err
     assert sandbox_calls(sandbox) == []
+
+
+PATHS = """\
+from pathlib import Path
+
+import pytest
+
+
+@pytest.mark.parametrize("command, wait", [(str(Path(__file__).parent / "stubs" / "a-check"), False), ("/usr/bin/true", True)])
+def test_it(command, wait):
+    assert command
+"""
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_test_whose_name_carries_the_trees_path_is_one_test_to_the_real_pytest(folder, sandbox, capsys):
+    make_task(folder, tree={"tests/test_paths.py": PATHS})
+    assert prove(folder, sandbox) == 0
+    rest = proof(folder)["suite"]["rest"]
+    assert [test for test in rest if "test_paths" in test] == [
+        "tests/test_paths.py::test_it[/usr/bin/true-True]", "tests/test_paths.py::test_it[<tree>/tests/stubs/a-check-False]"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_two_cases_that_differ_only_in_which_of_the_runs_own_folders_they_name_stay_two(folder, sandbox, capsys, monkeypatch, tmp_path):
+    own = tmp_path / "round"
+    (own / "t").mkdir(parents=True)
+    monkeypatch.setattr("tempfile.tempdir", str(own / "t"))
+    monkeypatch.setenv("EXAM_ROUND", str(own))
+    cases = f'suite() {{\n    passed "t.py::a[$PWD/b]" "t.py::a[$HOME/b]" "t.py::a[{own}/b]"'
+    make_said(folder, before=SAID_BEFORE.replace("suite() {", cases), good=SAID_GOOD.replace("suite() {", cases))
+    assert prove(folder, sandbox) == 0
+    assert [test for test in proof(folder)["suite"]["rest"] if test.startswith("t.py")] == [
+        "t.py::a[<round>/b]", "t.py::a[<scratch>/home/b]", "t.py::a[<tree>/b]"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_two_tests_that_would_have_one_name_stop_the_proof(folder, sandbox, capsys):
+    cases = 'suite() {\n    passed "t.py::a[$PWD/b]" "t.py::a[<tree>/b]"'
+    make_said(folder, before=SAID_BEFORE.replace("suite() {", cases), good=SAID_GOOD.replace("suite() {", cases))
+    assert prove(folder, sandbox) == 5
+    assert "exam: two tests of one run cannot be told apart: t.py::a[" in capsys.readouterr().err
