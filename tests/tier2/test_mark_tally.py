@@ -13,7 +13,7 @@ MARKS = [
     {"item": "q1", "letter": "B", "mark": "wrong", "errors": ["says 3, not 4"], "helpfulness": 2},
     {"item": "q2", "letter": "A", "mark": "partly", "errors": ["a", "b"], "helpfulness": 3},
     {"item": "q2", "letter": "B", "mark": "right", "errors": [], "helpfulness": 5},
-    {"item": "q3", "letter": "A", "mark": "right"},
+    {"item": "q3", "letter": "A", "mark": "right", "errors": [], "helpfulness": 3},
     {"item": "q3", "letter": "C", "mark": "right"},
 ]
 SCHEME = {"mark": "mark", "values": ["right", "partly", "wrong"], "lists": ["errors"],
@@ -53,7 +53,7 @@ def test_tally_unblinds_counts_and_names_what_is_malformed_or_missing(marked, ca
         "*5 answers marked of 6 expected, in 2 sets (alpha, beta). Malformed: 1; marked twice: 0; "
         "missing: 1. Nothing was filled in.*\n\n"
         "## All answers\n\n" + HEAD +
-        "| alpha | 3 | 3 | 0 | 0 | 0 | 0 | 4.50 |\n"
+        "| alpha | 3 | 3 | 0 | 0 | 0 | 0 | 4.00 |\n"
         "| beta | 2 | 0 | 1 | 1 | 2 | 3 | 2.50 |\n\n"
         "## Malformed (not counted)\n\n"
         f"- q3, letter C: the key's item q3 has no letter C ({marked / 'marks-1.jsonl'}, line 6)\n\n"
@@ -65,13 +65,13 @@ def test_tally_unblinds_counts_and_names_what_is_malformed_or_missing(marked, ca
 
 
 def test_a_mark_given_twice_is_counted_neither_time_and_named(marked):
-    write_jsonl(marked / "marks-2.jsonl", [{"item": "q1", "letter": "A", "mark": "wrong"}])
+    write_jsonl(marked / "marks-2.jsonl", [dict(MARKS[0], mark="wrong")])
     assert tally(marked, marks=("marks-1.jsonl", "marks-2.jsonl")) == 0
     text = report(marked)
     assert "*4 answers marked of 6 expected" in text
     assert "Malformed: 1; marked twice: 1; missing: 1." in text
     assert "## Marked twice (neither counted)\n\n- q1, letter A: right, wrong\n" in text
-    assert "| alpha | 2 | 2 | 0 | 0 | 0 | 0 | 5.00 |\n" in text
+    assert "| alpha | 2 | 2 | 0 | 0 | 0 | 0 | 4.00 |\n" in text
 
 
 @pytest.mark.parametrize("bad, why", [
@@ -94,7 +94,7 @@ def test_tally_groups_by_an_item_field(marked):
                                          {"item": "q3", "lang": "en"}])
     assert tally(marked, "--items", str(marked / "items.jsonl"), "--by", "lang") == 0
     text = report(marked)
-    assert ("## lang: en\n\n" + HEAD + "| alpha | 2 | 2 | 0 | 0 | 0 | 0 | 4.00 |\n"
+    assert ("## lang: en\n\n" + HEAD + "| alpha | 2 | 2 | 0 | 0 | 0 | 0 | 3.50 |\n"
             "| beta | 1 | 0 | 0 | 1 | 1 | 1 | 2.00 |\n\n") in text
     assert ("## lang: zh\n\n" + HEAD + "| alpha | 1 | 1 | 0 | 0 | 0 | 0 | 5.00 |\n"
             "| beta | 1 | 0 | 1 | 0 | 1 | 2 | 3.00 |\n\n") in text
@@ -231,3 +231,40 @@ def test_with_a_prefix_only_the_keys_items_with_it_are_expected(marked):
     text = report(marked)
     assert "*5 answers marked of 6 expected" in text
     assert "q9" not in text
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"helpfulness": None}, "its helpfulness None is not a number"),
+    ({"helpfulness": "4"}, "its helpfulness '4' is not a number"),
+    ({"helpfulness": True}, "its helpfulness True is not a number"),
+    ({"helpfulness": float("nan")}, "its helpfulness nan is not a number"),
+    ({"errors": 2}, "its errors 2 is not a list"),
+    ({"errors": {"says 3": 1}}, "its errors {'says 3': 1} is not a list"),
+    ({"letter": ["A"]}, "the key's item q3 has no letter ['A']"),
+])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_mark_with_a_field_that_cannot_be_counted_is_malformed(marked, change, why):
+    write_jsonl(marked / "marks-1.jsonl", [*MARKS[:4], dict(MARKS[4], **change)])
+    assert tally(marked) == 0
+    text = report(marked)
+    assert "*4 answers marked of 6 expected" in text and "Malformed: 1;" in text
+    assert f": {why} ({marked / 'marks-1.jsonl'}, line 5)\n" in text
+    assert "| alpha | 2 | 2 | 0 | 0 | 0 | 0 | 4.50 |\n" in text
+
+
+@pytest.mark.parametrize("field", ["errors", "helpfulness"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_mark_without_a_field_the_scheme_names_is_malformed_and_marked_again(marked, field):
+    write_jsonl(marked / "marks-1.jsonl", [*MARKS[:4], {k: v for k, v in MARKS[4].items() if k != field}])
+    write_jsonl(marked / "sheet-1.jsonl", [{"item": "q3", "answers": {"A": "x", "B": "y"}}])
+    assert tally(marked, "--sheets", str(marked / "sheet-1.jsonl"), "--again", str(marked / "again.jsonl")) == 0
+    assert f"- q3, letter A: it has no {field} ({marked / 'marks-1.jsonl'}, line 5)\n" in report(marked)
+    assert "To mark again: 1 item," in report(marked)
+
+
+def test_the_earlier_marking_needs_only_the_mark_that_is_compared(marked):
+    (marked / "earlier-key.json").write_text(json.dumps(KEY), encoding="utf-8")
+    write_jsonl(marked / "earlier.jsonl", [{"item": "q1", "letter": "A", "mark": "right"}])
+    assert tally(marked, "--earlier-key", str(marked / "earlier-key.json"),
+                 "--earlier-marks", str(marked / "earlier.jsonl")) == 0
+    assert "- alpha: the same mark both times: 1 of 1 (100%)." in report(marked)

@@ -17,7 +17,7 @@ PAIRS = [
      "B": {"accuracy": 5, "errors": [], "usefulness": 4}, "preferred": "B", "why": "fuller"},
     {"item": "s2", "A": {"accuracy": 3, "errors": ["y", "z"], "usefulness": 2},
      "B": {"accuracy": 4, "errors": [], "usefulness": 5}, "preferred": "equal"},
-    {"item": "s3", "A": {"accuracy": 5, "errors": []}, "preferred": "A"},
+    {"item": "s3", "A": {"accuracy": 5, "errors": [], "usefulness": 3}, "preferred": "A"},
 ]
 SCHEME = {"pairs": True, "sums": ["accuracy"], "means": ["usefulness"], "lists": ["errors"],
           "preferred": "preferred"}
@@ -198,7 +198,7 @@ EARLIER = [{"item": "s1", "A": {}, "B": {}, "preferred": "A"},
            {"item": "s2", "A": {}, "B": {}, "preferred": "B"},
            {"item": "s3", "A": {}, "B": {}, "preferred": "B"}]
 # The later marking with its third pair whole: the shared PAIRS leaves B out of it, so it is not counted.
-WHOLE = PAIRS[:2] + [dict(PAIRS[2], B={"accuracy": 1})]
+WHOLE = PAIRS[:2] + [dict(PAIRS[2], B={"accuracy": 1, "errors": [], "usefulness": 1})]
 
 
 @pytest.fixture
@@ -267,3 +267,26 @@ def test_agreement_with_nothing_counted_in_both_markings_says_so_without_a_perce
     text = report(paired)
     assert "- Same preference both times: 0 of 0 items.\n" in text
     assert "- Not compared (counted in only one of the two markings): s1, s2, s3\n" in text
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"accuracy": "5"}, "letter B's accuracy '5' is not a number"),
+    ({"usefulness": None}, "letter B's usefulness None is not a number"),
+    ({"errors": 2}, "letter B's errors 2 is not a list"),
+])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_pair_with_a_field_that_cannot_be_counted_is_malformed(paired, change, why):
+    write_jsonl(paired / "marks.jsonl", [dict(PAIRS[0], B=dict(PAIRS[0]["B"], **change)), PAIRS[1]])
+    assert tally(paired) == 0
+    assert "*1 pairs marked of 3 expected" in report(paired)
+    assert f"- s1: {why} ({paired / 'marks.jsonl'}, line 1)\n" in report(paired)
+    assert "| claude | 1 | 3 | 2.00 | 1 | 2 | 0 |\n" in report(paired)
+
+
+@pytest.mark.parametrize("field", ["accuracy", "usefulness", "errors"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_pair_without_a_field_the_scheme_names_is_malformed(paired, field):
+    short = {k: v for k, v in PAIRS[0]["A"].items() if k != field}
+    write_jsonl(paired / "marks.jsonl", [dict(PAIRS[0], A=short), PAIRS[1]])
+    assert tally(paired) == 0
+    assert f"- s1: letter A has no {field} ({paired / 'marks.jsonl'}, line 1)\n" in report(paired)
