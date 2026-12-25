@@ -326,3 +326,47 @@ def test_half_a_character_in_an_answer_is_printed_as_its_escape(more, capfdbinar
     assert lists("a1", more=more) == 0
     out = capfdbinary.readouterr().out
     assert b"\\ud800" in out and out.decode("utf-8")
+
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@WAITING
+@pytest.mark.parametrize("later, finish, why", [
+    ('{"answer": ["2031-04-02", "2031-05', "length",
+     "cannot be read (a later list begins after the last whole one, and is cut at its max_tokens, 24000); names nothing"),
+    ('{"answer": ["2031-04-02", "2031-05-09",], "complete": "yes"}', "stop",
+     "cannot be read (a later list begins after the last whole one, and is not whole JSON with a list); names nothing"),
+])
+def test_a_draft_before_a_list_that_cannot_be_read_is_not_marked(later, finish, why, capsys):
+    run = one_run(capsys, line("q1", f"First: {said(DATES[:1], 'no')} Better: {later}", finish=finish),
+                  line("q2", said(["Ada Quill"], "no")))
+    assert (run["found"], run["names_nothing"], run["complete"]["not_said"]) == (1, ["q1"], 0)
+    assert run["questions"]["q1"]["notes"] == [why]
+
+
+@WAITING
+def test_an_answer_cut_in_words_after_its_list_counts_and_that_is_said(capsys):
+    run = one_run(capsys, line("q1", said(DATES, "yes") + "\nI am sure, since", finish="length"),
+                  line("q2", said(["Ada Quill"], "no"), finish="length"))
+    assert run["found"] == 5
+    assert run["questions"]["q1"]["notes"] == ["read among other words", "cut at its max_tokens, 24000, after this list"]
+    assert run["questions"]["q2"]["notes"] == []
+
+
+@WAITING
+@pytest.mark.parametrize("key, why", [
+    ('{"q1": {"answer": ["Ada Quill"]}, "q2": {"answer": ["Ben"]}, "q1": {"answer": ["Cy Marsh"]}}', "it stands twice in the key"),
+    ('{"q1": {"answer": ["Ada Quill"], "answer": ["Cy Marsh"]}}', '"answer" stands twice'),
+    ('{"q1": {"answer": ["Ada Quill"], "also": {"Ada Quill": ["A."], "Ada Quill": ["Q."]}}}', 'an item stands twice in "also"'),
+])
+def test_a_key_that_holds_a_thing_twice_is_refused_naming_the_question_and_never_the_item(key, why, folder, capsys):
+    (folder / "key.json").write_text(key, encoding="utf-8")
+    write_run("a1", line("q1", said([])))
+    assert lists("a1") == 4
+    assert capsys.readouterr().err == f"mark: key.json, question q1: {why}; mend the key.\n"
+
+
+def test_a_field_that_mark_lists_passes_over_may_stand_twice_in_the_key(folder, capsys):
+    (folder / "key.json").write_text('{"q1": {"answer": ["Ada Quill"], "why": "a", "why": "b"}}', encoding="utf-8")
+    assert one_run(capsys, line("q1", said(["Ada Quill"], "yes")))["found"] == 1
