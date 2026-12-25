@@ -1182,6 +1182,14 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
   `coder-format`, and `lmt-code` is given `--format blocks` for the answer and every mend of that task, for every coder. `replay` says so when it finds such a module and the task is not in blocks. The form is part of the task: it cannot
   change once the replay has begun. Each answer's line has it (`asked_in`), and `replay table` names the tasks. `exam`'s proof does not cover it, so none is made anew. A Claude is not concerned.
 - **The order:** a maker at a time; all its first answers, then their marks, then all first mends, their marks, and the second ones.
+- **A coder's answers of one round are asked for together:** an `lmt-code` for each, begun 2 seconds apart, then waited for in that order. `card` runs short jobs in the order they were queued and
+  leaves a model loaded for the next job that uses it, so the round waits for its turn once and the model is loaded once. The jobs still run one after another.
+  - **What can still come between:** a job of the server's owner, one that was put back in the queue, or one that was queued in those seconds. A `LIMIT_NAME` over 30 minutes makes a long job of each
+    (with `card`'s usual settings), and every short job goes before it.
+  - **Only as many are begun as `CARD_SECONDS_CEILING` has room for,** each counted at its whole `LIMIT_NAME` until it ends; the others follow when those have ended. So a ceiling of tasks times `LIMIT_NAME`, and some more, lets a
+    whole round stand together. Half the ceiling is looked at before each such lot, not between its jobs. `--dry-run` says how many jobs stand in the queue at once.
+  - A job that ends badly is not done, and holds up none of the others: every answer that came is on record before `replay` stops at two in a row.
+  - Each answer's line says how many were asked for at once (`together`), and which releases of in-house-tools, model-manager-tools and server-tools the server had just before (`server`; null when it did not say, which stops nothing).
 - **Marking** is `exam receive` and `exam on-server run`, never on this machine, in a copy of the task's folder in `WORK/marking/TASK/`, each
   answer under a letter of its own (`A`, `B`, `C` are the first maker's answer and mends, `D`, `E`, `F` the next one's). A run of its tests that
   does not finish is a marking too, but only when it does with the task's known good change; otherwise it was the server, and the answer is not marked (see "A task on a tree, with pytest").
@@ -1201,7 +1209,7 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
   (exit 29) and goes on only with `--past-half`; it begins no call whose cap would pass the ceiling (exit 30). Claude Code can pass a call's cap by a
   little, in its last turn.
 - **The card's time** is kept the same way, in `WORK/card.jsonl`, with `CARD_SECONDS_CEILING`. A job counts what the card ran for it. Where `lmt-code` did not see that, it counts
-  its whole `LIMIT_NAME`, and the step's line says so (`counted_at_limit`); one the card never took counts nothing. One whose connection was lost counts its whole `LIMIT_NAME`, also when it was `lmt-code`'s own second asking, though its answer is brought home by the next run. `lmt-code` may ask once more by
+  its whole `LIMIT_NAME`, and the step's line says so (`counted_at_limit`); one the card never took counts nothing. One whose connection was lost counts its whole `LIMIT_NAME` (and a lost connection ends every job of a round at once: raise the ceiling to go on), also when it was `lmt-code`'s own second asking, though its answer is brought home by the next run. `lmt-code` may ask once more by
   itself, so a call can take longer than its limit. `--past-half` is for both ceilings. The time the card takes to load a coder's service (some minutes) is in the
   wait, not in these seconds, though nobody else has the card meanwhile.
 - `WORK/steps.jsonl` has a line for each answer and one for each marking. Of an answer: when, how long, how often asked, the command, and from the maker's own record the model, settings, tokens and
@@ -1218,6 +1226,7 @@ marking on the server: Python 3.14.4, Linux 7.0.0-56-generic x86_64
 at most 2 mends: at most 12 answers, each marked on the server
 Claude: at most 6 calls, USD 3.00 if each spent its whole cap; the ceiling is USD 5.00
 the card: the ceiling is 3600 seconds
+flash: the answers of a round are asked for together, at most 2 jobs at once in the card's queue, each of at most 9m
 releases: this checkout 8d8db0a661e7, in-house-tools dbc617f69f9d, Claude Code 2.1.332 (Claude Code)
 done already: nothing
 
@@ -1266,6 +1275,7 @@ jam-jars: flash, small
   is counted in no difference.
 - The form (lint, long lines, long functions) is said apart, for tasks that ask for it. The totals are also the calls that gave no answer, the seconds to the answers and of waiting for the
   card, the card's seconds and the US dollars (with calls that were cut, at their cap), `replay`'s own seconds, and the tokens by kind. A `-` is something that maker does not have.
+- With a coder it also says how each was asked (a round together, and at most how many at once), and the releases on the server when the coders were asked, with the answer from which on they were others.
 - It counts and gives no verdict. `--json` has all of it, and every step's line as it was kept.
 
 **`replay diffs WORK`** writes each maker's last marked answer as `WORK/diffs/TASK/MAKER/answer.diff`, a diff against the task's tree that `patch -p1` takes, and makes `WORK/diffs/` anew
@@ -1785,6 +1795,9 @@ server, and a Claude asked what it had said none. It names five plugins built in
   `replay`'s own files have changed, so one begun before cannot go on (exit 28).
 - 25 December 2026 (model-bench's Request 24): new `mark lists`: the lists that models named, marked against a key: the share of the true items each run found, each false item, and whether `"complete"` was rightly said; for each model its lowest, middle and highest run.
   In every verb of `mark`, a file that cannot be opened or is not text in UTF-8 is now a line on stderr, no traceback, and a line of JSON may hold any line separator but a line feed. No earlier mark changes: such a file gave none.
+- 25 December 2026 (model-bench's Request 23): `replay` asks for all of a coder's answers of one round together, so that they wait for the card once and its model is loaded once; before, each answer waited for the one before it, and
+  then for its own turn, up to 47 minutes for some seconds of work. What a coder is sent has not changed. The seconds to an answer now hold its wait behind the others of its round, so do not compare them with those of an earlier replay; the card's
+  seconds can be compared. Each answer's line and `replay table` say how it was asked, and which releases the server had, and from which answer on others. `replay`'s own files have changed, so one begun before cannot go on (exit 28).
 
 ## Contributing
 
