@@ -411,3 +411,15 @@ def test_a_letter_refused_beside_one_that_is_not_marked_is_what_the_exit_says(sa
     receive(folder, tmp_path, "A", {"jam/spread.py": HANG + "\n"}, capsys)
     assert run(folder, sandbox, "A", "C") == 3
     assert "exam: A is not marked: " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("cuts, said, good, passes", [
+    ((PROOF + 2, PROOF + 3), "the suite hung (over 30 seconds; see suite-2-again.txt), twice; with the known good change it comes to its end", "good-suite.txt", False),
+    ((PROOF + 4, PROOF + 5), "kept-back tests hung (over 30 seconds; see kept-back-2-again.txt), twice; with the known good change they come to their end",
+     "good-kept-back.txt", True)])
+def test_a_second_run_that_does_not_end_twice_is_the_answers_own_where_the_good_change_ends(
+        folder, sandbox, tmp_path, capsys, hangs_at_once, cuts, said, good, passes):
+    code, out, err = marked_with_a_proof(folder, sandbox, tmp_path, capsys, A=SAID_GOOD + "".join(in_run(cut) for cut in cuts))
+    assert (code, err) == (5, "")
+    assert f"A {said}\n" in out
+    assert summary(folder)["passes"] is passes and (results(folder) / good).exists()
