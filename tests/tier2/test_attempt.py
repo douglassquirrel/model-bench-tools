@@ -66,6 +66,7 @@ def events(tmp_path):
     return [json.loads(line) for line in (tmp_path / "log.jsonl").read_text().splitlines()]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_short_attempt_writes_runs_and_ends_when_the_model_says_done(setup, capsys):
     model = Model(['<write path="hello.txt">\nhello\n</write>\n<run>cat hello.txt</run>',
                    "<done/>"])
@@ -74,7 +75,7 @@ def test_a_short_attempt_writes_runs_and_ends_when_the_model_says_done(setup, ca
     log = events(setup)
     assert [e["event"] for e in log] == ["start", "answer", "results", "answer", "done", "end"]
     assert log[0] == {"t": 0.0, "event": "start", "model": "invented-model", "think": True,
-                      "command_seconds": 120, "settings": DEFAULT_SETTINGS}
+                      "command_seconds": 120, "tells_of_a_cut": True, "settings": DEFAULT_SETTINGS}
     assert log[1]["turn"] == 1 and log[1]["finish"] == "stop" and log[1]["reasoning_chars"] == 8
     assert log[1]["usage"] == {"prompt_tokens": 7, "completion_tokens": 3}
     assert log[2]["text"] == ("[wrote hello.txt: 5 characters]\n\n[ran: cat hello.txt]\n"
@@ -826,3 +827,29 @@ def test_resume_puts_words_for_an_answer_with_no_text_too(setup):
     model = Model(["<done/>"])
     assert main(arguments(setup, "--resume"), ask=model, clock=Clock(0.0), sleep=None) == 0
     assert model.sent[0][1]["messages"][2]["content"] == NO_TEXT
+
+
+TOLD = "[Your answer was cut off at the length limit: what came after the last block above was not carried out. Send it again, in shorter answers.]"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_model_whose_answer_was_cut_after_whole_blocks_is_told_so_after_their_results(setup):
+    cut = '<write path="one.txt">\n1\n</write>\n<write path="two.txt">\nhal'
+    model = Model([cut, "<done/>"], finish="length")
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert results(setup) == ["[wrote one.txt: 1 characters]\n\n" + TOLD]
+    assert model.sent[1][1]["messages"][3]["content"].startswith("[wrote one.txt: 1 characters]\n\n" + TOLD)
+
+
+def test_a_model_whose_answer_was_whole_is_told_of_no_cut(setup):
+    model = Model(["<run>echo hi</run>", "<done/>"])
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert "cut off" not in results(setup)[0]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_log_says_that_the_model_is_told_of_a_cut(setup):
+    """So that a table never puts attempts of before and after this beside each other unsaid."""
+    interrupted(setup)
+    assert main(arguments(setup, "--resume"), ask=Model(["<done/>"]), clock=Clock(0.0), sleep=None) == 0
+    assert events(setup)[3]["event"] == "resume" and events(setup)[3]["tells_of_a_cut"] is True
