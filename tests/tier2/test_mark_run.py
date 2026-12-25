@@ -10,6 +10,9 @@ import sys
 import pytest
 from conftest import (
     HANDED_ON,
+    NO_TOOLS,
+    NOT_HELD,
+    claude_stream,
     handed_on,
     say_where_the_claude_stand_in_keeps,
     set_the_accounts_variables,
@@ -35,8 +38,8 @@ def marker(tmp_path, monkeypatch):
     stub = tmp_path / "stub"
     stub.mkdir()
     say_where_the_claude_stand_in_keeps(stub, monkeypatch)
-    (stub / "reply.json").write_text(json.dumps(
-        {"type": "result", "result": RESULT, "total_cost_usd": 0.42, "duration_ms": 61000}),
+    (stub / "reply.json").write_text(claude_stream(
+        RESULT, total_cost_usd=0.42, duration_ms=61000),
         encoding="utf-8")
     bin_folder = tmp_path / "bin"
     bin_folder.mkdir()
@@ -48,16 +51,17 @@ def marker(tmp_path, monkeypatch):
     return tmp_path
 
 
-def run(tmp_path, *more):
+def run(tmp_path, *more, **keywords):
     return main(["run", "--brief", str(tmp_path / "brief.md"), "--sheet", str(tmp_path / "sheet.jsonl"),
-                 "--out", str(tmp_path / "marks.jsonl"), *more])
+                 "--out", str(tmp_path / "marks.jsonl"), *more], **keywords)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marker_is_sent_only_the_brief_and_the_sheet_in_a_new_empty_folder(marker):
     assert run(marker) == 0
     stub = marker / "stub"
     assert (stub / "args.log").read_text(encoding="utf-8").splitlines() == [
-        "-p", "--model", "claude-opus-5-5", "--tools", "", "--output-format", "json",
+        "-p", "--model", "claude-opus-5-5", *NO_TOOLS, "--output-format", "stream-json", "--verbose",
         "--no-session-persistence", "--max-budget-usd", "2"]
     sheet = (marker / "sheet.jsonl").read_text(encoding="utf-8")
     assert (stub / "stdin.txt").read_text(encoding="utf-8") == BRIEF + "\n" + sheet
@@ -69,6 +73,7 @@ def test_a_marker_is_sent_only_the_brief_and_the_sheet_in_a_new_empty_folder(mar
     assert not os.path.exists(folder)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_keeps_the_marks_and_the_raw_reply_and_names_what_is_missing(marker, capsys):
     assert run(marker) == 0
     marks = (marker / "marks.jsonl").read_text(encoding="utf-8").splitlines()
@@ -76,13 +81,14 @@ def test_run_keeps_the_marks_and_the_raw_reply_and_names_what_is_missing(marker,
         {"item": "q1", "letter": "A", "mark": "right"},
         {"item": "q1", "letter": "B", "mark": "wrong", "why": "it is 4"},
         {"item": "q2", "letter": "A", "mark": "right"}]
-    raw = json.loads((marker / "marks.jsonl.raw.json").read_text(encoding="utf-8"))
+    raw = json.loads((marker / "marks.jsonl.raw.json").read_text(encoding="utf-8").splitlines()[-1])
     assert raw["result"] == RESULT
     assert capsys.readouterr().out == (
         f"{marker / 'marks.jsonl'}: 3 marks of 4 expected (2 items); missing 1: q2 B; 4 other "
         "lines in the reply (kept in the raw reply); cost USD 0.42, 61 s\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_passes_the_model_and_budget_given(marker):
     assert run(marker, "--model", "claude-fable-5-2", "--budget", "0.5") == 0
     args = (marker / "stub" / "args.log").read_text(encoding="utf-8").splitlines()
@@ -108,11 +114,12 @@ def test_run_says_plainly_when_claude_fails_and_keeps_its_reply(marker, capsys):
     assert not (marker / "marks.jsonl").exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_says_plainly_when_the_reply_cannot_be_read(marker, capsys):
     (marker / "stub" / "reply.json").write_text("not json", encoding="utf-8")
     assert run(marker) == 6
     assert capsys.readouterr().err == (
-        "mark: claude's reply is not the JSON expected (an object with \"result\"); it is kept in "
+        "mark: claude's reply has no result line; it is kept in "
         f"{marker / 'marks.jsonl.raw.json'}; no marks written.\n")
 
 
@@ -133,6 +140,7 @@ def test_run_refuses_a_sheet_not_in_the_form_expected(marker, capsys):
         "its answers by letter.\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_mark_itself_opens_no_network_connection(marker, monkeypatch):
     import socket
 
@@ -162,16 +170,17 @@ def test_mark_runs_as_a_program():
     assert "sheets" in done.stdout and "tally" in done.stdout and "run" in done.stdout
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_blank_lines_in_the_reply_are_not_counted_as_other_lines(marker, capsys):
-    (marker / "stub" / "reply.json").write_text(json.dumps(
-        {"result": "\n\n" + RESULT.replace("\n", "\n\n"), "total_cost_usd": 0.1}),
+    (marker / "stub" / "reply.json").write_text(claude_stream(
+        "\n\n" + RESULT.replace("\n", "\n\n"), total_cost_usd=0.1),
         encoding="utf-8")
     assert run(marker) == 0
     assert "; 4 other lines in the reply" in capsys.readouterr().out
 
 
 def test_run_refuses_a_reply_whose_result_is_not_text(marker, capsys):
-    (marker / "stub" / "reply.json").write_text(json.dumps({"result": ["a"]}), encoding="utf-8")
+    (marker / "stub" / "reply.json").write_text(claude_stream(["a"]), encoding="utf-8")
     assert run(marker) == 6
     assert "claude's reply is not the JSON expected" in capsys.readouterr().err
 
@@ -192,6 +201,7 @@ def is_gone(tmp_path, number=1):
     return False
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_claude_that_never_ends_is_stopped_and_no_marks_are_written(marker, capsys):
     (marker / "stub" / "hang-1").touch()
     line = ["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")]
@@ -212,7 +222,20 @@ def test_a_mark_run_that_is_stopped_leaves_no_claude_running(marker, capsys, nam
     assert is_gone(marker) and not list(marker.glob("marks.jsonl*"))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marker_is_given_no_variable_that_could_take_the_answers_elsewhere(marker, monkeypatch):
     set_the_accounts_variables(monkeypatch)
     assert run(marker) == 0
     assert handed_on((marker / "stub" / "env-1.log").read_text(encoding="utf-8")) == HANDED_ON
+
+
+@pytest.mark.parametrize("has, why", NOT_HELD)
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_marker_that_has_a_tool_or_a_server_is_stopped_and_no_marks_are_written(marker, capsys, has, why):
+    (marker / "stub" / "reply.json").write_text(claude_stream(RESULT, **has), encoding="utf-8")
+    (marker / "stub" / "hang-1").touch()
+    assert run(marker, call_seconds=5) == 31
+    assert capsys.readouterr().err == (f"mark: the marker was stopped, since {why}: it may have no tool and no MCP server. No marks written. See "
+                                       "whether this Claude Code still takes the limits it is started with.\n")
+    assert is_gone(marker)
+    assert not (marker / "marks.jsonl").exists() and not (marker / "marks.jsonl.raw.json").exists()

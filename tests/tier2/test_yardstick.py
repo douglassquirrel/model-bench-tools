@@ -13,6 +13,9 @@ import sys
 import pytest
 from conftest import (
     HANDED_ON,
+    NO_TOOLS,
+    NOT_HELD,
+    claude_stream,
     handed_on,
     say_where_the_claude_stand_in_keeps,
     set_the_accounts_variables,
@@ -39,14 +42,14 @@ JOBS = [
             {"type": "image", "path": "pictures/blue.jpg"},
             {"type": "text", "text": ODD}]}]},
 ]
-LINE = ["-p", "--model", "claude-opus-5-5", "--tools", "", "--system-prompt", "",
+LINE = ["-p", "--model", "claude-opus-5-5", *NO_TOOLS, "--system-prompt", "",
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         "--no-session-persistence", "--max-budget-usd", "1"]
 USAGE = {"input_tokens": 12, "output_tokens": 34}
 
 
 def stream(text, stop_reason="end_turn", subtype="success", is_error=False, cost=0.03):
-    lines = [{"type": "system", "subtype": "init", "model": "claude-opus-5-5"},
+    lines = [{"type": "system", "subtype": "init", "model": "claude-opus-5-5", "tools": [], "mcp_servers": []},
              {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}},
              {"type": "result", "subtype": subtype, "is_error": is_error, "result": text,
               "stop_reason": stop_reason, "usage": USAGE, "total_cost_usd": cost,
@@ -101,14 +104,15 @@ def yard(tmp_path, monkeypatch):
     return tmp_path
 
 
-def ask(tmp_path, *extra, jobs=("checks.jsonl",)):
+def ask(tmp_path, *extra, jobs=("checks.jsonl",), **keywords):
     ticks = itertools.count(0.0, 4.0)
     return main([*[str(tmp_path / "set" / name) for name in jobs], "--out",
-                 str(tmp_path / "answers"), *extra], clock=lambda: next(ticks))
+                 str(tmp_path / "answers"), *extra], clock=lambda: next(ticks), **keywords)
 
 
 # --- what each Claude is sent (rule L1) ---
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_question_goes_to_a_fresh_claude_with_only_its_words_and_pictures(yard):
     assert ask(yard) == 0
     stub = yard / "stub"
@@ -131,6 +135,7 @@ def test_each_question_goes_to_a_fresh_claude_with_only_its_words_and_pictures(y
     assert len(folders) == 3
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_jobs_system_message_becomes_the_system_prompt_and_the_parts_keep_their_order(yard):
     assert ask(yard) == 0
     stub = yard / "stub"
@@ -541,3 +546,15 @@ def test_no_claude_is_given_a_variable_that_could_take_the_questions_elsewhere(y
     assert ask(yard) == 0
     for n in (1, 2, 3):
         assert handed_on((yard / "stub" / f"env-{n}.log").read_text(encoding="utf-8")) == HANDED_ON
+
+
+@pytest.mark.parametrize("has, why", NOT_HELD)
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_claude_that_has_a_tool_or_a_server_ends_the_run_and_its_answer_is_not_kept(yard, capsys, has, why):
+    (yard / "stub" / "reply-2.json").write_text(claude_stream("4", **has), encoding="utf-8")
+    (yard / "stub" / "hang-2").touch()
+    assert ask(yard, call_seconds=5) == 31
+    assert capsys.readouterr().err == (f"yardstick: q02: Claude was stopped, since {why}: it may have no tool and no MCP server. Its answer is not kept, and no "
+                                       "more are asked; those before it are kept. See whether this Claude Code still takes the limits it is started with.\n")
+    assert runs(yard / "stub") == 2
+    assert [line["id"] for line in lines(yard / "answers" / "checks.jsonl")] == ["q01"]

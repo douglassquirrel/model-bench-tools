@@ -3,6 +3,7 @@ model-bench's test bank (CLAUDE.md, rule L1)."""
 
 import contextlib
 import hashlib
+import json
 import os
 import signal
 import subprocess
@@ -50,6 +51,22 @@ def set_the_accounts_variables(monkeypatch):
 def handed_on(names):
     """The variables a stand-in says it had, less those a shell or macOS adds by itself, and the stand-in's own."""
     return set(names.split()) - {"PWD", "OLDPWD", "SHLVL", "_", "__CF_USER_TEXT_ENCODING", "CLAUDE_STUB"}
+
+
+def claude_stream(result, tools=(), servers=(), start=True, **ending):
+    """What a headless Claude prints with --output-format stream-json: its start, which names all it has, a message, its result."""
+    lines = [{"type": "system", "subtype": "init", "model": "claude-opus-5-5", "tools": list(tools), "mcp_servers": list(servers)}] if start else []
+    lines += [{"type": "assistant", "message": {"content": [{"type": "text", "text": result}]}},
+              {"type": "result", "subtype": "success", "is_error": False, "result": result, **ending}]
+    return "".join(json.dumps(line) + "\n" for line in lines)
+
+
+# What a Claude that may have no tool is stopped for, and how that is said.
+NOT_HELD = [({"tools": ["mcp__mail__send"]}, "it has the tool mcp__mail__send"),
+            ({"servers": [{"name": "documents", "status": "connected"}]}, "it has the MCP server documents"),
+            ({"tools": ["Read"]}, "it has the tool Read"),
+            ({"start": False}, "its record does not begin by saying what tools it has")]
+NO_TOOLS = ["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--permission-prompts", "none", "--tools", ""]
 
 
 def say_where_the_claude_stand_in_keeps(stub, monkeypatch):

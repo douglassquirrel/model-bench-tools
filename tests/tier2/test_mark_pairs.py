@@ -5,7 +5,7 @@ import json
 import os
 
 import pytest
-from conftest import say_where_the_claude_stand_in_keeps
+from conftest import claude_stream, say_where_the_claude_stand_in_keeps
 
 from modelbenchtools.mark import main
 
@@ -122,8 +122,8 @@ def marker(tmp_path, monkeypatch):
 
 
 def reply(tmp_path, text):
-    (tmp_path / "stub" / "reply.json").write_text(json.dumps(
-        {"result": text, "total_cost_usd": 0.2, "duration_ms": 9000}), encoding="utf-8")
+    (tmp_path / "stub" / "reply.json").write_text(claude_stream(
+        text, total_cost_usd=0.2, duration_ms=9000), encoding="utf-8")
 
 
 def sheet(tmp_path, items):
@@ -138,6 +138,7 @@ def run(tmp_path, *more):
                  *more])
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_keeps_one_pair_object_for_each_item_even_over_several_lines(marker, capsys):
     sheet(marker, ["s1", "s2"])
     reply(marker, "My judgement:\n" + json.dumps(PAIRS[0], indent=2) + "\nand\n"
@@ -149,6 +150,7 @@ def test_run_keeps_one_pair_object_for_each_item_even_over_several_lines(marker,
         f"{marker / 'marks.jsonl'}: 2 pair marks of 2 expected; missing 0; cost USD 0.2, 9 s\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_gives_a_one_item_sheets_object_its_item_and_names_what_is_missing(marker, capsys):
     sheet(marker, ["s1"])
     body = {k: v for k, v in PAIRS[0].items() if k != "item"}

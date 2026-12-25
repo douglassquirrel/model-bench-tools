@@ -7,7 +7,7 @@ import json
 import os
 
 import pytest
-from conftest import say_where_the_claude_stand_in_keeps
+from conftest import NO_TOOLS, say_where_the_claude_stand_in_keeps
 
 from modelbenchtools.mark import main
 
@@ -18,7 +18,7 @@ BRIEF = "Which mouth follows the spoken line, A or B? One JSON object a line.\n"
 SHEET = {"item": "clip-1", "line": "Good morning", "answers": {"A": "strip A", "B": "strip B"}}
 RESULT = '{"item": "clip-1", "letter": "A", "mark": "follows"}\n' \
          '{"item": "clip-1", "letter": "B", "mark": "does not"}\n'
-STREAM = [{"type": "system", "subtype": "init"},
+STREAM = [{"type": "system", "subtype": "init", "tools": [], "mcp_servers": []},
           {"type": "assistant", "message": {"content": [{"type": "text", "text": RESULT}]}},
           {"type": "result", "result": RESULT, "total_cost_usd": 0.05, "duration_ms": 4000}]
 
@@ -52,13 +52,13 @@ def image(data, media):
                                         "data": base64.b64encode(data).decode("ascii")}}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_pictures_go_to_the_marker_each_after_its_name_and_nothing_else_does(pictures, capsys):
     assert run(pictures) == 0
     stub = pictures / "stub"
     assert (stub / "args.log").read_text(encoding="utf-8").splitlines() == [
-        "-p", "--model", "claude-opus-5-5", "--tools", "", "--output-format", "stream-json",
-        "--no-session-persistence", "--max-budget-usd", "2", "--input-format", "stream-json",
-        "--verbose"]
+        "-p", "--model", "claude-opus-5-5", *NO_TOOLS, "--output-format", "stream-json", "--verbose",
+        "--no-session-persistence", "--max-budget-usd", "2", "--input-format", "stream-json"]
     sent = (stub / "stdin.txt").read_text(encoding="utf-8")
     assert sent.endswith("\n") and sent.count("\n") == 1
     sheet = (pictures / "sheet.jsonl").read_text(encoding="utf-8")
