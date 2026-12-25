@@ -564,7 +564,6 @@ def test_a_claude_that_has_a_tool_or_a_server_ends_the_run_and_its_answer_is_not
     ({"id": "q01", "model": "claude-invented-2", "finish": "error", "answer": None}, "claude-invented-2"),
     ({"id": "q01", "profile": "q27-fp8", "finish": "stop", "answer": "red"}, "a model it does not name")])
 @pytest.mark.parametrize("more", [[], ["--dry-run"]])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answers_file_with_another_models_answers_is_refused_before_anything_is_asked(yard, capsys, line, whose, more):
     path = yard / "answers" / "checks.jsonl"
     path.parent.mkdir()

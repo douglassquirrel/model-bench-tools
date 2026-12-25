@@ -97,7 +97,7 @@ def test_sums_up_help_output():
     (pylint_report, "[]"), (pylint_report, '{"messages": []}'),
     (radon_cc, "[]"), (radon_raw, '{"a": 1, "b": 2}'), (coverage_totals, '{"totals": {}}'),
     (radon_cc, '{"f.py": [{"name": "x"}]}'), (radon_raw, '{"f.py": [1]}'),
-    pytest.param(vulture_findings, "greet.py:3: unused import 'os' (90% confidence)\nTraceback", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    (vulture_findings, "greet.py:3: unused import 'os' (90% confidence)\nTraceback"),
 ])
 def test_output_in_another_form_is_unreadable(reader, text):
     with pytest.raises(Unreadable):

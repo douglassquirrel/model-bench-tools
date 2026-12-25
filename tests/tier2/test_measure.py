@@ -300,7 +300,6 @@ def test_real_coverage_counts_only_the_program_whatever_python_files_the_tests_m
 
 
 @pytest.mark.parametrize("stand_in, reason", [("cannot-parse", "it ended with exit 1"), ("garbled", "a line of vulture's output is not a finding")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_vulture_that_failed_is_not_said_to_have_found_nothing(set_test, sandbox, tools, tmp_path, capsys, stand_in, reason):
     for name in ("coverage", "vulture"):  # one run saved, as above
         os.remove(tools / name)

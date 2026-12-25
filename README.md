@@ -335,7 +335,7 @@ For each letter, into `results/LETTER/measure-<time>/` (`summary.json` and each 
 - **Linters,** on a copy named `PROGRAM.py`, inside the sandbox: ruff (the test folder's
   `ruff.toml` if there is one, else the rules `F E W B S BLE C90 PLR PLW SIM RET ARG TRY`), counts
   per rule; pylint for `PYTHON`'s version, `duplicate-code` off, its score and counts per message;
-  vulture at 60% confidence; radon's average cyclomatic complexity, blocks graded C or worse, and
+  vulture at 60% confidence (its output is unreadable when it ends with any exit but 0 or 3: 1 is a program it cannot parse); radon's average cyclomatic complexity, blocks graded C or worse, and
   raw counts.
 - **Coverage** of lines and branches by the kept-back tests: they run once, sandboxed, with
   `PROGRAM_VARIABLE` naming a small wrapper of exam's that starts the program under `coverage run`.
@@ -1021,7 +1021,7 @@ Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheet
 - **Answers:** `FOLDER/NAME.jsonl` for each `NAME.jsonl` (FOLDER is made if it is not there), one line
   an answer: `id`, `model`, `answer`, `raw`, `finish` (`stop`; `length` when cut at Claude's length
   limit; `error`), `max_tokens`, `usage`, `seconds`, `cost_usd`, and `error` when it failed. Lines are
-  only ever added, and the last line for an id counts. Run the same command again and it asks only
+  only ever added, and the last line for an id counts. A file that holds an answer of another model, or of none it names, is refused (exit 4). Run the same command again and it asks only
   the questions that failed or were not reached.
 - **Everything is checked first** (every jobs file, every picture, the answers already in FOLDER, the
   program), before any question is sent. `--dry-run` stops there and says what it would do.
@@ -1380,7 +1380,7 @@ has passed.
 |---|---|---|
 | 0 | every question answered (or, with `--dry-run`, every check passed) | give the answers to `mark sheets --id id` |
 | 2 | bad arguments: `--budget` not more than 0, `--out` not a folder, two jobs files of one name, a jobs file or picture not there or unreadable, a file that is not a PNG, JPEG, GIF or WebP picture or is over 5 MB | fix what the message names |
-| 4 | a file not in the form expected: a jobs file or answers file not JSON lines; a job without an id, with an id twice, with messages other than one user message after at most one system message, a part neither text nor image, or `max_tokens` not a whole number; an answers line without an id | look at the file and line the message names |
+| 4 | a file not in the form expected: a jobs file or answers file not JSON lines; a job without an id, with an id twice, with messages other than one user message after at most one system message, a part neither text nor image, or `max_tokens` not a whole number; an answers line without an id, or of another model than `--model` | look at the file and line the message names; for another model, give another `--out` |
 | 5 | `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
 | 6 | one or more questions failed (claude's exit, no answer in 30 minutes, no result line, or an error result such as the budget reached); each is written with `finish: error`, and the rest were still asked | run the same command again: it asks only those |
 | 31 | a Claude had a tool or an MCP server, or did not say what it had, and was stopped; its answer is not kept, and no more were asked | see whether this Claude Code still takes the limits it is started with |
@@ -1718,6 +1718,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   `replay table` names each answer whose suite did not end, in old records too: there, nobody tried the good change. The marking code has changed: install this release on a server.
 - 25 December 2026 (gardener's Request 58, points 5 and 8), `attempt`: what Claude wrote before it was cut at the length limit is carried out; before, the whole answer was thrown away and Claude was told that no block was found. No empty message goes back into a talk. To see whether an old Claude attempt
   is touched: `"finish": "length"` with `"text": ""` in its log. Only an ordinary file is written, edited, or read at the end: a named pipe a model made could hold the job until its limit. Install this release on a server.
+- 25 December 2026 (gardener's Request 58, point 6): `yardstick` refuses an answers file that holds another model's answers (exit 4). Before, the same `--out` with another `--model` filled the first one's gaps, and `mark sheets` lettered the two as one set. To see whether an old file is touched: more than one `model` in it.
+- 25 December 2026 (gardener's Request 58, point 7): `exam measure` calls vulture's output unreadable when vulture failed (a program that does not parse, say); before, it said 0 findings. No row of the table of marks uses it. The marking code has changed: install this release on a server.
 
 ## Contributing
 

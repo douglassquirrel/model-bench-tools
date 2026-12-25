@@ -22,6 +22,7 @@ from modelbenchtools.suites import (
     warn_launcher,
 )
 from modelbenchtools.toolreports import (
+    VULTURE_ENDS,
     Unreadable,
     coverage_totals,
     help_summary,
@@ -68,11 +69,14 @@ class Measuring:
         with open(raw, encoding="utf-8", errors="replace") as handle:
             return code, handle.read()
 
-    def report(self, command, raw_name, reader, **where):
+    def report(self, command, raw_name, reader, ends=None, **where):
+        """What reader makes of the command's output. ends: the exits after which that output is a result; None: reader can tell by itself."""
         code, text = self.run(command, raw_name, **where)
         if code is None:
             return {"hung": f"over {self.settings.time_limit} seconds"}
         try:
+            if ends and code not in ends:
+                raise Unreadable(f"it ended with exit {code}")
             return reader(text)
         except Unreadable as reason:
             return {"unreadable": str(reason), "exit": code, "raw": raw_name}
@@ -113,7 +117,7 @@ def _linters(measuring, name, python):
     vulture = measuring.tool("vulture")
     if vulture:
         summary["vulture"] = measuring.report([vulture, "--min-confidence", "60", name],
-                                              "vulture.txt", vulture_findings)
+                                              "vulture.txt", vulture_findings, VULTURE_ENDS)
     radon = measuring.tool("radon")
     if radon:
         summary["radon"] = {

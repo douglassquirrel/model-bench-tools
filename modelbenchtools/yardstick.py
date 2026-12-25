@@ -150,8 +150,9 @@ def _jobs(path):
     return questions
 
 
-def _done(path):
-    """The ids whose last line in an answers file already there is answered (stop or length)."""
+def _done(path, model):
+    """The ids whose last line in an answers file already there is answered (stop or length). Every line must be of this model: the questions that one
+    left open would be answered by another, and the file lettered as one maker's."""
     if not os.path.lexists(path):
         return set()
     last = {}
@@ -159,6 +160,9 @@ def _done(path):
         if "id" not in line:
             raise YardstickError(f"{path}, line {number}, is not an answer with an id; it was not "
                                  "written by yardstick or lmt-batch: give another --out.", 4)
+        if line.get("model") != model:
+            raise YardstickError(f"{path}, line {number}, is an answer of {line.get('model') or 'a model it does not name'}, and this run asks {model}: "
+                                 "one file holds one model's answers, so give another --out.", 4)
         last[str(line["id"])] = line.get("finish")
     return {name for name, finish in last.items() if finish in ANSWERED}
 
@@ -233,7 +237,7 @@ def _plan(a):
     for path in a.jobs:
         questions = _jobs(path)
         answers = os.path.join(a.out, os.path.basename(path))
-        done = _done(answers)
+        done = _done(answers, a.model)
         work.append((answers, [q for q in questions if str(q[0]) not in done], len(questions)))
     program = shutil.which(a.claude)
     if not program:

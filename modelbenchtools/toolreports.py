@@ -40,9 +40,15 @@ def pylint_report(text):
 _VULTURE = re.compile(r".*?:(\d+: .+ \(\d+% confidence\))")
 
 
+# Its exit when it finds nothing, and when it does. 1 is a file it cannot read, 2 bad arguments (vulture 2.16, its utils.py).
+VULTURE_ENDS = (0, 3)
+
+
 def vulture_findings(text):
-    findings = [m.group(1) for m in map(_VULTURE.fullmatch, text.splitlines()) if m]
-    return {"total": len(findings), "findings": findings}
+    found = [_VULTURE.fullmatch(line) for line in text.splitlines()]
+    if not all(found):
+        raise Unreadable("a line of vulture's output is not a finding")
+    return {"total": len(found), "findings": [match.group(1) for match in found]}
 
 
 def _one_file(report, tool):
