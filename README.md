@@ -1541,6 +1541,12 @@ repository's task has been tried yet.
 at the commit and nothing else, the checkout was as before, `exam prove` proved the folder, and a partial clone was refused and fetched nothing. Every test of this repository's own suite
 was cut from its file, one at a time and many at once (1184 cuts): none was refused and none left its test behind.
 
+**Tests that do not come to their end, by hand** (25 December 2026): on the same server, on the tests' invented task. A right answer passed; one that hangs and one that ends Python as pytest starts did not end twice, the known good change did, and
+so they were blamed (exit 5); with a good change that hangs from a set time on, as on a server gone slow, the answer was not marked (exit 6).
+
+**What a held Claude has, by hand** (25 December 2026, Claude Code 2.1.332): `mark run` on an invented sheet (four marks of four, USD 0.02) and `yardstick` on two invented questions (USD 0.01). The first line of the record named no tool and no MCP
+server, and a Claude asked what it had said none. It names five plugins built into Claude Code itself, which `--restricted` leaves on; plugins are not looked at.
+
 ## Known limitations and non-goals
 
 - Tests must be unittest tests. pytest-style tests are not run (they are found as no tests).
