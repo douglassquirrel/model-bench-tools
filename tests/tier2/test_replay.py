@@ -300,7 +300,7 @@ def begun(bench, **changes):
 
     values = dict(line.split("=", 1) for line in (bench.folder / "replay.conf").read_text(encoding="utf-8").splitlines()[1:])
     tasks = {name: {"task": json.loads(next((bench.folder / "tasks" / name).glob("results/prove/*/summary.json")).read_text())[
-        "task"], "text": sum_of(f"tasks/{name}/task.md"), "shown": sum_of(f"tasks/{name}/shown")} for name in ("jam-jars", "jam-lids")}
+        "task"], "text": sum_of(f"tasks/{name}/task.md"), "shown": sum_of(f"tasks/{name}/shown"), "coder_format": "marks"} for name in ("jam-jars", "jam-lids")}
     replaysteps.begin(str(bench.work), {
         "settings": values, "tasks": tasks, "texts": {name: sum_of(name) for name in ("wrapper.md", "mend.md")},
         "releases": {"this checkout": about.code_sum(names=replayserver.CODE)[:12], "in-house-tools": "f0968251aa00",
@@ -453,7 +453,6 @@ def test_a_replay_in_a_folder_named_as_a_verb_is_given_with_a_dot(tmp_path, monk
     assert capsys.readouterr().err.endswith(f"/{verb}: give the folder that holds replay.conf.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_task_in_blocks_is_shown_so_and_no_other_is(bench, capsys):
     write(bench.folder / "tasks" / "jam-jars", {"coder-format": "blocks\n"})
     assert bench.dry("--only", "flash") == 0
@@ -464,7 +463,6 @@ def test_a_task_in_blocks_is_shown_so_and_no_other_is(bench, capsys):
 
 
 @pytest.mark.parametrize("text", ["block\n", "", "marks blocks\n", "BLOCKS"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_any_other_word_for_the_form_is_refused(bench, capsys, text):
     task = bench.folder / "tasks" / "jam-lids"
     write(task, {"coder-format": text})
@@ -477,7 +475,6 @@ def test_a_task_that_says_marks_is_as_one_that_says_nothing(bench, capsys):
     assert "--format" not in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_that_names_nothing_yet_and_is_asked_for_in_marks_is_said(bench, capsys):
     for name in ("jam-jars", "jam-lids"):
         task = bench.folder / "tasks" / name

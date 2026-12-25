@@ -13,7 +13,14 @@ from modelbenchtools.onserver import _Server
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
 from modelbenchtools.replaydiffs import diffs
-from modelbenchtools.replayfolder import as_begun, read_replay
+from modelbenchtools.replayfolder import (
+    BLOCKS,
+    CODER_FORMAT,
+    MARKS,
+    as_begun,
+    names_nothing,
+    read_replay,
+)
 from modelbenchtools.replaymoney import Money, card_seconds
 from modelbenchtools.replayrun import CALL_SECONDS, only_run, run
 from modelbenchtools.replayserver import check_server, releases
@@ -182,6 +189,15 @@ def _run(replay, found, work, server, home, arguments, now, call_seconds):
         raise ExamError(f"cannot write {error.filename}: {error.strerror}.", 2) from None
 
 
+def _say_what_marks_cannot_do(replay):
+    if not any(maker.kind == CODER for maker in replay.makers):
+        return
+    for past in replay.tasks:
+        if past.coder_format == MARKS and names_nothing(past):
+            print(f"{past.name}: {past.task.may_change[0]} names nothing yet, so a coder asked in {MARKS} can put nothing in it: put the word "
+                  f"{BLOCKS} in the task's {CODER_FORMAT}")
+
+
 def _replay(arguments, home, now, call_seconds):
     folder, work = os.path.abspath(arguments.folder), os.path.abspath(arguments.work)
     replay = read_replay(folder, home, arguments.only, arguments.tasks)
@@ -191,6 +207,7 @@ def _replay(arguments, home, now, call_seconds):
         check_same(work, as_begun(replay, found))
     server = _Server(replay.conf.settings, home)
     check_server(server, replay)
+    _say_what_marks_cannot_do(replay)
     if arguments.dry_run:
         _dry_run(replay, found, work, server.machine)
     else:

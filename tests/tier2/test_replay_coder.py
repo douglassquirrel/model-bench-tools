@@ -118,7 +118,7 @@ def test_what_is_kept_of_an_answer_comes_from_lmt_codes_own_record(bench):
         "maker": "flash", "round": 0, "do": "ask", "task": "jam-jars", "letter": "A", "start": "2026-12-06T17:30:05Z", "asked": 1,
         "record": "answers/flash/jam-jars/record.jsonl", "model": "flash", "service": "flash-svc",
         "sampling": {"seed": 57, "temperature": 0.6}, "think": False, "format": "marks", "exit": 27, "parses": True,
-        "undefined": ["pots (line 9)"], "asked_again_by_lmt_code": False, "waited": 61.5, "ran": 84.2, "answered_in": 80.1, "counted_at_limit": False,
+        "undefined": ["pots (line 9)"], "asked_again_by_lmt_code": False, "waited": 61.5, "ran": 84.2, "answered_in": 80.1, "counted_at_limit": False, "asked_in": "marks",
         "tokens": {"input": 1200, "output": 300}, "changed": ["jam/spread.py"], "gone": [], "cannot_be_used": None}
     assert (bench.work / "arrived/jam-jars/A/jam/spread.py").read_text(encoding="utf-8") == GOOD
 

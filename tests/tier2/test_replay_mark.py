@@ -586,7 +586,6 @@ def test_exam_is_run_by_its_own_command_line(tmp_path, capsys):
     assert capsys.readouterr().err.startswith("exam: no test folder at ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_task_in_blocks_is_asked_so_at_the_answer_and_each_mend_also_after_a_cut(bench, capsys):
     write(bench.folder / "tasks" / "jam-jars", {"coder-format": "blocks\n"})
     coder_will(bench, 1, module=WRONG)

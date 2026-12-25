@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replaycopy import remove
 from modelbenchtools.replaycut import cut
-from modelbenchtools.replayfolder import _check_tree, _sent_text, _shown
+from modelbenchtools.replayfolder import CODER_FORMAT, _check_tree, _sent_text, _shown, the_format
 from modelbenchtools.replaygit import Repository
 from modelbenchtools.settings import _parse, _unquote
 from modelbenchtools.stopping import unstoppable
@@ -24,7 +24,7 @@ from modelbenchtools.task import FORM_KEYS, _defines, _words, file_of, read_task
 # task.conf's own keys, which go into it as they are given.
 SAME_KEYS = ("TEST_COMMAND", "PYTHON", "TOOLS_FOLDER", "TIME_LIMIT")
 KEYS = ("REPOSITORY", "ASKED_AT", "GOOD_COMMIT", "MAY_CHANGE", "SHOWN", "TASK_TEXT", "GIVEN_TESTS", "HOLD_BACK", "LET_GO", *SAME_KEYS)
-OPTIONAL = ("SAME_NAME_ALLOWED", *FORM_KEYS)
+OPTIONAL = ("SAME_NAME_ALLOWED", "CODER_FORMAT", *FORM_KEYS)
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -116,6 +116,8 @@ def _read_description(path, name, common, common_path):
     if not lists["MAY_CHANGE"]:
         raise ExamError("MAY_CHANGE names no file.", 2)
     _check_tests(lists)
+    if "CODER_FORMAT" in values:
+        the_format("CODER_FORMAT", values["CODER_FORMAT"])
     return Description(name, values, lists)
 
 
@@ -278,6 +280,8 @@ def _write_rest(folder, described, past):
     with open(values["TASK_TEXT"], "rb") as handle:
         _write(folder, "task.md", handle.read())
     _write(folder, "shown", "".join(name + "\n" for name in lists["SHOWN"]).encode())
+    if "CODER_FORMAT" in values:
+        _write(folder, CODER_FORMAT, (values["CODER_FORMAT"] + "\n").encode())
     settings = [("MAY_CHANGE", values["MAY_CHANGE"]), ("TEST_COMMAND", values["TEST_COMMAND"]), ("GIVEN_TESTS", values["GIVEN_TESTS"]),
                 ("KEPT_BACK_TESTS", values["HOLD_BACK"]), *((key, values[key]) for key in (*SAME_KEYS[1:], *FORM_KEYS) if key in values)]
     _write(folder, "task.conf", (f"# Made by replay task: asked at {past.asked}, the good change at {past.change}\n"

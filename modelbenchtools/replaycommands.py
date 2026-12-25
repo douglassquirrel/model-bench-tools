@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from modelbenchtools.about import TOP
 from modelbenchtools.replayconf import Conf, Maker
-from modelbenchtools.replayfolder import PastTask
+from modelbenchtools.replayfolder import MARKS, PastTask
 from modelbenchtools.replaysteps import letter_of
 from modelbenchtools.roundconf import Machine
 
@@ -61,6 +61,8 @@ class Answers:
         line += ["--profiles", self.conf.lmt_profiles]
         for word in self.maker.sampling:
             line += ["--sampling", word]
+        if self.past.coder_format != MARKS:
+            line += ["--format", self.past.coder_format]
         line += ["--out", self.coder_out]
         return line + (["--faults", self.faults(number)] if number else [])
 

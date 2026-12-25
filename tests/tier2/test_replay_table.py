@@ -306,7 +306,6 @@ def test_a_table_and_diffs_of_a_real_run_against_the_stand_ins(tmp_path, monkeyp
     assert bench.replay(now=fixed_now) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_tasks_asked_in_blocks_are_named_and_none_when_there_are_none(tmp_path, capsys):
     work = make_work(tmp_path / "work", STEPS)
     assert as_json(work, capsys)["asked in blocks"] == []

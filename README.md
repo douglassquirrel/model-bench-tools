@@ -1042,6 +1042,7 @@ FOLDER/
     task.conf, tree/, good/, kept-back/, results/prove/    a task on a tree, proven by exam ("A task on a tree")
     task.md         the task, as every maker is given it
     shown           the other files a maker is shown, a path in the tree a line
+    coder-format    may be left out: the form a coder is asked to answer in, marks (as if left out) or blocks
 ```
 
 `replay.conf` is KEY=value lines, read and never run:
@@ -1100,6 +1101,9 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **What a coder is sent** is what `lmt-code write` sends: the task's `task.md`, the module it may change and the files in `shown`. `lmt-code` runs in a
   fresh copy too, made a git checkout with one invented commit, since it asks that its files are committed. A module that does not parse or uses names defined nowhere is
   an answer all the same: the marking says what is wrong with it. An answer `lmt-code` could not use, asked twice, or one cut at its room, is the maker's own doing.
+- **`coder-format`:** `lmt-code`'s own form, marks, puts each new definition after a name the module has. In a module that names nothing yet (a docstring alone) no such answer can be right: put the word `blocks` in the task's
+  `coder-format`, and `lmt-code` is given `--format blocks` for the answer and every mend of that task, for every coder. `replay` says so when it finds such a module and the task is not in blocks. The form is part of the task: it cannot
+  change once the replay has begun. Each answer's line has it (`asked_in`), and `replay table` names the tasks. `exam`'s proof does not cover it, so none is made anew. A Claude is not concerned.
 - **The order:** a maker at a time; all its first answers, then their marks, then all first mends, their marks, and the second ones.
 - **Marking** is `exam receive` and `exam on-server run`, never on this machine, in a copy of the task's folder in `WORK/marking/TASK/`, each
   answer under a letter of its own (`A`, `B`, `C` are the first maker's answer and mends, `D`, `E`, `F` the next one's). A run of its tests that
@@ -1231,6 +1235,7 @@ jam-jars: made, .../jam-replay/tasks/jam-jars (asked at 58d1c92231e5, the good c
 | `TASK_TEXT` | the file that is copied to `task.md` as it is |
 | `HOLD_BACK` | the tests to keep back, as `FILE::TEST` or `FILE::CLASS::TEST`; may be empty |
 | `LET_GO` | the tests to leave out altogether, wrong as they were asked; may be empty |
+| `CODER_FORMAT` | may be left out: `marks` or `blocks`, put in the task's `coder-format` |
 | `SAME_NAME_ALLOWED` | may be left out: `FILE::TEST`, where another file of the tree has a test of its own with the name of one held back |
 
 A key stands in the description or in the common file, never in both. `REPOSITORY` and `TASK_TEXT` are meant from the folder of the file that gives them.
@@ -1656,6 +1661,8 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
 - 24 December 2026: `replay` and `exam on-server` clear up too when their terminal closes (exit 129): no Claude runs on, and the copy with the kept-back tests is removed from the server, which it is also when this
   machine's disk is full. `replay` accepts no answer of a Claude whose tools it has not seen to be the five, whatever its record says first. A card job whose time is not known counts its whole limit. `replay`'s release has changed.
 - 24 December 2026: in `replay`, a second asking of `lmt-code`'s own that is lost counts its whole limit too, and an answer that is not done says when a limit was counted.
+- 25 December 2026 (model-bench's Request 20): a task's folder may hold `coder-format`: with `blocks` in it, `replay` asks every coder for that task in search/replace blocks. `replay task` writes it from `CODER_FORMAT`.
+  Without it nothing changes, but `replay`'s release has: a replay already begun would be refused (exit 28).
 
 ## Contributing
 

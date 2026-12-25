@@ -16,15 +16,21 @@ from modelbenchtools.settings import _is_inside
 from modelbenchtools.task import LEFT_OVERS, Task, file_of, read_task, task_sum
 from modelbenchtools.taskmark import find_proof
 
+# The forms lmt-code can ask a coder for; the first is its own way.
+MARKS, BLOCKS = "marks", "blocks"
+CODER_FORMAT = "coder-format"
+
 
 @dataclass
 class PastTask:
-    """text: the task's own words. shown: the other files a maker is shown, by their paths in the tree."""
+    """text: the task's own words. shown: the other files a maker is shown, by their paths in the tree. coder_format: marks or blocks, the form a
+    coder is asked for an answer in."""
 
     name: str
     task: Task
     text: str
     shown: list[str]
+    coder_format: str
     sums: dict[str, str]
 
 
@@ -128,6 +134,27 @@ def _shown(path, text, task):
     return names
 
 
+def the_format(where, text):
+    """The form that text, found at where, names for a coder's answers."""
+    word = text.strip()
+    if word not in (MARKS, BLOCKS):
+        raise ExamError(f"{where} must hold one word, {MARKS} or {BLOCKS}, and holds {word!r}.", 2)
+    return word
+
+
+def _coder_format(folder):
+    path = os.path.join(folder, CODER_FORMAT)
+    return the_format(path, _text(path)) if os.path.lexists(path) else MARKS
+
+
+def names_nothing(past):
+    """Whether the module a coder may change holds nothing with a name, after which lmt-code's marks could put something new."""
+    with open(os.path.join(past.task.tree, past.task.may_change[0]), "rb") as handle:
+        body = ast.parse(handle.read()).body
+    named = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Assign, ast.AnnAssign, ast.Import, ast.ImportFrom)
+    return not any(isinstance(node, named) for node in body)
+
+
 def _past_task(folder, name):
     if not os.path.isfile(os.path.join(folder, "task.conf")):
         raise ExamError(f"the task {name}: no task.conf in {folder}: each task is a folder as exam has it for a task on a "
@@ -141,8 +168,9 @@ def _past_task(folder, name):
     text = _sent_text(os.path.join(folder, "task.md"), [task])
     path = os.path.join(folder, "shown")
     listed = _text(path)
-    return PastTask(name, task, text, _shown(path, listed, task),
-                    {"task": task_sum(task), "text": _sum(text), "shown": _sum(listed)})
+    coder_format = _coder_format(folder)
+    return PastTask(name, task, text, _shown(path, listed, task), coder_format,
+                    {"task": task_sum(task), "text": _sum(text), "shown": _sum(listed), "coder_format": coder_format})
 
 
 def _check_for_a_coder(past, coder):

@@ -8,6 +8,7 @@ import os
 from dataclasses import dataclass
 
 from modelbenchtools.errors import ExamError
+from modelbenchtools.replayfolder import BLOCKS
 from modelbenchtools.replaymoney import Money, card_seconds
 from modelbenchtools.replaysteps import ASK, BEGAN, MARK, Record, Step
 from modelbenchtools.taskform import form_line
@@ -45,6 +46,7 @@ class Work:
             values = self.began["settings"]
             self.makers, self.mends = values["MAKERS"].split(), int(values["MENDS"])
             self.tasks = sorted(self.began["tasks"])
+            self.in_blocks = [task for task in self.tasks if self.began["tasks"][task].get("coder_format") == BLOCKS]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise ExamError(f"{path} cannot be read: put it back as it was.", 2) from None
         self.done = Record(work).done
@@ -157,6 +159,7 @@ def as_json(found):
         "began": found.began.get("began"), "settings": found.began["settings"], "releases": found.began.get("releases"),
         "tasks": {task: {maker: {"result": one.result, "last_marked": one.last_marked, "answers": one.answers}
                          for maker, one in makers.items()} for task, makers in found.told.items()},
+        "asked in blocks": found.in_blocks,
         "totals": {maker: _totals(found, maker, money, card) for maker in found.makers}, "differences": _differences(found),
         "same": {task: same for task in found.tasks for same in [found.same(task)] if same}}
 
@@ -207,6 +210,8 @@ def for_a_person(found):
 
     parts = ["When the given tests passed, with nothing else broken:\n" + rows(lambda one: one.result),
              "Kept-back tests that pass, in the last answer marked:\n" + rows(lambda one: _kept_back(one.marked))]
+    if found.in_blocks:
+        parts.append(f"Asked in blocks, of the coders: {', '.join(found.in_blocks)}\n")
     forms = [f"{task}, {maker}: {form_line(one.marked['form'])}\n" for task, each in found.told.items() for maker, one in each.items()
              if one.marked and one.marked["form"]]
     if forms:
