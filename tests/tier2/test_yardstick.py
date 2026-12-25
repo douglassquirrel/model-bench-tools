@@ -46,6 +46,7 @@ LINE = ["-p", "--model", "claude-opus-5-5", *NO_TOOLS, "--system-prompt", "",
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         "--no-session-persistence", "--max-budget-usd", "1"]
 USAGE = {"input_tokens": 12, "output_tokens": 34}
+OURS = "claude-opus-5-5"
 
 
 def stream(text, stop_reason="end_turn", subtype="success", is_error=False, cost=0.03):
@@ -215,9 +216,9 @@ def test_odd_characters_go_through_as_data(yard):
 def test_a_second_run_asks_only_what_failed_or_was_not_asked_and_adds_lines(yard, capsys):
     (yard / "answers").mkdir()
     write_jsonl(yard / "answers" / "checks.jsonl", [
-        {"id": "q01", "finish": "stop", "answer": "red"},
-        {"id": "q02", "finish": "stop", "answer": "4"},
-        {"id": "q02", "finish": "error", "answer": None, "error": "an earlier failure"}])
+        {"id": "q01", "model": OURS, "finish": "stop", "answer": "red"},
+        {"id": "q02", "model": OURS, "finish": "stop", "answer": "4"},
+        {"id": "q02", "model": OURS, "finish": "error", "answer": None, "error": "an earlier failure"}])
     kept = (yard / "answers" / "checks.jsonl").read_bytes()
     assert ask(yard) == 0
     stub = yard / "stub"
@@ -232,8 +233,8 @@ def test_a_second_run_asks_only_what_failed_or_was_not_asked_and_adds_lines(yard
 def test_when_every_question_is_answered_it_says_so_and_starts_nothing(yard, capsys):
     (yard / "answers").mkdir()
     write_jsonl(yard / "answers" / "checks.jsonl", [
-        {"id": "q01", "finish": "stop"}, {"id": "q02", "finish": "length"},
-        {"id": 3, "finish": "stop"}])
+        {"id": "q01", "model": OURS, "finish": "stop"}, {"id": "q02", "model": OURS, "finish": "length"},
+        {"id": 3, "model": OURS, "finish": "stop"}])
     assert ask(yard) == 0
     assert runs(yard / "stub") == 0
     assert capsys.readouterr().out == (
@@ -556,3 +557,20 @@ def test_a_claude_that_has_a_tool_or_a_server_ends_the_run_and_its_answer_is_not
                                        "more are asked; those before it are kept. See whether this Claude Code still takes the limits it is started with.\n")
     assert runs(yard / "stub") == 2
     assert [line["id"] for line in lines(yard / "answers" / "checks.jsonl")] == ["q01"]
+
+
+@pytest.mark.parametrize("line, whose", [
+    ({"id": "q01", "model": "claude-invented-2", "finish": "stop", "answer": "red"}, "claude-invented-2"),
+    ({"id": "q01", "model": "claude-invented-2", "finish": "error", "answer": None}, "claude-invented-2"),
+    ({"id": "q01", "profile": "q27-fp8", "finish": "stop", "answer": "red"}, "a model it does not name")])
+@pytest.mark.parametrize("more", [[], ["--dry-run"]])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answers_file_with_another_models_answers_is_refused_before_anything_is_asked(yard, capsys, line, whose, more):
+    path = yard / "answers" / "checks.jsonl"
+    path.parent.mkdir()
+    write_jsonl(path, [{"id": "q02", "model": OURS, "finish": "stop", "answer": "4"}, line])
+    kept = path.read_bytes()
+    assert ask(yard, *more) == 4
+    assert capsys.readouterr().err == (f"yardstick: {path}, line 2, is an answer of {whose}, and this run asks {OURS}: one file holds one model's "
+                                       "answers, so give another --out.\n")
+    assert runs(yard / "stub") == 0 and path.read_bytes() == kept
