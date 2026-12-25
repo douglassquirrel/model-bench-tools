@@ -649,7 +649,6 @@ def test_an_answer_the_server_could_not_mark_is_held_against_no_maker_and_marked
     assert done(bench)[1:] == [("small", 0, "mark", "jam-jars"), ("small", 1, "ask", "jam-jars"), ("small", 1, "mark", "jam-jars")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stopped_when_all_that_came_home_is_of_an_answer_that_could_not_be_marked_it_is_only_stopped(bench, monkeypatch, capsys):
     from modelbenchtools import replaymark
     from modelbenchtools.run import new_results_folder

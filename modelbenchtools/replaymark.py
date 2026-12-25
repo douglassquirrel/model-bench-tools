@@ -68,8 +68,10 @@ def _take_out(marking, letter):
 
 
 def _results(marking, letter):
+    """The markings of this letter that there are. One the server could not make leaves a folder too, with no summary.json: that is none."""
     folder = os.path.join(marking, "results", letter)
-    return set(os.listdir(folder)) if os.path.isdir(folder) else set()
+    names = os.listdir(folder) if os.path.isdir(folder) else ()
+    return {name for name in names if os.path.isfile(os.path.join(folder, name, "summary.json"))}
 
 
 def _of_the_summary(work, results):
