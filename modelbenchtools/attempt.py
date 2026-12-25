@@ -25,6 +25,8 @@ KEYS = ("BWRAP", "CHECKERS", "PYTHON_SAID")
 _ERRORS_BEFORE_GIVING_UP = 5
 _EMPTY_BEFORE_STUCK = 8
 _NO_TEXT = "(This answer held no text.)"
+_CUT = ("[Your answer was cut off at the length limit: what came after the last block above was not carried out. Send it again, in shorter "
+        "answers.]")
 _SAMPLING = ("top_p", "top_k", "min_p", "presence_penalty")
 _REQUEST = re.compile(r"request-(\d+)\.json")
 _NOT_THE_FORM = ("is not an answer the relay writes ({\"text\": ...}, {\"error\": ...} or "
@@ -478,11 +480,11 @@ class _Run:
         a = self.a
         empty = 0
         if a.resume:
-            self.log(event="resume", turn=turn,
+            self.log(event="resume", turn=turn, tells_of_a_cut=True,
                      used_minutes=round((self.clock() - self.start) / 60, 1))
         else:
             self.log(event="start", model=a.model, think=self.think,
-                     command_seconds=a.command_seconds, settings=self.settings_logged())
+                     command_seconds=a.command_seconds, tells_of_a_cut=True, settings=self.settings_logged())
         why, stopped, failures = "", None, 0
         while ((not a.turns or turn < a.turns)
                and (not a.minutes or self.clock() - self.start < a.minutes * 60)):
@@ -517,7 +519,7 @@ class _Run:
                 self.log(event="done", turn=turn)
                 why = "done"
                 break
-            results = "\n\n".join(out)
+            results = "\n\n".join([*out, _CUT] if out and finish == "length" else out)
             if out:
                 empty = 0
             else:

@@ -27,7 +27,6 @@ def results(turn, text):
     return {"t": 2.0, "event": "results", "turn": turn, "text": text}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mending_attempt_that_said_done():
     events = log(answer(1), results(1, SUITE_FAILED), answer(2, "length"),
                  results(2, "[ran: ]\nexit 0\n\n\n[nothing was run: no command was found]"),
@@ -150,7 +149,6 @@ def test_an_older_attempt_whose_last_asking_failed_ended_for_want_of_its_model()
     assert "- Ended: the model stopped answering after 12 answers, 37.5 min." in section("C", log(answer(1), results(1, "x"), failed, check))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_that_was_told_of_every_cut_is_said_so():
     events = log(answer(1, "length"), results(1, SUITE_OK), answer(2))
     events[0]["tells_of_a_cut"] = True

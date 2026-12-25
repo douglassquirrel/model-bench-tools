@@ -657,7 +657,7 @@ for whoever set the task, is taken off). Each answer may hold blocks:
 <run>a shell command</run>
 ```
 
-They are carried out in order, and what came back is the next message. A model that answers in its
+They are carried out in order, and what came back is the next message. When the answer was cut at the length limit after whole blocks, that message ends by saying so. A model that answers in its
 own tool-call form (`<tool_call><function=run>…`) is read the same way. A write or edit outside the
 folder, through a link, to a given file, or to anything there that is not an ordinary file (a named pipe, a folder) is refused, and the model is told. A command runs only
 through the sandbox: bubblewrap, as user 65534, with no network, `/usr` read-only and only the
@@ -727,7 +727,7 @@ the relay with its reason, as a Claude attempt is at its budget, or a limit reac
 carried on after a stop, how its last stretch ended) after how many answers and minutes; the one-command cut; how many of its command outputs
 hold a test run (`Ran N tests`) and the last as printed; whether the given files were unchanged; what
 changed from the start, for a mending round; and the harness's own counts (commands run empty, not
-run, cut at the limit, and answers cut at the length limit). It names no model and no log's path.
+run, cut at the limit, and answers cut at the length limit, with whether the model was told so each time). It names no model and no log's path.
 
 - `--suite WORD...`: count only test runs whose command holds every WORD (the whole suite, say
   `test_prog test_new`).
@@ -1726,6 +1726,8 @@ server, and a Claude asked what it had said none. It names five plugins built in
   is touched: `"finish": "length"` with `"text": ""` in its log. Only an ordinary file is written, edited, or read at the end: a named pipe a model made could hold the job until its limit. Install this release on a server.
 - 25 December 2026 (gardener's Request 58, point 6): `yardstick` refuses an answers file that holds another model's answers (exit 4). Before, the same `--out` with another `--model` filled the first one's gaps, and `mark sheets` lettered the two as one set. To see whether an old file is touched: more than one `model` in it.
 - 25 December 2026 (gardener's Request 58, point 7): `exam measure` calls vulture's output unreadable when vulture failed (a program that does not parse, say); before, it said 0 findings. No row of the table of marks uses it. The marking code has changed: install this release on a server.
+- 25 December 2026, `attempt`: a model whose answer was cut at the length limit after whole blocks is told that what came after them was not carried out; before, it could believe that a half-written file was there. The log's `start` and `resume` then have `tells_of_a_cut`, and `attempt-report` says which way it was, so do not put attempts of
+  before and after beside each other unsaid. Install this release on a server.
 
 ## Contributing
 

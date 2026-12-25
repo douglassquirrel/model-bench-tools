@@ -71,12 +71,14 @@ def section(letter, events, suite=(), mends=None, before=None):
                      + ("yes." if check["unchanged"] else f"no: {', '.join(check['changed'])}."))
     if "changed-from-start" in first:
         lines.append(_change(first["changed-from-start"]))
+    cut = sum(a["finish"] == "length" for a in answers)
+    told = ", each told so" if first["start"].get("tells_of_a_cut") else ", and not told so where whole blocks came before the cut"
     lines.append(
         f"- The harness: commands run empty {sum('[ran: ]' in text for text in texts)}; "
         f"commands not run (nothing read) {sum('[nothing was run' in text for text in texts)}; "
         f"commands cut at the limit {sum('stopped after' in text for text in texts)}; answers "
-        f"cut at the length limit {sum(a['finish'] == 'length' for a in answers)} of "
-        f"{len(answers)}.")
+        f"cut at the length limit {cut} of "
+        f"{len(answers)}{told if cut else ''}.")
     if before is not None:
         lines.append("- Before: " + " / ".join([line for line in before if line.strip()][-3:])
                      + ".")

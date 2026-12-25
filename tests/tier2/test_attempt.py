@@ -66,7 +66,6 @@ def events(tmp_path):
     return [json.loads(line) for line in (tmp_path / "log.jsonl").read_text().splitlines()]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_short_attempt_writes_runs_and_ends_when_the_model_says_done(setup, capsys):
     model = Model(['<write path="hello.txt">\nhello\n</write>\n<run>cat hello.txt</run>',
                    "<done/>"])
@@ -360,7 +359,7 @@ def test_resume_carries_on_from_the_log(setup):
     assert [m["role"] for m in sent] == ["system", "user", "assistant", "user"]
     assert sent[2]["content"] == "<run>ls</run>" and sent[3]["content"] == "[ran: ls]\nexit 0\n"
     log = events(setup)
-    assert log[3] == {"t": 120.0, "event": "resume", "turn": 1, "used_minutes": 2.0}
+    assert log[3] == {"t": 120.0, "event": "resume", "turn": 1, "tells_of_a_cut": True, "used_minutes": 2.0}
     assert log[4]["event"] == "answer" and log[4]["turn"] == 2
     assert (setup / "work" / "made.txt").read_text() == "from before\n"
 
@@ -832,7 +831,6 @@ def test_resume_puts_words_for_an_answer_with_no_text_too(setup):
 TOLD = "[Your answer was cut off at the length limit: what came after the last block above was not carried out. Send it again, in shorter answers.]"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_whose_answer_was_cut_after_whole_blocks_is_told_so_after_their_results(setup):
     cut = '<write path="one.txt">\n1\n</write>\n<write path="two.txt">\nhal'
     model = Model([cut, "<done/>"], finish="length")
@@ -847,7 +845,6 @@ def test_a_model_whose_answer_was_whole_is_told_of_no_cut(setup):
     assert "cut off" not in results(setup)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_log_says_that_the_model_is_told_of_a_cut(setup):
     """So that a table never puts attempts of before and after this beside each other unsaid."""
     interrupted(setup)
