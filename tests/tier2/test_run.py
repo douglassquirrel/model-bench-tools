@@ -4,7 +4,16 @@ import json
 import os
 from pathlib import Path
 
-from conftest import GREET, OWN_TESTS, fixed_now, receive_attempt, sandbox_calls, set_setting
+import pytest
+from conftest import (
+    GREET,
+    KEPT_BACK,
+    OWN_TESTS,
+    fixed_now,
+    receive_attempt,
+    sandbox_calls,
+    set_setting,
+)
 
 from modelbenchtools.cli import main
 
@@ -224,3 +233,52 @@ def test_removes_the_scratch_folder_even_when_a_test_leaves_a_read_only_folder(
     for call in sandbox_calls(sandbox):
         scratch = call[call.index("-D") + 1][len("SCRATCH="):]
         assert not os.path.exists(scratch)
+
+
+# --- a test that was proven and did not run is counted (Request 58, point 3) ---
+
+AS_IT_LOADS = KEPT_BACK.replace("class Greet(", 'subprocess.run([PROGRAM, "Ada"], check=True)\n\n\nclass Greet(')
+STOPS = "#!/bin/sh\nexit 1\n"
+LOST = ("A kept-back tests: did not finish: a file of them could not be loaded, and no proof of these tests says which it holds: run exam prove, "
+        "then run again\n")
+
+
+def proven(set_test, sandbox, capsys):
+    (set_test / "faults").mkdir(exist_ok=True)
+    (set_test / "faults" / "throwaway.json").write_text('{"faults": []}')
+    code = main(["prove", str(set_test)], now=fixed_now, sandbox_exec=str(sandbox))
+    capsys.readouterr()
+    return code
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_each_proven_test_of_a_file_that_the_attempt_keeps_from_loading_is_an_error(set_test, sandbox, tmp_path, capsys):
+    (set_test / "kept-back" / "test_greet.py").write_text(AS_IT_LOADS)
+    (set_test / "kept-back" / "test_other.py").write_text("import unittest\n\n\nclass Other(unittest.TestCase):\n    def test_it(self):\n"
+                                                          "        import os, subprocess\n        subprocess.run([os.environ['GREET']], check=True)\n")
+    set_setting(set_test, "KEPT_BACK_TESTS", "test_greet test_other")
+    assert proven(set_test, sandbox, capsys) == 0
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": STOPS, "test_own.py": OWN_TESTS})
+    capsys.readouterr()
+    assert run(set_test, sandbox, "A") == 0
+    out = capsys.readouterr().out
+    assert ("A kept-back tests: 0 passed, 0 failed, 3 errors, 0 skipped, 0 unsteady\n"
+            "  error: test_greet.Greet.test_greets_by_name, test_greet.Greet.test_greets_the_world_by_default, test_other.Other.test_it\n") in out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_no_proof_of_these_tests_a_file_that_does_not_load_is_not_counted_as_one_error(set_test, sandbox, tmp_path, capsys):
+    (set_test / "kept-back" / "test_greet.py").write_text(AS_IT_LOADS)
+    assert proven(set_test, sandbox, capsys) == 0
+    (set_test / "kept-back" / "test_greet.py").write_text(AS_IT_LOADS + "\n    def test_new_since(self):\n        pass\n")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": STOPS, "test_own.py": OWN_TESTS})
+    capsys.readouterr()
+    assert run(set_test, sandbox, "A") == 5
+    assert LOST in capsys.readouterr().out
+
+
+def test_an_attempt_that_loads_every_file_needs_no_proof(set_test, sandbox, tmp_path, capsys):
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
+    capsys.readouterr()
+    assert run(set_test, sandbox, "A") == 0
+    assert "A kept-back tests: 2 passed, 0 failed, 0 errors, 0 skipped, 0 unsteady\n" in capsys.readouterr().out

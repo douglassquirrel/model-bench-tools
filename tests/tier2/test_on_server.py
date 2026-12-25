@@ -769,3 +769,19 @@ def test_an_output_that_takes_no_more_leaves_no_copy_and_no_traceback(bench, abo
     assert err == (f"exam: this machine failed (its output: {error.strerror}); nothing more was brought home. Run it again once that is mended.\n"
                    f"exam: {GONE[6:]}")
     assert bench.left() == [] and bench.records() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_run_is_sent_the_names_of_the_proven_tests_and_nothing_else_of_the_proof(bench, tmp_path, capsys):
+    (bench.test / "faults").mkdir()
+    (bench.test / "faults" / "throwaway.json").write_text('{"faults": []}')
+    assert bench.exam("prove") == 0
+    received(bench, tmp_path)
+    capsys.readouterr()
+    assert bench.exam("run", "A") == 0
+    proofs = [name for name in bench.seen()["files"] if name.startswith("test/results/")]
+    stamp, = bench.results("prove")
+    assert proofs == [f"test/results/prove/{stamp}/kept-back-tests.json"]
+    assert json.loads(bench.seen()["files"][proofs[0]])["tests"] == [
+        "test_greet.Greet.test_greets_by_name", "test_greet.Greet.test_greets_the_world_by_default"]
+    assert bench.results("prove") == [stamp] and len(bench.results()) == 1

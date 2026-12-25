@@ -3,6 +3,7 @@
 import json
 import os
 
+import pytest
 from conftest import HANG_ONCE, fixed_now, sandbox_calls, set_setting
 
 from modelbenchtools.cli import main
@@ -28,6 +29,7 @@ def prove(test_folder, sandbox):
     return main(["prove", str(test_folder)], now=fixed_now, sandbox_exec=str(sandbox))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_proves_a_test_that_fails_empty_passes_throwaway_and_catches_every_fault(
         set_test, sandbox, capsys):
     write_faults(set_test, CAUGHT_BY_BOTH, CAUGHT_BY_ONE)
@@ -41,7 +43,7 @@ def test_proves_a_test_that_fails_empty_passes_throwaway_and_catches_every_fault
     results = set_test / "results" / "prove" / STAMP
     assert sorted(os.listdir(results)) == [
         "empty-1.txt", "empty-2.txt", "fault-1-1.txt", "fault-1-2.txt", "fault-2-1.txt",
-        "fault-2-2.txt", "summary.json", "throwaway-1.txt", "throwaway-2.txt"]
+        "fault-2-2.txt", "kept-back-tests.json", "summary.json", "throwaway-1.txt", "throwaway-2.txt"]
     summary = json.loads((results / "summary.json").read_text())
     assert summary["proven"] is True
     assert summary["faults"]["1"]["result"] == "caught"

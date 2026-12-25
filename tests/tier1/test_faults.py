@@ -5,7 +5,8 @@ import json
 import pytest
 
 from modelbenchtools.errors import ExamError
-from modelbenchtools.faults import Fault, PlantedWrongly, Replacement, plant, read_faults
+from modelbenchtools.faults import Fault, PlantedWrongly, Replacement, assess, plant, read_faults
+from modelbenchtools.suites import SuiteResult
 
 
 def write(tmp_path, data):
@@ -91,3 +92,23 @@ def test_a_replacement_not_found_is_planted_wrongly_even_when_marked_every():
 def test_replacements_apply_in_order_to_the_text_so_far():
     fault = Fault(1, [Replacement("one", "two"), Replacement("two two", "three")])
     assert plant("one two", fault) == "three"
+
+
+def assessed(outcomes=None, problem=""):
+    return assess(one("a", "b"), "a", ["t.A.one", "t.A.two"], lambda _text: SuiteResult(outcomes=outcomes or {}, problem=problem), 30)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_test_that_did_not_run_on_the_planted_program_caught_the_fault():
+    assert assessed({"unittest.loader._FailedTest.t": "error"}) == (
+        {"result": "caught", "by": ["t.A.one", "t.A.two"], "did_not_run": ["t.A.one", "t.A.two"]},
+        "caught by t.A.one (did not run), t.A.two (did not run)")
+    assert assessed({"t.A.one": "failed"}) == (
+        {"result": "caught", "by": ["t.A.one", "t.A.two"], "did_not_run": ["t.A.two"]}, "caught by t.A.one, t.A.two (did not run)")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_planted_run_that_did_not_finish_is_not_said_to_hang():
+    problem = "did not finish run 1: no outcomes recorded (see fault-1-1.txt)"
+    assert assessed(problem=problem) == ({"result": "did not finish", "reason": problem}, problem)
+    assert assessed(problem="hung in run 1 (over 30 seconds)")[1] == "hung (over 30 seconds)"
