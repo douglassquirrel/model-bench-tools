@@ -169,16 +169,17 @@ def test_a_module_given_back_as_it_was_changes_nothing(bench):
     (2, 0, "it did not take the command"), (10, 0, "its profiles file or its service is not right"),
     (11, 0, "a file it was given is not right"), (12, 0, "the server's settings are not right"),
     (13, 0, "the server cannot be reached"), (14, 0, "copying to the server failed"),
-    (15, 540, "the job on the card did not end well"), (16, 540, "copying the answer home failed"),
-    (17, 540, "the connection was lost while the job ran"), (26, 0, "it has had its two mends"),
-    (130, 540, "it was interrupted"), (99, 540, "it ended with an exit replay does not know"),
+    pytest.param(15, 540, "the job on the card did not end well", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), pytest.param(16, 540, "copying the answer home failed", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    pytest.param(17, 540, "the connection was lost while the job ran", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), (26, 0, "it has had its two mends"),
+    pytest.param(130, 540, "it was interrupted", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), pytest.param(99, 540, "it ended with an exit replay does not know", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
 ])
 def test_an_end_that_gives_no_answer_is_not_done_and_asked_again(bench, capsys, code, seconds, words):
     coder_will(bench, 1, module=None, exit_code=code, record=False, said="lmt-batch: first\nlmt-batch: the reason\n")
     coder_will(bench, 2)
     assert ask(bench) == 26
     out, err = capsys.readouterr()
-    assert f"flash jam-jars: not done: {words} (lmt-code exit {code}: lmt-batch: the reason)\n" in out
+    counted = "; a whole limit is counted, 540 seconds, since what the card ran is not known" if seconds else ""
+    assert f"flash jam-jars: not done: {words} (lmt-code exit {code}: lmt-batch: the reason){counted}\n" in out
     assert err.startswith("replay: 1 step is not done (flash jam-jars), and is held against no maker")
     assert [step["task"] for step in steps(bench)] == ["jam-lids"]
     assert card(bench) == pytest.approx(seconds + 84.2)
@@ -220,6 +221,46 @@ def test_each_job_of_a_call_whose_time_is_not_known_counts_its_limit(bench):
     bench.steer("coder-record-1", json.dumps({**seen, "ran_s": None, "answer_s": 0.0}) + "\n" + json.dumps({**seen, "again": True}) + "\n")
     assert ask(bench, "--tasks", "jam-jars") == 0
     assert card(bench) == 540 + 84.2 and steps(bench)[0]["counted_at_limit"] is True
+
+
+def a_first_asking(bench, exit_code):
+    """lmt-code asked once, could not use the answer, asked again by itself, and ended with exit_code before it wrote a line for that."""
+    coder_will(bench, 1, module=None, exit_code=exit_code, usable=False, parses=None)
+    first = json.loads((bench.stub / "coder-record-1").read_text(encoding="utf-8"))
+    bench.steer("coder-record-1", json.dumps({**first, "exit": 20}) + "\n")
+
+
+@pytest.mark.parametrize("code, words", [(16, "copying the answer home failed"), (17, "the connection was lost while the job ran")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_second_asking_that_is_lost_counts_its_limit_on_top_of_the_first(bench, capsys, code, words):
+    a_first_asking(bench, code)
+    assert ask(bench, "--tasks", "jam-jars") == 26
+    assert card(bench) == pytest.approx(84.2 + 540)
+    assert (f"flash jam-jars: not done: {words} (lmt-code exit {code}); a whole limit is counted, 540 seconds, since what the card ran is not "
+            "known\n") in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_ceiling_stops_at_a_second_asking_that_is_lost(bench, capsys):
+    write_conf(bench.folder, CARD_SECONDS_CEILING="1164")
+    a_first_asking(bench, 17)
+    assert ask(bench, "--past-half") == 30
+    assert "624 seconds of the card are used, and the next job may take 540" in capsys.readouterr().err
+    assert coder_runs(bench) == 1
+
+
+def test_a_second_asking_that_could_not_begin_counts_nothing(bench):
+    a_first_asking(bench, 13)
+    assert ask(bench, "--tasks", "jam-jars") == 26
+    assert card(bench) == 84.2
+
+
+def test_two_askings_that_each_have_their_line_count_what_they_say(bench):
+    a_first_asking(bench, 15)
+    first = json.loads((bench.stub / "coder-record-1").read_text(encoding="utf-8"))
+    bench.steer("coder-record-1", json.dumps(first) + "\n" + json.dumps({**first, "again": True, "ran_s": 10.0, "exit": 15}) + "\n")
+    assert ask(bench, "--tasks", "jam-jars") == 26
+    assert card(bench) == pytest.approx(94.2)
 
 
 def test_a_job_that_the_card_never_took_counts_nothing(bench):
