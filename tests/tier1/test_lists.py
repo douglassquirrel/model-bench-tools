@@ -85,3 +85,12 @@ def test_an_object_begun_after_the_list_is_a_later_list_only_where_the_answer_wa
     "I found nothing."])
 def test_with_no_list_begun_after_the_last_whole_one_there_is_no_later_list(text):
     assert later_list_unread(text, cut=True) is False
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_word_answer_in_the_closing_words_is_no_later_list():
+    assert later_list_unread(DRAFT + 'I put under "answer" only what the text says.') is False
+
+
+def test_a_later_list_is_seen_with_blanks_before_its_colon():
+    assert later_list_unread(DRAFT + '{"answer" : ["a", "b"') is True

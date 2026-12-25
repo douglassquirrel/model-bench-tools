@@ -17,6 +17,7 @@ import pytest
 from modelbenchtools import relay
 from modelbenchtools.relay import main
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KEY = "sk-invented-key-for-tests"
@@ -248,6 +249,7 @@ def test_only_the_server_tools_and_claudes_api_are_reached(bench, api, monkeypat
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert set(reached) == {("127.0.0.1", int(address.rsplit(":", 1)[1]))}
 
+@WAITING
 def test_server_run_is_given_the_waiter_and_the_writer_as_arguments(bench, api):
     address, _, _, _ = api
     put(bench, 1)
@@ -259,7 +261,7 @@ def test_server_run_is_given_the_waiter_and_the_writer_as_arguments(bench, api):
     assert first[8] == "-c" and first[-3:-1] == ["sh", REMOTE] and first[-1] == "0"
     assert second[:7] == ["--settings", "/invented/servers.conf", "--server", "gex", "--stdin",
                           "--args", "sh"]
-    assert second[-2:] == ["sh", f"{REMOTE}/answer-1.json"]
+    assert second[-3:] == ["sh", f"{REMOTE}/answer-1.json", str((server(bench) / "answer-1.json").stat().st_size)]
 
 def test_without_the_key_nothing_is_run(bench, api, monkeypatch, capsys):
     address, _, _, _ = api
@@ -335,12 +337,22 @@ def test_the_waiter_says_ended_first_and_waiting_when_there_is_nothing(tmp_path)
     (tmp_path / "ended").write_text("")
     assert wait(tmp_path) == "ended\n"
 
+def write(path, sent, length):
+    return subprocess.run(["sh", "-c", relay.WRITER, "sh", str(path), str(length)], input=sent.encode(), check=False).returncode
+
 def test_the_writer_puts_the_answer_whole(tmp_path):
     path = tmp_path / "answer-1.json"
-    subprocess.run(["sh", "-c", relay.WRITER, "sh", str(path)], input='{"text": "ok"}', text=True,
-                   check=True)
-    assert path.read_text() == '{"text": "ok"}'
+    assert write(path, '{"text": "één"}', 17) == 0
+    assert path.read_text(encoding="utf-8") == '{"text": "één"}'
     assert os.listdir(tmp_path) == ["answer-1.json"]
+
+@WAITING
+@pytest.mark.parametrize("arrived", ["", '{"text": "o'])
+def test_the_writer_puts_no_answer_that_was_cut_on_its_way(tmp_path, arrived):
+    """A lost connection looks to the far side like the end of what was sent."""
+    path = tmp_path / "answer-1.json"
+    assert write(path, arrived, 14) != 0
+    assert not path.exists()
 
 def test_claude_relay_runs_as_a_program():
     done = subprocess.run([sys.executable, os.path.join(CHECKOUT, "claude-relay"), "--help"],
@@ -478,6 +490,7 @@ def lose_the_server_on_the_answer(bench, api):
     assert len(got) == 1 and not (server(bench) / "answer-1.json").exists()
 
 
+@WAITING
 @pytest.mark.parametrize("request_now", [1, 2])
 def test_an_answer_that_could_not_be_handed_over_is_kept_and_not_bought_again(bench, api, capsys, request_now):
     """2: the attempt gave up waiting for the first, and asked the same again."""
@@ -489,10 +502,60 @@ def test_an_answer_that_could_not_be_handed_over_is_kept_and_not_bought_again(be
     assert main(arguments(bench, address, budget="0.01"), clock=ticks(), sleep=lambda s: ended(bench)) == 0
     assert len(got) == 1
     assert answer(bench, request_now) == {"text": "<run>ls</run>", "reasoning": "", "usage": USAGE, "finish": "stop", "seconds": 2.0}
-    assert f"request {request_now}: answered with what Claude said before the server was lost; nothing asked\n" in capsys.readouterr().out
+    assert f"request {request_now}: answered with what Claude had said to the same question; nothing asked\n" in capsys.readouterr().out
     assert [(line["event"], line.get("request")) for line in log(bench) if line["event"] != "start"] == [
         ("turn", 1), ("kept answer", request_now), ("ended", None)]
-    assert sorted(path.name for path in bench.glob("relay.jsonl*")) == ["relay.jsonl"]
+
+
+@WAITING
+def test_an_answer_that_came_too_late_is_given_to_the_same_question_asked_again(bench, api):
+    """The attempt gives up on its request while Claude answers it: the writing goes well, and nobody reads it."""
+    address, got, _, steps = api
+    put(bench, 1)
+    steps.append(then_put(2))
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: ended(bench)) == 0
+    assert len(got) == 1
+    assert answer(bench, 1) == answer(bench, 2)
+    assert [line["event"] for line in log(bench)] == ["start", "turn", "kept answer", "ended"]
+
+
+@WAITING
+@pytest.mark.parametrize("change", [["--effort", "xhigh"], ["--model", "claude-invented-9", "--prices", "1,2,0.1,1.25"],
+                                    ["--handover", REMOTE.replace("r1", "r2")]])
+def test_a_kept_answer_is_not_given_to_another_model_effort_or_attempt(bench, api, change):
+    lose_the_server_on_the_answer(bench, api)
+    address, got, _, steps = api
+    other = bench / "stub" / f"server{REMOTE.replace('r1', 'r2')}"
+    other.mkdir(parents=True)
+    (other / "request-1.json").write_text(json.dumps(TURN), encoding="utf-8")
+
+    def end_both(_):
+        for folder in (other, server(bench)):
+            (folder / "ended").write_text("", encoding="utf-8")
+
+    steps.append(end_both)
+    assert main(arguments(bench, address, *change), clock=ticks(), sleep=end_both) == 0
+    assert len(got) == 2
+
+
+@WAITING
+def test_a_kept_answer_that_cannot_be_read_is_said_and_the_question_asked(bench, api, capsys):
+    address, got, _, _ = api
+    put(bench, 1)
+    (bench / "relay.jsonl.kept").write_text('{"question": "a', encoding="utf-8")
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert len(got) == 1 and answer(bench, 1)["finish"] == "stop"
+    assert f"claude-relay: {bench / 'relay.jsonl.kept'} cannot be read, so the answer it kept, if any, is lost" in capsys.readouterr().out
+
+
+@WAITING
+def test_an_answer_that_cannot_be_kept_is_handed_over_all_the_same(bench, api, capsys):
+    address, _, _, _ = api
+    put(bench, 1)
+    (bench / "relay.jsonl.kept").mkdir()
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert answer(bench, 1)["finish"] == "stop"
+    assert "request 1: its answer could not be kept here (Is a directory)" in capsys.readouterr().out
 
 
 def test_a_kept_answer_is_not_given_to_another_question(bench, api):
@@ -502,7 +565,6 @@ def test_a_kept_answer_is_not_given_to_another_question(bench, api):
     replies.append(reply("<done/>"))
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
     assert len(got) == 2 and answer(bench, 2)["text"] == "<done/>"
-    assert sorted(path.name for path in bench.glob("relay.jsonl*")) == ["relay.jsonl"]
 
 
 def test_a_log_in_a_folder_that_is_not_there_is_a_plain_message(bench, api, capsys):

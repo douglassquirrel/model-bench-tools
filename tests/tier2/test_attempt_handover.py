@@ -303,3 +303,34 @@ def test_nothing_is_taken_off_for_a_relay_that_does_not_say_how_long_claude_took
     code, _ = run_late(setup, [(100, said("<done/>"))])
     assert code == 0
     assert (events(setup)[1]["t"], events(setup)[1]["unanswered"]) == (100.0, 0.0)
+
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@WAITING
+def test_a_question_that_was_not_answered_is_asked_again_word_for_word_after_a_resume(setup):
+    """So that an answer the relay has kept, already paid for, still fits it."""
+    _, before = run(setup, [said("<run>true</run>"), {"stop": "the budget"}])
+    _, after = run(setup, [said("<done/>")], "--resume")
+    assert "(answers left: 199; minutes left: 120)" in before.requests[1]["messages"][-1]["content"]
+    assert after.requests[0] == before.requests[1]
+
+
+@WAITING
+def test_an_asking_that_fails_before_it_is_handed_over_takes_no_earlier_wait_off_again(setup):
+    clock = Clock()
+
+    class ThenGone(LateRelay):
+        def __call__(self, seconds):
+            super().__call__(seconds)
+            os.chmod(self.folder, 0o500)
+
+    relay = ThenGone(setup / "handover", [(500, took(20, "<run>true</run>"))], clock)
+    try:
+        assert main(arguments(setup), clock=clock, sleep=relay) != 0
+    except OSError:
+        pass  # Its "ended" cannot be written either.
+    finally:
+        os.chmod(setup / "handover", 0o700)
+    assert [(e["event"], e["unanswered"]) for e in events(setup) if "unanswered" in e] == [("answer", 480.0), *[("error", 0.0)] * 6]

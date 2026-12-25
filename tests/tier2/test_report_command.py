@@ -29,6 +29,7 @@ def logs(tmp_path):
             write_log(tmp_path / "model-two-run.jsonl", model="other-secret", done=False))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_writes_a_report_on_each_letter_in_order(tmp_path, logs, capsys):
     one, two = logs
     out = tmp_path / "report.md"
@@ -37,7 +38,8 @@ def test_writes_a_report_on_each_letter_in_order(tmp_path, logs, capsys):
                  "--before", f"N={tmp_path / 'before-L.txt'}"]) == 0
     text = out.read_text(encoding="utf-8")
     assert text.startswith("# How each attempt ended: M and N\n\nMade by attempt-report from each "
-                           "attempt's log. No model is named here.\n\n## M (K mended)\n")
+                           "attempt's log. No model is named here, but how an attempt ended can tell whose it is: not for a "
+                           "marker before the marks are in.\n\n## M (K mended)\n")
     assert "## N (L mended)" in text and text.index("## M") < text.index("## N")
     assert "- Ended: did not say done (a limit was reached) after 2 answers, 0.1 min." in text
     assert "- Before: Ran 4 tests / OK." in text

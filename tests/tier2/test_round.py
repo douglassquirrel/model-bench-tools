@@ -1130,3 +1130,26 @@ def test_a_limit_of_a_whole_day_and_a_longer_one_without_claude_are_taken(with_c
     assert run(with_claude, "--dry-run") == 0
     conf.write_text(ROUND.replace("LIMIT=9h", "LIMIT=30h"), encoding="utf-8")
     assert run(with_claude, "--dry-run") == 0
+
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@WAITING
+def test_a_relay_that_ended_well_is_begun_again_where_the_job_goes_on(with_claude, capsys, monkeypatch):
+    """It told the attempt to stop, say, and the attempt never read it: nobody would answer for hours."""
+    monkeypatch.setattr(round_module, "LOOK_EVERY", 0.05)
+    monkeypatch.setattr(round_module, "RELAY_GRACE", 0.2)
+    stub_says(with_claude, "relay-exits", "0\n")
+    stub_says(with_claude, "job-waits-for", "relay-ended-well")
+    assert run(with_claude) == 0
+    assert capsys.readouterr().err == ("round: claude-relay ended (claude-relay: the stand-in ends with 0), and Claude's job still runs two minutes "
+                                       "later; it is begun again.\n")
+
+
+@WAITING
+def test_a_dry_run_tries_the_relay_too(with_claude, capsys):
+    stub_says(with_claude, "relay-dry-exit", "5")
+    assert run(with_claude, "--dry-run") == 29
+    assert "claude-relay cannot answer Claude's attempt (exit 5)" in capsys.readouterr().err
+    assert not (with_claude / "work").exists()
