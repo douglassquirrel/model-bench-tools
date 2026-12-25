@@ -17,8 +17,6 @@ import pytest
 from modelbenchtools import relay
 from modelbenchtools.relay import main
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KEY = "sk-invented-key-for-tests"
@@ -111,7 +109,6 @@ def ticks():
         return now[0]
     return clock
 
-@WAITING
 def test_each_request_is_asked_of_claude_and_answered_until_the_attempt_ends(bench, api, capsys):
     address, _got, replies, steps = api
     put(bench, 1)
@@ -177,7 +174,6 @@ def test_the_budget_reached_during_the_attempt_stops_it_at_the_next_turn(bench, 
     assert answer(bench, 2) == {"stop": "the budget of USD 10 is reached (USD 12.00 spent)"}
     assert log(bench)[-1] == {"event": "stop", "request": 2, "spent_usd": 12.0}
 
-@WAITING
 def test_a_claude_error_is_handed_back_as_an_error_and_the_relay_goes_on(bench, api):
     address, _, replies, steps = api
     put(bench, 1)
@@ -376,7 +372,6 @@ def test_a_log_that_is_a_folder_is_refused(bench, api, capsys):
         "(JSON lines, only added).\n")
 
 
-@WAITING
 def test_blank_lines_and_lines_without_a_cost_are_passed_over_in_the_log(bench, api, capsys):
     address, _, _, _steps = api
     (bench / "relay.jsonl").write_text(
@@ -449,7 +444,6 @@ def test_server_run_is_run_as_the_account_the_settings_name(bench, api):
 
 
 
-@WAITING
 def test_what_was_spent_is_every_turns_cost_and_not_the_last_sum(bench, api, capsys):
     """As two relays at once left it, each with a sum of its own."""
     address, _, _, _ = api
@@ -460,7 +454,6 @@ def test_what_was_spent_is_every_turns_cost_and_not_the_last_sum(bench, api, cap
     assert "budget USD 20 (USD 3.25 spent before)" in capsys.readouterr().out
 
 
-@WAITING
 @pytest.mark.parametrize("more", [[], ["--dry-run"]])
 def test_a_second_relay_on_the_same_log_is_refused_and_asks_nothing(bench, api, capsys, more):
     address, got, _, _ = api
@@ -485,7 +478,6 @@ def lose_the_server_on_the_answer(bench, api):
     assert len(got) == 1 and not (server(bench) / "answer-1.json").exists()
 
 
-@WAITING
 @pytest.mark.parametrize("request_now", [1, 2])
 def test_an_answer_that_could_not_be_handed_over_is_kept_and_not_bought_again(bench, api, capsys, request_now):
     """2: the attempt gave up waiting for the first, and asked the same again."""
@@ -513,7 +505,6 @@ def test_a_kept_answer_is_not_given_to_another_question(bench, api):
     assert sorted(path.name for path in bench.glob("relay.jsonl*")) == ["relay.jsonl"]
 
 
-@WAITING
 def test_a_log_in_a_folder_that_is_not_there_is_a_plain_message(bench, api, capsys):
     address, got, _, _ = api
     argv = arguments(bench, address)
@@ -524,9 +515,8 @@ def test_a_log_in_a_folder_that_is_not_there_is_a_plain_message(bench, api, caps
     assert got == []
 
 
-@WAITING
 def test_a_request_the_attempt_gave_up_on_is_never_asked_once_a_newer_one_is_answered(tmp_path):
     """The attempt waits for its newest request alone: an answer to an older one is paid for and read by nobody."""
     for name in ("request-1.json", "request-2.json", "answer-2.json"):
         (tmp_path / name).write_text("{}", encoding="utf-8")
-    assert wait(tmp_path) == "waiting"
+    assert wait(tmp_path) == "waiting\n"

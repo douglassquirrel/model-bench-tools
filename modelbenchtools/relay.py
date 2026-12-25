@@ -4,6 +4,8 @@ server only through server-tools' server-run, and Claude only at the API given; 
 ANTHROPIC_API_KEY and never leaves the Mac. Each turn's usage and cost go to its log, only added."""
 
 import argparse
+import contextlib
+import hashlib
 import json
 import os
 import shlex
@@ -12,10 +14,13 @@ import sys
 import time
 
 from modelbenchtools import claude
+from modelbenchtools.onlyone import only_one
 from modelbenchtools.roundconf import RoundError, read_machine
+from modelbenchtools.stopping import unstoppable
 
 # Run on the server by sh, given as arguments: $1 the hand-over folder, $2 the seconds to wait.
-# It prints "ended", or "request K" and the newest request without an answer, or "waiting".
+# It prints "ended", or "request K" and the newest request while it has no answer, or "waiting". An older
+# one without an answer is one the attempt gave up on: it would be paid for, and read by nobody.
 WAITER = """d=$1; n=$2; i=0
 while :; do
   if [ -f "$d/ended" ]; then echo ended; exit 0; fi
@@ -23,10 +28,9 @@ while :; do
   for f in "$d"/request-*.json; do
     [ -f "$f" ] || continue
     k=${f##*/request-}; k=${k%.json}
-    [ -f "$d/answer-$k.json" ] && continue
     if [ -z "$best" ] || [ "$k" -gt "$best" ]; then best=$k; fi
   done
-  if [ -n "$best" ]; then echo "request $best"; cat "$d/request-$best.json"; exit 0; fi
+  if [ -n "$best" ] && [ ! -f "$d/answer-$best.json" ]; then echo "request $best"; cat "$d/request-$best.json"; exit 0; fi
   if [ "$i" -ge "$n" ]; then echo waiting; exit 0; fi
   sleep 1; i=$((i+1))
 done"""
@@ -95,11 +99,26 @@ def _prices(a):
     return dict(zip(("input", "output", "cache_read", "cache_write"), figures))
 
 
-def _spent(path):
-    """What the log says was spent already: its last spent_usd."""
+@contextlib.contextmanager
+def _own_log(path, dry_run):
+    """The log held by this relay alone, and made if it is not there; a dry run makes none, but is refused as the relay would be."""
     if os.path.isdir(path):
         raise RelayError(f"--log {path} is a folder; give a file for the relay's log (JSON lines, "
                          "only added).", 2)
+    if not dry_run:
+        try:
+            with open(path, "a", encoding="utf-8"):
+                pass
+        except OSError as error:
+            raise RelayError(f"--log {path} cannot be written ({error.strerror}): name a file in a folder that is there.", 2) from None
+    busy = RelayError(f"another claude-relay is at work with the log {path}: two would ask Claude everything twice, and each turn would be paid for "
+                      "twice. Wait until it ends, or stop it (pgrep -fl claude-relay shows it).", 32)
+    with only_one(path, busy) if os.path.exists(path) else contextlib.nullcontext():
+        yield
+
+
+def _spent(path):
+    """What the log says was spent already. Every turn's cost is added up: spent_usd is only what the relay that wrote the line knew of."""
     spent = 0.0
     if not os.path.exists(path):
         return spent
@@ -114,9 +133,39 @@ def _spent(path):
             if not isinstance(event, dict) or "event" not in event:
                 raise RelayError(f"{path}, line {number}, is not a line of the relay's log; give "
                                  "its own log, or a new file.", 4)
-            if isinstance(event.get("spent_usd"), (int, float)):
-                spent = float(event["spent_usd"])
+            if isinstance(event.get("cost_usd"), (int, float)):
+                spent += event["cost_usd"]
     return spent
+
+
+class _Kept:
+    """Claude's last answer, in a file beside the log until it is on the server: it is paid for, so a relay that lost the server, or was stopped, leaves
+    it to the next one. It is kept with the question's sum, since an attempt that gave up waiting asks the same under a new number."""
+
+    def __init__(self, log):
+        self.path = log + ".kept"
+
+    @staticmethod
+    def _sum(body):
+        return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+    def put(self, body, answer):
+        with open(self.path + ".tmp", "w", encoding="utf-8") as handle:
+            json.dump({"question": self._sum(body), "answer": answer}, handle)
+        os.replace(self.path + ".tmp", self.path)
+
+    def answer_to(self, body):
+        """The answer kept for this question, or None."""
+        try:
+            with open(self.path, encoding="utf-8") as handle:
+                kept = json.load(handle)
+        except FileNotFoundError:
+            return None
+        return kept["answer"] if kept["question"] == self._sum(body) else None
+
+    def drop(self):
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(self.path)
 
 
 def _shown(number):
@@ -185,13 +234,44 @@ def _run(a, clock, sleep):
         machine = read_machine(settings_path, home)
     except RoundError as error:
         raise RelayError(error.message, error.code) from None
-    spent = _spent(a.log)
-    key = None
     try:
         key = claude.key_from_environment()
     except claude.ClaudeError as error:
         raise RelayError(str(error), 5) from None
     relay = _Relay(a, machine, settings_path, clock, sleep)
+    with _own_log(a.log, a.dry_run):
+        return _answer_turns(a, relay, budget, prices, key)
+
+
+def _ask(a, clock, prices, key, body, k, spent, kept):
+    """One question asked of Claude: the answer for the attempt, and what it cost."""
+    started = clock()
+    try:
+        reply = claude.ask(a.api, claude.request(body, a.model, a.effort), key)
+    except claude.ClaudeError as error:
+        _log(a.log, event="error", request=int(k), error=str(error))
+        print(f"request {k}: error: {error}", flush=True)
+        return {"error": str(error), "seconds": round(clock() - started, 1)}, 0
+    seconds = round(clock() - started, 1)
+    text, reasoning, usage, finish = claude.answer(reply)
+    cost = claude.cost(usage, prices)
+    spent += cost
+    answer = {"text": text, "reasoning": reasoning, "usage": usage, "finish": finish, "seconds": seconds}
+    # Both or neither: an answer that is kept is one whose cost is on record.
+    with unstoppable():
+        _log(a.log, event="turn", request=int(k), finish=finish, usage=usage, seconds=seconds,
+             cost_usd=round(cost, 6), spent_usd=round(spent, 6))
+        kept.put(body, answer)
+    read = sum(usage.get(name) or 0 for name in (
+        "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+    print(f"request {k}: {finish}, {read} in / {usage.get('output_tokens') or 0} out, "
+          f"USD {cost:.4f} (USD {spent:.2f} of {_shown(_budget(a.budget))} spent)", flush=True)
+    return answer, cost
+
+
+def _answer_turns(a, relay, budget, prices, key):
+    """Each request answered until the attempt ends, or the budget is reached."""
+    spent, kept = _spent(a.log), _Kept(a.log)
     if a.dry_run:
         print("claude-relay: would wait for each request with:")
         print("  " + shlex.join(relay.wait_line()))
@@ -214,7 +294,7 @@ def _run(a, clock, sleep):
             print(f"claude-relay: the attempt ended; USD {spent:.2f} spent in all")
             return 0
         if not head.startswith("request "):
-            sleep(1)
+            relay.sleep(1)
             continue
         k = head.split()[1]
         body, problem = _request(rest, k)
@@ -222,6 +302,10 @@ def _run(a, clock, sleep):
             answer = {"error": problem}
             _log(a.log, event="error", request=int(k), error=problem)
             print(f"request {k}: error: {problem}", flush=True)
+        elif kept.answer_to(body):
+            answer = kept.answer_to(body)
+            _log(a.log, event="kept answer", request=int(k))
+            print(f"request {k}: answered with what Claude said before the server was lost; nothing asked", flush=True)
         elif spent >= budget:
             why = f"the budget of USD {_shown(budget)} is reached (USD {spent:.2f} spent)"
             relay.server_run(relay.write_line(k), json.dumps({"stop": why}))
@@ -231,26 +315,10 @@ def _run(a, clock, sleep):
                   "with a higher --budget before resuming it")
             return 0
         else:
-            started = clock()
-            try:
-                reply = claude.ask(a.api, claude.request(body, a.model, a.effort), key)
-            except claude.ClaudeError as error:
-                answer = {"error": str(error)}
-                _log(a.log, event="error", request=int(k), error=str(error))
-                print(f"request {k}: error: {error}", flush=True)
-            else:
-                text, reasoning, usage, finish = claude.answer(reply)
-                cost = claude.cost(usage, prices)
-                spent += cost
-                answer = {"text": text, "reasoning": reasoning, "usage": usage, "finish": finish}
-                _log(a.log, event="turn", request=int(k), finish=finish, usage=usage,
-                     seconds=round(clock() - started, 1), cost_usd=round(cost, 6),
-                     spent_usd=round(spent, 6))
-                read = sum(usage.get(name) or 0 for name in (
-                    "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-                print(f"request {k}: {finish}, {read} in / {usage.get('output_tokens') or 0} out, "
-                      f"USD {cost:.4f} (USD {spent:.2f} of {_shown(budget)} spent)", flush=True)
+            answer, cost = _ask(a, relay.clock, prices, key, body, k, spent, kept)
+            spent += cost
         relay.server_run(relay.write_line(k), json.dumps(answer, ensure_ascii=False))
+        kept.drop()
         answered = True
 
 

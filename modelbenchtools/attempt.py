@@ -47,6 +47,8 @@ class _Handover:
 
     def __init__(self, folder, sleep, clock, seconds):
         self.folder, self.sleep, self.clock, self.seconds = folder, sleep, clock, seconds
+        # Of the last asking, the seconds in which nobody was at work on the answer: the relay was away, or on its way.
+        self.unanswered = 0.0
 
     def ask(self, _endpoint, body):
         os.makedirs(self.folder, exist_ok=True)
@@ -59,9 +61,11 @@ class _Handover:
         os.replace(request + ".tmp", request)
         answer, start = os.path.join(self.folder, f"answer-{k}.json"), self.clock()
         while not os.path.exists(answer):
-            if self.clock() - start >= self.seconds:
+            self.unanswered = self.clock() - start
+            if self.unanswered >= self.seconds:
                 raise _RelayError(f"no answer from the relay in {self.seconds} s ({answer})")
             self.sleep(1)
+        self.unanswered = waited = self.clock() - start
         try:
             with open(answer, encoding="utf-8") as handle:
                 said = json.load(handle)
@@ -69,6 +73,9 @@ class _Handover:
             said = None
         if isinstance(said, dict) and isinstance(said.get("stop"), str):
             raise _Stopped(said["stop"])
+        # An earlier relay does not say how long Claude took: then none of the wait is known to be nobody's.
+        took = said.get("seconds") if isinstance(said, dict) else None
+        self.unanswered = max(0.0, waited - took) if isinstance(took, (int, float)) else 0.0
         if isinstance(said, dict) and isinstance(said.get("error"), str):
             raise _RelayError("the relay: " + said["error"])
         if not (isinstance(said, dict) and isinstance(said.get("text"), str) and "finish" in said):
@@ -229,8 +236,9 @@ def _check(a, settings):
 class _Run:
     """One attempt: the folder, the talk with the model, and the log."""
 
-    def __init__(self, arguments, settings, ask, clock, count=None):
+    def __init__(self, arguments, settings, ask, clock, count=None, handover=None):
         self.a, self.settings, self.ask, self.clock = arguments, settings, ask, clock
+        self.handover = handover
         self.count = count
         self.folder = os.path.abspath(arguments.dir)
         self.think = arguments.think == "on"
@@ -238,6 +246,13 @@ class _Run:
         self.given = sorted(os.listdir(arguments.given)) if arguments.given else []
         self.at_start = {}
         self.start = clock()
+
+    def leave_out_unanswered(self):
+        """The time of the last asking in which nobody answered, taken off the clock, for the log; nothing with an endpoint."""
+        if self.handover is None:
+            return {}
+        self.start += self.handover.unanswered
+        return {"unanswered": round(self.handover.unanswered, 1)}
 
     def prepare(self):
         """The folder as the model first sees it: an earlier attempt's files, if any, then the
@@ -495,11 +510,11 @@ class _Run:
             except _Stopped as stop:
                 turn -= 1
                 stopped = str(stop)
-                self.log(event=STOPPED, turn=turn, why=stopped)
+                self.log(event=STOPPED, turn=turn, why=stopped, **self.leave_out_unanswered())
                 why = STOPPED
                 break
             except Exception as error:  # noqa: BLE001 - any failure to answer is logged alike
-                self.log(event="error", turn=turn, error=str(error)[:300])
+                self.log(event="error", turn=turn, error=str(error)[:300], **self.leave_out_unanswered())
                 sleep(5)
                 failures += 1
                 if failures > _ERRORS_BEFORE_GIVING_UP:
@@ -512,7 +527,7 @@ class _Run:
             self.log(event="answer", turn=turn, usage=usage, finish=finish,
                      reasoning_chars=len(reasoning) or max(0, len(text) - len(clean)),
                      text=clean[-60000:],
-                     reasoning=reasoning if a.keep_reasoning else reasoning[-20000:])
+                     reasoning=reasoning if a.keep_reasoning else reasoning[-20000:], **self.leave_out_unanswered())
             messages.append(self.assistant(clean, reasoning))
             out = self.act(read_blocks(clean))
             if talk.said_done(clean) and not out:
@@ -611,9 +626,11 @@ def main(argv=None, ask=_ask_over_http, clock=time.monotonic, sleep=time.sleep,
         _check(arguments, settings)
         if arguments.dry_run:
             return _say_dry_run(arguments)
+        handover = None
         if arguments.handover:
-            ask = _Handover(arguments.handover, sleep, clock, arguments.handover_seconds).ask
-        return _Run(arguments, settings, ask, clock, count).run(sleep)
+            handover = _Handover(arguments.handover, sleep, clock, arguments.handover_seconds)
+            ask = handover.ask
+        return _Run(arguments, settings, ask, clock, count, handover).run(sleep)
     except AttemptError as error:
         print(f"attempt: {error.message}", file=sys.stderr)
         return error.code

@@ -3,6 +3,7 @@ attempts for blind marking (PLAN.md, "round in detail"). It reaches the server o
 server-tools' server-card, server-copy and, for Claude, server-job."""
 
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -16,6 +17,7 @@ import tempfile
 
 from modelbenchtools import letter
 from modelbenchtools.attemptlog import CUT_SHORT, read_events, the_stop, why_ended
+from modelbenchtools.onlyone import only_one
 from modelbenchtools.roundconf import (
     CLAUDE,
     RoundError,
@@ -24,6 +26,7 @@ from modelbenchtools.roundconf import (
     read_machine,
     read_round,
 )
+from modelbenchtools.stopping import Stopped, running, stoppable
 
 _REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152), "server-job": (200, 201, 202)}
 _UNREACHABLE = {"server-card": 143, "server-copy": 153, "server-job": 203}
@@ -33,6 +36,11 @@ _NO_SUCH_JOB, _JOB_ENDED, _RESTARTED = 242, 124, 243
 _QUEUE_VERBS = ("run", "status")
 # How long round waits for claude-relay to end after Claude's job, before stopping it (seconds).
 RELAY_GRACE = 120
+# How often it looks, while the job runs, whether the relay has ended (seconds).
+LOOK_EVERY = 1
+# claude-relay's own: it lost the server, and can be begun again.
+_RELAY_LOST_THE_SERVER = 23
+_SECONDS = {"s": 1, "m": 60, "h": 3600}
 
 
 def _parser():
@@ -61,6 +69,11 @@ def _inside(path, folder):
     return os.path.commonpath([path, folder]) == folder
 
 
+def _last_line(text):
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1].rstrip(".") if lines else "it said nothing"
+
+
 def _said(words):
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
@@ -74,6 +87,7 @@ class _Round:
         self.machine = read_machine(self.machine_path, home)
         self.folder = a.round
         self.settings = read_round(os.path.join(self.folder, "round.conf"))
+        self._check_claudes_limit()
         self.given = os.path.join(self.folder, "given")
         self.has_given = os.path.isdir(self.given)
         self.sums = os.path.join(a.out, f"SUMS-{'-'.join(self.settings.letters)}.txt")
@@ -81,6 +95,12 @@ class _Round:
         self.id = self._round_id(now, rand)
         self.remote = f"{self.machine.server_folder}/rounds/{self.id}"
         self.project = posixpath.basename(self.machine.server_folder.rstrip("/"))
+
+    def _check_claudes_limit(self):
+        limit = self.settings.limit
+        if CLAUDE in self.settings.models and float(limit[:-1]) * _SECONDS[limit[-1]] > 24 * 3600:
+            raise RoundError(f"{os.path.join(self.folder, 'round.conf')}: LIMIT is {limit}, and claude is in MODELS: its job may run 24h at most "
+                             "(server-job); fix the round's settings and run again.", 2)
 
     def _check_folders(self):
         a = self.a
@@ -235,6 +255,16 @@ class _Round:
                 os.path.join(self.a.work, "claude-relay.jsonl"), "--budget", c["budget"],
                 "--model", c["model"], "--effort", c["effort"], "--settings", self.machine_path]
 
+    def check_relay(self):
+        """claude-relay's own checks (the key, the prices, its log), made before any model runs: Claude's turn may come a day later."""
+        if CLAUDE not in self.settings.models or self.ended_at_home(CLAUDE):
+            return
+        done = subprocess.run([*self.relay_line(), "--dry-run"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                              text=True, check=False)
+        if done.returncode:
+            raise RoundError(f"claude-relay cannot answer Claude's attempt (exit {done.returncode}): {_last_line(done.stderr)}. Nothing was sent or "
+                             "started: mend that, then run round again.", 29)
+
     def _claude_runs(self):
         """Whether Claude's job of an earlier run still runs on the server."""
         done = subprocess.run(self.job_line("status", "--json"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
@@ -268,26 +298,50 @@ class _Round:
             self._claude_failed(code)
 
     def _wait_for_claude(self):
-        """claude-relay on this Mac for as long as Claude's job runs on the server; the job's exit code."""
-        os.makedirs(self.a.work, exist_ok=True)
+        """claude-relay on this Mac for as long as Claude's job runs on the server; the job's exit code. Asked to end, round ends both of what it
+        began here: a relay that lived on would answer beside the next one."""
         out = os.path.join(self.a.work, "claude-relay.out")
-        with open(out, "a", encoding="utf-8") as handle:
-            relay = subprocess.Popen(self.relay_line(), stdin=subprocess.DEVNULL, stdout=handle,
-                                     stderr=subprocess.STDOUT)
-            code = subprocess.run(self.job_line("wait"), stdin=subprocess.DEVNULL,
-                                  check=False).returncode
-            try:
-                ended = relay.wait(timeout=RELAY_GRACE)
-            except subprocess.TimeoutExpired:
-                relay.terminate()
-                relay.wait()
-                print("round: claude-relay was still running two minutes after the job: stopped "
-                      f"(its output is in {out})", file=sys.stderr, flush=True)
-            else:
-                if ended:
-                    print(f"round: claude-relay ended with exit {ended}: see {out}",
-                          file=sys.stderr, flush=True)
-        return code
+        with stoppable(), open(out, "a", encoding="utf-8") as handle, running(self.job_line("wait"), stdin=subprocess.DEVNULL) as job:
+            while True:
+                with running(self.relay_line(), stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT) as relay:
+                    if self._job_ends_first(job, relay):
+                        self._let_the_relay_end(relay, out)
+                        return job.returncode
+                self._relay_ended(relay.returncode, out)
+
+    @staticmethod
+    def _job_ends_first(job, relay):
+        """Waits until the job has ended, or the relay has with anything but 0. With 0 it saw the attempt's end or told it to stop: the job's is near."""
+        while job.poll() is None:
+            if relay.poll():
+                return False
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                job.wait(timeout=LOOK_EVERY)
+        return True
+
+    @staticmethod
+    def _let_the_relay_end(relay, out):
+        try:
+            ended = relay.wait(timeout=RELAY_GRACE)
+        except subprocess.TimeoutExpired:
+            print("round: claude-relay was still running two minutes after the job: stopped "
+                  f"(its output is in {out})", file=sys.stderr, flush=True)
+        else:
+            if ended:
+                print(f"round: claude-relay ended with exit {ended}: see {out}",
+                      file=sys.stderr, flush=True)
+
+    @staticmethod
+    def _relay_ended(code, out):
+        """What is said when the relay ended while the job runs. One that lost the server is begun again; else round ends."""
+        with open(out, encoding="utf-8", errors="replace") as handle:
+            said = _last_line(handle.read())
+        if code != _RELAY_LOST_THE_SERVER:
+            raise RoundError(f"claude-relay ended (exit {code}) while Claude's job runs on the server: {said}. (Its output is in {out}.) The job goes on "
+                             "there with nobody to answer it, and gives up after some six hours: mend that, then run round again, and it goes on "
+                             "with the same job.", 29)
+        print(f"round: claude-relay lost the server while Claude's job runs there ({said}); it is begun again. Until it reaches the server, nobody "
+              "answers Claude's attempt.", file=sys.stderr, flush=True)
 
     def _claude_failed(self, code):
         if code == _JOB_ENDED:
@@ -526,6 +580,12 @@ def _quoted(line):
     return " ".join(shlex.quote(word) for word in line)
 
 
+def _only_round(work):
+    """WORK, made if it is not there, held by this run alone: two at once would run every model twice, and pay Claude twice."""
+    os.makedirs(work, exist_ok=True)
+    return only_one(work, RoundError(f"another run of round is at work in {work}: wait until it ends, or stop it. Nothing was started.", 32))
+
+
 def main(argv=None, now=None, rand=None, shuffle=None, home=None):
     try:
         arguments = _parser().parse_args(argv)
@@ -535,11 +595,17 @@ def main(argv=None, now=None, rand=None, shuffle=None, home=None):
         return leaving.code if isinstance(leaving.code, int) else 2
     try:
         this = _Round(arguments, now, rand, home or os.path.expanduser("~"))
-        this.check_tools()
-        services = this.services()
-        if arguments.dry_run:
-            return this.dry_run(services)
-        return this.run(services, shuffle)
+        with contextlib.nullcontext() if arguments.dry_run else _only_round(arguments.work):
+            this.check_tools()
+            services = this.services()
+            if arguments.dry_run:
+                return this.dry_run(services)
+            this.check_relay()
+            return this.run(services, shuffle)
     except RoundError as error:
         print(f"round: {error.message}", file=sys.stderr)
         return error.code
+    except Stopped as stopped:
+        print("round: stopped, and claude-relay with it. Claude's job goes on on the server, waiting for its answers: run round again, and it goes on "
+              "with the same job.", file=sys.stderr)
+        return stopped.code

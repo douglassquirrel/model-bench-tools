@@ -64,6 +64,9 @@ def section(letter, events, suite=(), mends=None, before=None):
     lines = [f"## {letter}" + (f" ({mends} mended)" if mends else ""), "",
              f"- Ended: {_ending(events)} after {end['turn']} answers, {end['minutes']} min.",
              f"- The one-command cut: {first['start']['command_seconds']} s."]
+    left_out = sum(event["unanswered"] for event in events if event.get("unanswered", 0) >= 60)
+    if left_out:
+        lines.insert(3, f"- Left out of its minutes: {round(left_out / 60)} min in which nobody answered it.")
     lines += _test_runs(texts, suite)
     if "given-check" in first:
         check = first["given-check"]

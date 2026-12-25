@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from modelbenchtools import round as round_module
 from modelbenchtools.round import main
 
 STUBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stubs")
@@ -794,8 +795,6 @@ def test_a_relay_that_fails_is_named_with_its_output(with_claude, capsys):
 
 
 def test_a_relay_still_running_after_the_job_is_stopped(with_claude, capsys, monkeypatch):
-    from modelbenchtools import round as round_module
-
     monkeypatch.setattr(round_module, "RELAY_GRACE", 0.2)
     (with_claude / "stub" / "relay-sleep").write_text("30")
     assert run(with_claude) == 0
@@ -1008,8 +1007,6 @@ def test_an_attempt_cut_short_that_an_earlier_release_brought_home_is_not_letter
 
 # --- One relay at a time, and a round that sees it end (PLAN.md, "One relay at a time for Claude's attempt") ---
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def stub_says(tmp_path, name, text):
     (tmp_path / "stub" / name).write_text(text, encoding="utf-8")
@@ -1048,11 +1045,10 @@ def round_under_way(tmp_path):
         wait_until(lambda: all(map(number_in, both)))
         yield process, *map(number_in, both)
     finally:
-        process.kill()
+        process.terminate()
         process.communicate()
 
 
-@WAITING
 @pytest.mark.parametrize("number, code", [(signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)])
 def test_a_round_asked_to_end_ends_its_relay_too_and_says_that_claudes_job_goes_on(with_claude, number, code):
     with round_under_way(with_claude) as (process, relay, waits):
@@ -1064,7 +1060,6 @@ def test_a_round_asked_to_end_ends_its_relay_too_and_says_that_claudes_job_goes_
         assert is_gone(relay) and is_gone(waits)
 
 
-@WAITING
 def test_a_second_round_on_the_same_work_folder_is_refused_and_starts_nothing(with_claude, capsys):
     with round_under_way(with_claude):
         before = calls(with_claude)
@@ -1074,7 +1069,6 @@ def test_a_second_round_on_the_same_work_folder_is_refused_and_starts_nothing(wi
         assert calls(with_claude) == before
 
 
-@WAITING
 def test_a_relay_that_would_refuse_ends_the_round_before_any_model_runs(with_claude, capsys):
     stub_says(with_claude, "relay-dry-exit", "5")
     assert run(with_claude) == 29
@@ -1084,7 +1078,6 @@ def test_a_relay_that_would_refuse_ends_the_round_before_any_model_runs(with_cla
     assert [call for call in calls(with_claude) if "services" not in call] == []
 
 
-@WAITING
 def test_a_relay_is_not_tried_once_claudes_attempt_is_home(with_claude, capsys):
     exits = fail_run(with_claude, "invented/alpha", 6)
     conf = with_claude / "bench" / "round één" / "round.conf"
@@ -1096,8 +1089,8 @@ def test_a_relay_is_not_tried_once_claudes_attempt_is_home(with_claude, capsys):
     assert run(with_claude) == 0
 
 
-@WAITING
-def test_a_relay_that_lost_the_server_is_said_at_once_and_begun_again(with_claude, capsys):
+def test_a_relay_that_lost_the_server_is_said_at_once_and_begun_again(with_claude, capsys, monkeypatch):
+    monkeypatch.setattr(round_module, "LOOK_EVERY", 0.05)
     stub_says(with_claude, "relay-exits", "23\n23\n")
     stub_says(with_claude, "job-waits-for", "relay-ended-well")
     assert run(with_claude) == 0
@@ -1107,9 +1100,9 @@ def test_a_relay_that_lost_the_server_is_said_at_once_and_begun_again(with_claud
     assert (with_claude / "work" / "claude-relay.out").read_text().count("the stand-in started") == 3
 
 
-@WAITING
 @pytest.mark.parametrize("code", ["5", "1"])
-def test_a_relay_that_ends_for_another_reason_ends_the_round_while_the_job_goes_on(with_claude, capsys, code):
+def test_a_relay_that_ends_for_another_reason_ends_the_round_while_the_job_goes_on(with_claude, capsys, code, monkeypatch):
+    monkeypatch.setattr(round_module, "LOOK_EVERY", 0.05)
     stub_says(with_claude, "relay-exits", code + "\n")
     stub_says(with_claude, "job-waits-for", "never")
     assert run(with_claude) == 29
@@ -1121,7 +1114,6 @@ def test_a_relay_that_ends_for_another_reason_ends_the_round_while_the_job_goes_
     assert job_calls(with_claude) == [STATUS, START, WAIT]
 
 
-@WAITING
 @pytest.mark.parametrize("limit", ["25h", "1441m", "24.5h", "86401s"])
 def test_a_limit_that_server_job_does_not_take_is_refused_with_the_settings(with_claude, capsys, limit):
     conf = with_claude / "bench" / "round één" / "round.conf"

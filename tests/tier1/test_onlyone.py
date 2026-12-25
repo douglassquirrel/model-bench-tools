@@ -4,14 +4,11 @@ import subprocess
 
 import pytest
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 class Busy(Exception):
     pass
 
 
-@WAITING
 @pytest.mark.parametrize("kind", ["folder", "file"])
 def test_a_second_run_is_refused_while_the_first_goes_on_and_not_after_it(tmp_path, kind):
     from modelbenchtools.onlyone import only_one
@@ -26,7 +23,6 @@ def test_a_second_run_is_refused_while_the_first_goes_on_and_not_after_it(tmp_pa
     assert kind == "folder" or path.read_text(encoding="utf-8") == "a line\n"
 
 
-@WAITING
 def test_a_program_begun_meanwhile_does_not_hold_the_place_when_the_run_has_ended(tmp_path):
     from modelbenchtools.onlyone import only_one
 

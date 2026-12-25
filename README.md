@@ -705,7 +705,10 @@ The log is one JSON object a line, each with `t` (seconds since the start) and `
 `done`, `stuck`, `resume`, `trim` (`tokens_before`, `tokens_after`, `limit`, `reasoning_dropped`,
 `texts_shortened`), `trim-error`, `given-check`, `changed-from-start`, and `end` (`turn`, `minutes`); `start`
 also holds `settings`, and `answer` holds `reasoning` (its last 20,000 characters, or all of it with
-`--keep-reasoning`). These
+`--keep-reasoning`). With `--handover`, `answer`, `error` and `stopped` also hold `unanswered`: the seconds of that
+wait in which nobody was at work on the answer (the wait, less the time the relay says Claude took; the whole of it
+where no answer came). They are taken off the attempt's clock, so they count neither in `t` nor against `--minutes`:
+an attempt whose relay was away has as much working time as the others. For a relay that does not say how long Claude took, nothing is taken off. These
 are the events and fields of the harness `attempt` replaces, so logs of either can be read alike.
 
 ```
@@ -724,7 +727,8 @@ attempt-report --help
 For lettered attempts, from each one's `attempt` log, it writes a new Markdown file saying for each
 letter, in the order given: how it ended (said done, stuck, the model stopped answering, stopped by
 the relay with its reason, as a Claude attempt is at its budget, or a limit reached; for an attempt
-carried on after a stop, how its last stretch ended) after how many answers and minutes; the one-command cut; how many of its command outputs
+carried on after a stop, how its last stretch ended) after how many answers and minutes; how many minutes were left out because nobody
+answered (waits of a minute and more, together; only a Claude attempt can have them); the one-command cut; how many of its command outputs
 hold a test run (`Ran N tests`) and the last as printed; whether the given files were unchanged; what
 changed from the start, for a mending round; and the harness's own counts (commands run empty, not
 run, cut at the limit, and answers cut at the length limit, with whether the model was told so each time). It names no model and no log's path.
@@ -843,6 +847,13 @@ output `WORK/claude-relay.out`. Run round through the key's secret set, so the r
 ~/projects/code/lobster-tools-code/lobster-tools/secrets run anthropic --need ANTHROPIC_API_KEY -- ~/projects/code/model-bench-tools-code/model-bench-tools/round ROUND-FOLDER --work WORK --out OUT --key KEY
 ```
 
+**Never two relays on one attempt**, since each turn would be paid for twice: one run of round at a time may work in a WORK
+folder (exit 32), and one relay with a log. Asked to end (Ctrl-C, a TERM, its terminal closed) during Claude's attempt, round ends its relay too.
+Only a round that was killed outright, or a Mac that went down, can leave a relay running; the next run then refuses
+and says how to find it. **round watches the relay while the job runs:** one that lost the server is begun again, and that is said each time;
+one that ends for any other reason ends round at once (exit 29), and the job goes on meanwhile. The relay's own checks (the key, the prices, its log) are made
+before any model is run.
+
 The Mac must stay awake while Claude's attempt runs. `CLAUDE_RELAY` in `--settings` names the relay
 (default: `claude-relay` in this checkout). OPTIONS for every model are given to Claude's attempt too,
 which records them; the relay sends none of them (Claude refuses sampling settings).
@@ -861,7 +872,10 @@ the rules as its system prompt and the talk so far, adaptive thinking at the eff
 caching, and nothing of the card models' settings. The key comes only from `ANTHROPIC_API_KEY` (a
 secret set, through `secrets run`) and never leaves the Mac. Each turn's usage and cost (at the
 model's prices: known for `claude-opus-5-5`, else `--prices`) go to `--log`, JSON lines, only added; a
-new start reads it, so the budget counts what was spent before. At the budget the attempt is told to
+new start adds up every turn's cost in it, so the budget counts what was spent before. While it runs it holds the log: a second
+relay with the same log is refused (exit 32). An answer that could not be written on the server is kept in `LOG.kept`, and the next
+relay hands it over in place of asking again (`kept answer` in the log). Only the attempt's newest request is answered: an older one
+is one it gave up on. A question that was cut while Claude was answering may still be billed, and is not in the log. At the budget the attempt is told to
 stop (it ends cleanly, to be resumed) and the relay ends; raise `--budget` and run both again. A
 Claude error is handed back as an error (the attempt asks again); `server-run` is retried, and six
 failures in a row end the relay. It ends when the attempt does.
@@ -1409,7 +1423,7 @@ again with the same arguments: it carries on from where it got.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | lettered (or, with `--dry-run`, every check passed) | send OUT to the marking; keep WORK and the key from it |
-| 2 | bad arguments; `round.conf` or the settings file missing a key, holding an unknown one or a bad value; no `task.md`; `given/` holding a folder; OUT not a folder; the key or WORK inside OUT; WORK holding other things; a model's window too small for a turn's allowance | fix what the message names |
+| 2 | bad arguments; `round.conf` or the settings file missing a key, holding an unknown one or a bad value; no `task.md`; `given/` holding a folder; OUT not a folder; the key or WORK inside OUT; WORK holding other things; a model's window too small for a turn's allowance; a `LIMIT` over 24 hours with `claude` in MODELS | fix what the message names |
 | 3 | the key, a letter's folder in OUT or the sums file is there already | give new names, or a new OUT |
 | 20 | server-tools' `server-card` or `server-copy` (with `claude`, `server-job` too) is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 22 | server-tools refused the server or its settings; the card's status could not be read | read server-tools' message; check `SERVER_SETTINGS` |
@@ -1419,17 +1433,21 @@ again with the same arguments: it carries on from where it got.
 | 26 | a job of this round is still queued or running on the card | `server-card wait N`, then run again |
 | 27 | a model's job did not end its attempt: the card could not start its service, the job was taken off with `card stop`, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end; or Claude's job could not be looked for, started or waited for to its end | read the messages above; run again to carry on |
 | 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
+| 29 | `claude-relay` cannot answer Claude's attempt: refused before anything was started, or ended while the job runs | mend what the message says (often the key: run round through its secret set); run again: it goes on with the same job |
+| 32 | another run of round is at work in WORK | wait until it ends, or stop it |
+| 129, 130, 143 | asked to end during Claude's attempt (its terminal closed, Ctrl-C, a TERM): the relay is ended too | run again: it goes on with the same job |
 
 `claude-relay`'s failures are one line on stderr starting `claude-relay:`.
 
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | the attempt ended, or was told to stop at the budget (or, with `--dry-run`, every check passed) | at the budget: raise `--budget`, then run the relay and resume the attempt |
-| 2 | bad arguments: `--budget` not more than 0, `--prices` not four numbers, no prices known for the model, `--log` a folder, the machine settings refused | fix what the message names |
+| 2 | bad arguments: `--budget` not more than 0, `--prices` not four numbers, no prices known for the model, `--log` a folder or one that cannot be written, the machine settings refused | fix what the message names |
 | 4 | `--log` holds a line that is not the relay's | give its own log, or a new file |
 | 5 | `ANTHROPIC_API_KEY` is not set | run it through the key's secret set (`secrets run anthropic --need ANTHROPIC_API_KEY -- ...`) |
 | 20 | server-tools' `server-run` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 23 | `server-run` failed six times in a row | run it again when virtual Miao can be reached: the attempt waits, and asks again |
+| 32 | another `claude-relay` is at work with this log | wait until it ends, or stop it (`pgrep -fl claude-relay` shows it) |
 
 
 `mark`'s failures are one line on stderr starting `mark:`.
@@ -1811,6 +1829,9 @@ server, and a Claude asked what it had said none. It names five plugins built in
   Nothing changes for the card's models. The key and the budget are as they were.
 - 25 December 2026: **`mark lists` marked a draft where an answer's last list could not be read** (cut at its `max_tokens`, or a comma too many), and did not say so. Such an answer now names nothing and is listed.
   Figures made before: run the command again on the same files; only answers that "To look at" named as "read among other words" or "in a code fence" can change. A key that holds a question twice is now refused.
+- 25 December 2026, `round` with `claude`: **two relays could answer one attempt, and each turn was then paid for twice** (round stopped by a TERM and run again, or typed twice). One run at a time now works in a WORK folder, round ends its relay when
+  it is asked to end, and a relay counts every cost in its log. round also says at once when its relay ends, and begins it again after a lost connection. An answer paid for and not handed over is kept for the next relay; a request the attempt gave up on is not asked.
+  The time in which nobody answered is taken off the attempt's clock (**on the server from the next release installed there**; until then it counts against MINUTES, as before). `LIMIT` over 24 hours is refused with the settings.
 
 ## Contributing
 
