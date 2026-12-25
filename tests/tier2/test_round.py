@@ -387,11 +387,12 @@ def test_a_job_that_ended_on_the_server_while_round_was_away_is_brought_home_unr
     assert '"turn": 3' in (bench / "work" / "beta.q4" / "log.jsonl").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("where", ["running", "waiting"])
+@pytest.mark.parametrize("where", ["running", "waiting", pytest.param("beside", marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
 def test_refuses_while_a_job_of_the_round_is_still_on_the_card(bench, capsys, where):
     job = {"id": 9, "who": "model-bench-tools", "name": "round a1b2c3 alpha-7b", "command": []}
-    status = {"reservation": None, "running": job if where == "running" else None,
-              "waiting": [job] if where == "waiting" else [], "ended": []}
+    other = {**job, "id": 8, "who": "another", "name": "theirs"}
+    status = {"reservation": None, "running": job if where == "running" else other if where == "beside" else None,
+              "waiting": [job] if where == "waiting" else [], "ended": [], **({"running_beside": [job]} if where == "beside" else {})}
     (bench / "stub" / "status.json").write_text(json.dumps(status), encoding="utf-8")
     assert run(bench) == 26
     assert capsys.readouterr().err == (
