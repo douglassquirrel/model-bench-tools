@@ -132,8 +132,7 @@ class Run:
         said, began = self._kept_at(answers, f"{past.name}-{number}-call-{times}.txt"), time.monotonic()
         ended = replaycoder.ask(answers, number, copy, os.path.join(self.work, said))
         seconds = round(time.monotonic() - began, 3)
-        if ended.card is not None:
-            self.card.end(call, ended.card)
+        self.card.end(call, ended.card)
         waited, unknown = ended.kept["waited"], ended.kept["counted_at_limit"]
         return Taken(ended.problem, False, ended.unusable, f"{int(self.card.cost_of(call))} seconds of the card"
                      + (f" ({int(waited)} waiting for it)" if waited is not None else "")

@@ -43,11 +43,11 @@ _ROUND = re.compile(r"round-([0-9]+)")
 @dataclass
 class Ended:
     """How a call went. problem: why it gave no answer, if so. unusable: why its answer cannot be used, the maker's own doing. card:
-    the seconds the card ran for it, None when a job may have run and nothing is known of it. kept: for the step's line."""
+    the seconds the card ran for it. kept: for the step's line."""
 
     problem: str = ""
     unusable: str | None = None
-    card: float | None = None
+    card: float = 0
     kept: dict = field(default_factory=dict)
 
 
@@ -140,6 +140,12 @@ def _of_the_record(lines, code):
             "tokens": {"input": _sum(lines, "tokens_in"), "output": _sum(lines, "tokens_out")}}
 
 
+def _may_have_run(code, last):
+    """Whether a job may have run on the card, though lmt-code ended with no answer to take. last: the record's last line for this round."""
+    has_answer = code in (*ANSWERED, CANNOT_BE_USED) or (code == CUT_OR_FAILED and last.get("cut"))
+    return not has_answer and NOT_DONE.get(code, UNKNOWN)[1]
+
+
 def _never_ran(line):
     """The card gave this job no number, and there is no answer: it was refused before it was queued."""
     return "card_job" in line and line["card_job"] is None and not line.get("answer_s")
@@ -150,11 +156,13 @@ def _is_unknown(line):
     return line.get("ran_s") is None and not _never_ran(line)
 
 
-def _card(new, may_have_run, limit):
-    """The card's seconds in this call: of each job what the card ran, or its whole limit where that is not known. Too much rather than too little."""
-    if not new:
-        return None if may_have_run else 0
-    return round(sum(limit if _is_unknown(each) else each.get("ran_s") or 0 for each in new), 1)
+def _card(new, code, may_have_run, limit):
+    """(the card's seconds in this call, how many of its jobs count their whole limit since what the card ran for them is not known): too much
+    rather than too little. new: the record's lines of this call, one an asking, the last with lmt-code's own exit, code; if that has another, the last
+    asking, which lmt-code may have made by itself, ended before it had a line."""
+    has_no_line = not new or new[-1].get("exit") != code
+    unknown = sum(map(_is_unknown, new)) + (has_no_line and may_have_run)
+    return round(sum(each.get("ran_s") or 0 for each in new) + unknown * limit, 1), unknown
 
 
 def _last_words(said):
@@ -174,25 +182,23 @@ def ask(answers, number, copy, said):
     every = _lines(record)
     new, asked = every[before:], [each for each in every if each.get("round") == number + 1 and each.get("step") in ("write", "mend")]
     limit = answers.maker.limit_seconds
-    ended = Ended(kept={**_of_the_record(asked, code), "counted_at_limit": any(map(_is_unknown, new))})
     last = asked[-1] if asked else {}
+    seconds, unknown = _card(new, code, _may_have_run(code, last), limit)
+    ended = Ended(card=seconds, kept={**_of_the_record(asked, code), "counted_at_limit": bool(unknown)})
     if code in ANSWERED:
-        ended.card = _card(new, False, limit)
         changed = os.path.join(out, f"round-{number + 1}", os.path.basename(module))
         if os.path.isfile(changed):
             shutil.copyfile(changed, os.path.join(copy, module))
         else:
             ended.problem = f"it left no changed module (lmt-code exit {code}{_last_words(said)})"
     elif code == CANNOT_BE_USED:
-        ended.card = _card(new, False, limit)
         ended.unusable = f"lmt-code could not use it, asked twice: {last.get('unusable') or 'see its words'}"
     elif code == CUT_OR_FAILED and last.get("cut"):
-        ended.card, ended.unusable = _card(new, False, limit), "it was cut at the room lmt-code gives an answer"
+        ended.unusable = "it was cut at the room lmt-code gives an answer"
     elif code == CUT_OR_FAILED:
-        ended.card = _card(new, True, limit)
         ended.problem = f"the question failed on the card (lmt-code exit {code}{_last_words(said)})"
     else:
-        why, may_have_run = NOT_DONE.get(code, UNKNOWN)
-        ended.card = _card(new, may_have_run, limit)
-        ended.problem = f"{why} (lmt-code exit {code}{_last_words(said)})"
+        ended.problem = f"{NOT_DONE.get(code, UNKNOWN)[0]} (lmt-code exit {code}{_last_words(said)})"
+    if ended.problem and unknown:
+        ended.problem += f"; a whole limit is counted, {unknown * limit} seconds, since what the card ran is not known"
     return ended

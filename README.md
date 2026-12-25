@@ -1120,7 +1120,7 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
   (exit 29) and goes on only with `--past-half`; it begins no call whose cap would pass the ceiling (exit 30). Claude Code can pass a call's cap by a
   little, in its last turn.
 - **The card's time** is kept the same way, in `WORK/card.jsonl`, with `CARD_SECONDS_CEILING`. A job counts what the card ran for it. Where `lmt-code` did not see that, it counts
-  its whole `LIMIT_NAME`, and the step's line says so (`counted_at_limit`); one the card never took counts nothing. One whose connection was lost counts its whole `LIMIT_NAME`, though its answer is brought home by the next run. `lmt-code` may ask once more by
+  its whole `LIMIT_NAME`, and the step's line says so (`counted_at_limit`); one the card never took counts nothing. One whose connection was lost counts its whole `LIMIT_NAME`, also when it was `lmt-code`'s own second asking, though its answer is brought home by the next run. `lmt-code` may ask once more by
   itself, so a call can take longer than its limit. `--past-half` is for both ceilings. The time the card takes to load a coder's service (some minutes) is in the
   wait, not in these seconds, though nobody else has the card meanwhile.
 - `WORK/steps.jsonl` has a line for each answer and one for each marking. Of an answer: when, how long, how often asked, the command, and from the maker's own record the model, settings, tokens and
@@ -1655,6 +1655,7 @@ was cut from its file, one at a time and many at once (1184 cuts): none was refu
   Stopped yourself (Ctrl-C, or the terminal closed), they leave no Claude running.
 - 24 December 2026: `replay` and `exam on-server` clear up too when their terminal closes (exit 129): no Claude runs on, and the copy with the kept-back tests is removed from the server, which it is also when this
   machine's disk is full. `replay` accepts no answer of a Claude whose tools it has not seen to be the five, whatever its record says first. A card job whose time is not known counts its whole limit. `replay`'s release has changed.
+- 24 December 2026: in `replay`, a second asking of `lmt-code`'s own that is lost counts its whole limit too, and an answer that is not done says when a limit was counted.
 
 ## Contributing
 

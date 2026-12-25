@@ -169,9 +169,9 @@ def test_a_module_given_back_as_it_was_changes_nothing(bench):
     (2, 0, "it did not take the command"), (10, 0, "its profiles file or its service is not right"),
     (11, 0, "a file it was given is not right"), (12, 0, "the server's settings are not right"),
     (13, 0, "the server cannot be reached"), (14, 0, "copying to the server failed"),
-    pytest.param(15, 540, "the job on the card did not end well", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), pytest.param(16, 540, "copying the answer home failed", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(17, 540, "the connection was lost while the job ran", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), (26, 0, "it has had its two mends"),
-    pytest.param(130, 540, "it was interrupted", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), pytest.param(99, 540, "it ended with an exit replay does not know", marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    (15, 540, "the job on the card did not end well"), (16, 540, "copying the answer home failed"),
+    (17, 540, "the connection was lost while the job ran"), (26, 0, "it has had its two mends"),
+    (130, 540, "it was interrupted"), (99, 540, "it ended with an exit replay does not know"),
 ])
 def test_an_end_that_gives_no_answer_is_not_done_and_asked_again(bench, capsys, code, seconds, words):
     coder_will(bench, 1, module=None, exit_code=code, record=False, said="lmt-batch: first\nlmt-batch: the reason\n")
@@ -231,7 +231,6 @@ def a_first_asking(bench, exit_code):
 
 
 @pytest.mark.parametrize("code, words", [(16, "copying the answer home failed"), (17, "the connection was lost while the job ran")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_asking_that_is_lost_counts_its_limit_on_top_of_the_first(bench, capsys, code, words):
     a_first_asking(bench, code)
     assert ask(bench, "--tasks", "jam-jars") == 26
@@ -240,7 +239,6 @@ def test_a_second_asking_that_is_lost_counts_its_limit_on_top_of_the_first(bench
             "known\n") in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_ceiling_stops_at_a_second_asking_that_is_lost(bench, capsys):
     write_conf(bench.folder, CARD_SECONDS_CEILING="1164")
     a_first_asking(bench, 17)
@@ -367,3 +365,16 @@ def test_a_dry_run_says_what_the_card_has_run(bench, capsys):
     capsys.readouterr()
     assert bench.dry() == 0
     assert "\nthe card so far: 84 seconds in 1 call\n" in capsys.readouterr().out
+
+
+def test_a_cut_answer_that_was_home_already_costs_nothing_more(bench):
+    coder_will(bench, 1, module=None, exit_code=17, record=False)
+    assert ask(bench, "--tasks", "jam-jars") == 26
+    # The line for it is there from before this call, and this call adds none.
+    record = bench.work / "answers" / "flash" / "jam-jars" / "record.jsonl"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(json.dumps({"tool": "lmt-code", "step": "write", "round": 1, "cut": 1, "exit": 3}) + "\n", encoding="utf-8")
+    coder_will(bench, 2, module=None, exit_code=3, record=False)
+    assert ask(bench, "--tasks", "jam-jars") == 0
+    assert steps(bench)[0]["cannot_be_used"] == "it was cut at the room lmt-code gives an answer"
+    assert card(bench) == 540
