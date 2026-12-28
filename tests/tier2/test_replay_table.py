@@ -329,3 +329,23 @@ def test_each_answer_whose_suite_did_not_end_is_named(tmp_path, capsys):
 def test_nothing_is_said_of_suites_that_ended(tmp_path, capsys):
     assert table(make_work(tmp_path / "work", STEPS)) == 0
     assert "did not come to their end" not in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("settings, said, think, room", [
+    ({}, "flash: without thinking\n", "off", None),
+    ({"THINK_flash": "off"}, "flash: without thinking\n", "off", None),
+    ({"THINK_flash": "on"}, "flash: with thinking\n", "on", None),
+    ({"THINK_flash": "on", "MAX_TOKENS_flash": "32000"}, "flash: with thinking, at most 32000 tokens an answer\n", "on", 32000),
+])
+def test_the_table_says_how_each_coder_was_asked(tmp_path, capsys, settings, said, think, room):
+    work = make_work(tmp_path / "work", STEPS)
+    began = json.loads((work / "replay.json").read_text(encoding="utf-8"))
+    began["settings"].update({"KIND_flash": "coder", "KIND_small": "claude", **settings})
+    (work / "replay.json").write_text(json.dumps(began), encoding="utf-8")
+    assert table(work) == 0
+    out = capsys.readouterr().out
+    assert "How the coders were asked:\nflash: one answer after another\n" + said in out
+    assert "small: with" not in out
+    found = as_json(work, capsys)
+    assert (found["thinking"], found["max tokens"]) == ({"flash": think}, {"flash": room})

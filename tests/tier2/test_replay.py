@@ -489,3 +489,31 @@ def test_a_file_that_names_nothing_yet_and_is_asked_for_in_marks_is_said(bench, 
     assert said in out and "jam-lids: jam/spread.py names nothing" not in out
     assert bench.dry("--only", "small") == 0
     assert "names nothing yet" not in capsys.readouterr().out
+
+
+def coder_lines(bench, capsys):
+    """The coder's two lines in a dry run, ask and mend, as arguments."""
+    assert bench.dry() == 0
+    lines = shown_commands(capsys.readouterr().out)["flash"]
+    found = {line.partition(": ")[0]: shlex.split(line.partition(": ")[2]) for line in lines}
+    return [found["ask, in COPY"], found["mend 1, in COPY"]]
+
+
+def test_without_thinking_or_room_set_neither_flag_is_passed(bench, capsys):
+    for line in coder_lines(bench, capsys):
+        assert "--think" not in line and "--max-tokens" not in line
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("think", ["on", "off"])
+def test_a_coders_thinking_ends_the_ask_and_every_mend(bench, capsys, think):
+    write_conf(bench.folder, THINK_flash=think)
+    for line in coder_lines(bench, capsys):
+        assert line[-2:] == ["--think", think] and "--max-tokens" not in line
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_coders_room_is_passed_with_every_question(bench, capsys):
+    write_conf(bench.folder, THINK_flash="on", MAX_TOKENS_flash="32000")
+    for line in coder_lines(bench, capsys):
+        assert line[-4:] == ["--max-tokens", "32000", "--think", "on"]
