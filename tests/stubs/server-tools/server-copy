@@ -35,7 +35,14 @@ case $verb in
     to=$(last "$@"); mkdir -p "$to"
     while [ $# -gt 1 ]; do
       [ -e "$stub/server$1" ] || { echo "server-copy: $1 is not there" >&2; exit 155; }
-      cp -R "$stub/server$1" "$to/"; shift
+      # As the real one: a folder a model closed ends it 156; it counts files through links on both sides, so a link
+      # that leads out of what is fetched, or nowhere, ends it 157.
+      cp -R "$stub/server$1" "$to/" || exit 156
+      for link in $(find "$stub/server$1" -type l); do
+        case $(readlink "$link") in /*) exit 157 ;; esac
+        [ -e "$link" ] || exit 157
+      done
+      shift
     done
     echo "server-copy: copied" ;;
   ls)

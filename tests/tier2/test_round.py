@@ -70,7 +70,7 @@ def bench(tmp_path, monkeypatch):
         (folder / "notes.txt").write_text("not lettered\n", encoding="utf-8")
     tools = tmp_path / "server tools"
     tools.mkdir()
-    for name in ("server-card", "server-copy", "server-job"):
+    for name in ("server-card", "server-copy", "server-job", "server-run"):
         os.symlink(os.path.join(STUBS, "server-tools", name), tools / name)
     machine = tmp_path / "machine.conf"
     machine.write_text(f"SERVER_TOOLS={tools}\nSERVER_SETTINGS=/invented/servers.conf\n",
@@ -1150,3 +1150,63 @@ def test_a_dry_run_tries_the_relay_too(with_claude, capsys):
     assert run(with_claude, "--dry-run") == 29
     assert "claude-relay cannot answer Claude's attempt (exit 5)" in capsys.readouterr().err
     assert not (with_claude / "work").exists()
+
+
+# --- Request 110 (gardener): the stand-ins made as true as the real programs ------------------------------
+
+
+def unusable_file_exits_129(bench):
+    """The real server-card prints the whole good list and ends 129 where any service file cannot be used."""
+    (bench / "stub" / "services-true").write_text("", encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_service_file_of_another_model_that_card_cannot_use_stops_nothing(bench):
+    unusable_file_exits_129(bench)
+    assert run(bench, "--dry-run") == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_wanted_model_whose_service_file_cannot_be_used_is_refused_with_why(bench, capsys):
+    unusable_file_exits_129(bench)
+    (bench / "stub" / "services.json").write_text(json.dumps({"services": [], "unusable": [
+        {"name": "alpha-7b", "why": "alpha-7b.conf has no HEALTH"}]}), encoding="utf-8")
+    assert run(bench) == refused(capsys, 25, "alpha-7b cannot be used: alpha-7b.conf has no HEALTH; ask model-manager-tools "
+                                             "for its service, or leave it out of MODELS. Nothing was sent.")
+
+
+def alpha_leaves(bench, lines):
+    """Shell lines run in alpha-7b's attempt folder on the server, after it wrote its files."""
+    (bench / "stub" / "run-after-invented").mkdir()
+    (bench / "stub" / "run-after-invented" / "alpha").write_text(lines, encoding="utf-8")
+
+
+@pytest.fixture
+def closed_folders_opened(bench):
+    """A test that leaves a closed folder behind opens it, so that pytest can clear its folder."""
+    yield
+    subprocess.run(["chmod", "-R", "u+rwx", str(bench)], check=False, stderr=subprocess.DEVNULL)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("left, named", [
+    ("ln -s /nowhere/at/all python3", "'python3' (a link)"),
+    ("ln -s /bin/sh python3", "'python3' (a link)"),
+    ("mkdir venv && ln -s ../nowhere venv/python", "'venv/python' (a link)"),
+    ("mkfifo pipe", "'pipe' (not a plain file)"),
+])
+def test_a_link_a_model_leaves_does_not_keep_its_attempt_on_the_server(bench, capsys, closed_folders_opened, left, named):
+    alpha_leaves(bench, left + "\n")
+    assert run(bench) == 0
+    assert f"alpha-7b: not brought home, and removed with the round's folder: {named}\n" in capsys.readouterr().out
+    home = bench / "work" / "alpha-7b" / "attempt"
+    assert sorted(os.listdir(home)) == ["README.md", "greet", "notes.txt"]
+    assert os.access(home / "greet", os.X_OK)
+    assert (bench / "out" / "D" / "greet").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_the_model_closed_is_opened_and_brought_home(bench, closed_folders_opened):
+    alpha_leaves(bench, "mkdir shut && echo kept > shut/inside && chmod 000 shut\n")
+    assert run(bench) == 0
+    assert (bench / "work" / "alpha-7b" / "attempt" / "shut" / "inside").read_text(encoding="utf-8") == "kept\n"

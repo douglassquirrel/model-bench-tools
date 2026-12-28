@@ -26,6 +26,8 @@ else
   echo "{\"t\": 0.0, \"event\": \"start\", \"model\": \"$model\"}" >> "$log"
 fi
 cp -R "$stub/attempts/$model/." "$dir/"
+# What the model's own commands left behind, where a test says so: shell lines run in its folder.
+[ -f "$stub/run-after-$model" ] && (cd "$dir" && sh "$stub/run-after-$model")
 [ -f "$stub/run-end-$model" ] && cat "$stub/run-end-$model" >> "$log"
 [ -f "$stub/run-exit-$model" ] && exit "$(cat "$stub/run-exit-$model")"
 [ -f "$stub/run-end-$model" ] || echo '{"t": 60.0, "event": "end", "why": "done", "turn": 2, "minutes": 1.0}' >> "$log"

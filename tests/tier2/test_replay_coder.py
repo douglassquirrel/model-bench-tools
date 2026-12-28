@@ -383,3 +383,18 @@ def test_a_cut_answer_that_was_home_already_costs_nothing_more(bench):
     assert ask(bench, "--tasks", "jam-jars") == 0
     assert steps(bench)[0]["cannot_be_used"] == "it was cut at the room lmt-code gives an answer"
     assert card(bench) == 540
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_service_file_of_another_model_that_card_cannot_use_stops_no_replay(bench):
+    bench.steer("services-true", "")
+    coder_will(bench, 1)
+    assert ask(bench, "--tasks", "jam-jars") == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_coder_whose_service_file_cannot_be_used_is_refused_with_why(bench, capsys):
+    bench.steer("services-true", "")
+    bench.steer("services.json", json.dumps({"services": [], "unusable": [{"name": "flash-svc", "why": "its files are gone"}]}))
+    assert ask(bench, "--tasks", "jam-jars") == 25
+    assert "cannot be used: its files are gone" in capsys.readouterr().err
