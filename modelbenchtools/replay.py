@@ -187,6 +187,9 @@ def _dry_run(replay, found, work, machine):
           + ("; a mend is taken in and marked as the first answer is, under the next letter" if replay.conf.mends else ""))
     for maker in replay.makers:
         _show_maker(Answers(replay.conf, machine, work, maker, first))
+    if any(maker.kind == CODER for maker in replay.makers):
+        print("CARD_SECONDS_CEILING counts each job at one LIMIT, and lmt-code may ask once more by itself: it can be passed by up "
+              "to one LIMIT for each job begun.")
     if others:
         print(f"the same for {_count(len(others), 'more task')}: {', '.join(past.name for past in others)}")
     print("nothing was asked, sent or written (a dry run)")

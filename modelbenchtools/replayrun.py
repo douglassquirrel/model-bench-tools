@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import itertools
 import os
 import time
@@ -15,6 +14,7 @@ from typing import Callable
 from modelbenchtools import replayclaude, replaycoder, replaymark, replayserver
 from modelbenchtools.errors import ExamError
 from modelbenchtools.headless import CALL_SECONDS
+from modelbenchtools.onlyone import only_one
 from modelbenchtools.onserver import _Server
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
@@ -33,11 +33,10 @@ pause = time.sleep
 def only_run(work):
     """WORK locked for as long as this run lasts: two at once would ask everything twice."""
     os.makedirs(work, exist_ok=True)
-    with open(os.path.join(work, LOCK), "a", encoding="utf-8") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ExamError(f"another run is at work in {work}: wait until it ends, or stop it.", 32) from None
+    lock = os.path.join(work, LOCK)
+    with open(lock, "a", encoding="utf-8"):
+        pass
+    with only_one(lock, ExamError(f"another run is at work in {work}: wait until it ends, or stop it.", 32)):
         yield
 
 
@@ -79,6 +78,7 @@ class Run:
 
     def __post_init__(self):
         self.record, self.money, self.card = Record(self.work), Money(self.work), card_seconds(self.work)
+        self.on_card = 0  # a coder's jobs begun and not yet waited for
 
     def _ceiling(self, name):
         return Decimal(self.replay.conf.values[name])
@@ -136,7 +136,8 @@ class Run:
 
         def taken():
             ended = wait()
-            seconds = round(time.monotonic() - began, 3)
+            self.on_card -= 1
+            seconds = round(ended.at - began, 3)
             self.card.end(call, ended.card)
             waited, unknown = ended.kept["waited"], ended.kept["counted_at_limit"]
             return Taken(ended.problem, False, ended.unusable, f"{int(self.card.cost_of(call))} seconds of the card"
@@ -146,6 +147,7 @@ class Run:
                           "record": os.path.join("answers", maker.name, past.name, "record.jsonl"), **ended.kept})
 
         with replaycoder.asking(answers, number, copy, os.path.join(self.work, said)) as wait:
+            self.on_card += 1
             yield taken
 
     def _stamp(self):
@@ -327,8 +329,12 @@ class Run:
 
 def run(replay, server, work, home, now, past_half, call_seconds):
     """The run itself, WORK being locked and the replay begun there. Raises ExamError, with its exit code, unless all is done."""
+    going = Run(replay, server, work, home, now, past_half, call_seconds)
     try:
-        Run(replay, server, work, home, now, past_half, call_seconds).every_step()
+        going.every_step()
     except Stopped as stopped:
-        raise ExamError("stopped; what was done is kept, and a call that was cut counts at its cap: run the same command again to "
-                        "carry on.", stopped.code) from None
+        said = "stopped; what was done is kept, and a call that was cut counts at its cap: run the same command again to carry on."
+        if going.on_card:
+            said += (f" {going.on_card} of the coder's jobs that were begun may still stand in the card's queue or run there: "
+                     "server-tools' `server-card status` shows them and `server-card stop JOB` takes one off.")
+        raise ExamError(said, stopped.code) from None

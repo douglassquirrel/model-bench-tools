@@ -266,7 +266,6 @@ def test_the_table_says_when_the_releases_are_not_known(bench, capsys):
     assert "The releases on the server when the coders were asked:\nnot known\n" in table(bench, capsys)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_seconds_to_an_answer_are_its_own_though_one_before_it_is_waited_for(bench):
     coder_will(bench, 1)
     coder_will(bench, 2)
@@ -276,7 +275,6 @@ def test_the_seconds_to_an_answer_are_its_own_though_one_before_it_is_waited_for
     assert second["seconds"] < first["seconds"] - 0.5
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_says_how_many_jobs_may_still_stand_on_the_card_and_how_to_take_them_off(bench, capsys):
     coder_will(bench, 1)
     bench.steer("coder-waits-1", "9\n")
@@ -286,7 +284,6 @@ def test_a_stop_says_how_many_jobs_may_still_stand_on_the_card_and_how_to_take_t
             "`server-card status` shows them and `server-card stop JOB` takes one off.") in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_how_far_the_ceiling_can_be_passed(bench, capsys):
     assert bench.dry() == 0
     assert ("CARD_SECONDS_CEILING counts each job at one LIMIT, and lmt-code may ask once more by itself: it can be passed by up "

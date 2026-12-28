@@ -9,6 +9,8 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+import time
 from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
@@ -43,12 +45,13 @@ _ROUND = re.compile(r"round-([0-9]+)")
 @dataclass
 class Ended:
     """How a call went. problem: why it gave no answer, if so. unusable: why its answer cannot be used, the maker's own doing. card:
-    the seconds the card ran for it. kept: for the step's line."""
+    the seconds the card ran for it. kept: for the step's line. at: when its process ended, by time.monotonic."""
 
     problem: str = ""
     unusable: str | None = None
     card: float = 0
     kept: dict = field(default_factory=dict)
+    at: float = 0
 
 
 def make_checkout(copy):
@@ -106,7 +109,23 @@ def _begun(line, copy, said):
     on on the server."""
     with open(said, "xb") as handle, running(line, its_children_too=False, cwd=copy, stdin=subprocess.DEVNULL, stdout=handle,
                                              stderr=subprocess.STDOUT) as process:
-        yield process.wait
+        ended = []
+        watch = threading.Thread(target=_note_the_end, args=(process, ended), daemon=True)
+        watch.start()
+
+        def wait():
+            code = process.wait()
+            watch.join()
+            return code, ended[0]
+
+        yield wait
+
+
+def _note_the_end(process, ended):
+    """When the process ended, added to ended: jobs begun together are waited for in turn, and each one's time is its own."""
+    while process.poll() is None:
+        time.sleep(0.05)
+    ended.append(time.monotonic())
 
 
 def _lines(path):
@@ -179,7 +198,13 @@ def asking(answers, number, copy, said):
     copy and says how it Ended. said: the file lmt-code's words go to."""
     before = len(_record(answers))
     with _begun(answers.coder(number), copy, said) as wait:
-        yield lambda: _ended(answers, number, copy, said, before, wait())
+        def taken():
+            code, at = wait()
+            ended = _ended(answers, number, copy, said, before, code)
+            ended.at = at
+            return ended
+
+        yield taken
 
 
 def _ended(answers, number, copy, said, before, code):

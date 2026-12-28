@@ -168,7 +168,6 @@ def test_short_waits_are_not_said():
     assert "Left out" not in "\n".join(section("C", events))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_told_of_a_cut_only_since_the_run_was_resumed_is_said_so():
     events = log(answer(1, "length"), results(1, SUITE_OK), answer(2))
     events.insert(2, {"t": 2.0, "event": "resume", "turn": 1, "tells_of_a_cut": True, "used_minutes": 1.0})

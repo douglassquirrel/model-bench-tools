@@ -1215,7 +1215,7 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
   first answers two did; the third had another project's job before it, and waited for a load of its own.
   - **What can still come between:** a job of the server's owner, one that was put back in the queue, or one that was queued meanwhile: each `lmt-code` copies its files to the server first, so on a slow connection those three jobs
     took 14 seconds to be queued. A `LIMIT_NAME` over 30 minutes makes a long job of each (with `card`'s usual settings), and every short job goes before it.
-  - **Only as many are begun as `CARD_SECONDS_CEILING` has room for,** each counted at its whole `LIMIT_NAME` until it ends; the others follow when those have ended. So a ceiling of tasks times `LIMIT_NAME`, and some more, lets a
+  - **Only as many are begun as `CARD_SECONDS_CEILING` has room for,** each counted at its whole `LIMIT_NAME` until it ends (`lmt-code` may ask once more by itself, so the ceiling can be passed by up to one `LIMIT_NAME` for each job begun; `--dry-run` says so); the others follow when those have ended. So a ceiling of tasks times `LIMIT_NAME`, and some more, lets a
     whole round stand together. Half the ceiling is looked at before each such lot, not between its jobs. `--dry-run` says how many jobs stand in the queue at once.
   - A job that ends badly is not done, and holds up none of the others: every answer that came is on record before `replay` stops at two in a row.
   - Each answer's line says how many were asked for at once (`together`), and which releases of in-house-tools, model-manager-tools and server-tools the server had just before (`server`; null when it did not say, which stops nothing).
@@ -1854,6 +1854,10 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 28 December 2026, `attempt`, `claude-relay`: **a sandbox that cannot be made is refused before the first turn**
   (`attempt`, exit 5: it reaches a server with the next install); **the relay ends at once on what `server-run`
   refuses** (exit 22; `round` does not begin it again); **an answer whose cost cannot be known stops the relay** (exit 5).
+- 28 December 2026, `replay`: **each answer's seconds are its own**, though asked with others; a stop says how many of the
+  coder's jobs may still stand in the card's queue and how to take them off; `--dry-run` says how far
+  `CARD_SECONDS_CEILING` can be passed. `attempt-report` says where a model was told of cuts only since a resume, and
+  `attempt` logs every word it sends, so a resumed attempt asks the same.
 
 ## Contributing
 

@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import shutil
+import time
 
 import pytest
 from conftest import STUBS, fixed_now
@@ -524,7 +525,7 @@ def test_a_replay_cut_anywhere_ends_as_one_that_was_never_cut(bench, tmp_path, m
     @contextlib.contextmanager
     def begun(line, copy, said):
         code = may_be_cut(coder.run)(line, copy, said)
-        yield may_be_cut(lambda: code)
+        yield may_be_cut(lambda: (code, time.monotonic()))
 
     monkeypatch.setattr(replayrun, "pause", lambda _seconds: None, raising=False)
     monkeypatch.setattr(replayserver, "releases_there", lambda _server: None)

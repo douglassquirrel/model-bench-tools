@@ -547,7 +547,7 @@ class _Run:
             clean, _cut = talk.clean_answer(text, reasoning, self.think and not a.handover, finish)
             self.log(event="answer", turn=turn, usage=usage, finish=finish,
                      reasoning_chars=len(reasoning) or max(0, len(text) - len(clean)),
-                     text=clean[-60000:],
+                     text=clean,
                      reasoning=reasoning if a.keep_reasoning else reasoning[-20000:], **self.leave_out_unanswered())
             messages.append(self.assistant(clean, reasoning))
             out = self.act(read_blocks(clean))
@@ -574,7 +574,7 @@ class _Run:
                 left = f"(answers left: {a.turns - turn}; minutes left: {minutes_left})"
             else:
                 left = f"(answers so far: {turn}; no limit)"
-            self.log(event="results", turn=turn, text=results[:20000], left=left)
+            self.log(event="results", turn=turn, text=results, left=left)  # every word sent: a resume asks the same
             messages.append({"role": "user", "content": results + "\n\n" + left})
         self.check_at_end()
         minutes = round((self.clock() - self.start) / 60, 1)
