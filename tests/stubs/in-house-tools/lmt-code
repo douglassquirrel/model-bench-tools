@@ -31,6 +31,7 @@ if [ -f "$stub/coder-waits-$n" ]; then
     /bin/sleep 0.05
   done
 fi
+if [ -f "$stub/coder-sleeps-$n" ]; then read -r seconds < "$stub/coder-sleeps-$n"; /bin/sleep "$seconds"; fi
 if [ -f "$stub/coder-stop-me-$n" ]; then read -r pid signal < "$stub/coder-stop-me-$n"; kill -s "$signal" "$pid"; exec /bin/sleep 30; fi
 if [ ! -f "$stub/coder-exit-$n" ]; then echo "lmt-code: the stand-in was called" >&2; exit 99; fi
 mkdir -p "$out"

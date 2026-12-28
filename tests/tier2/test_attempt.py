@@ -869,3 +869,14 @@ def test_a_sandbox_that_cannot_be_made_is_refused_before_the_first_turn(setup, m
     assert capsys.readouterr().err == (
         f"attempt: the sandbox cannot be made: {setup / 'bin' / 'bwrap'} ran nothing (exit 1: bwrap: setting up uid map: "
         "Permission denied). Nothing was asked of the model: mend bubblewrap on this server, then run again.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_log_holds_every_word_that_was_sent_so_a_resumed_attempt_asks_the_same(setup):
+    many = "<run>head -c 30000 /dev/zero | tr '\\0' a</run>\n" * 4
+    model = Model([many + "x" * 70000, "<done/>"])
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    sent = model.sent[1][1]["messages"]
+    answered, came = [event for event in events(setup) if event["event"] in ("answer", "results")][:2]
+    assert sent[-2]["content"] == answered["text"]
+    assert sent[-1]["content"] == came["text"] + "\n\n" + came["left"]

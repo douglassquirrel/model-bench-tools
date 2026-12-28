@@ -166,3 +166,10 @@ def test_waits_of_a_minute_and_more_that_were_left_out_of_the_minutes_are_said_t
 def test_short_waits_are_not_said():
     events = log({**answer(1), "unanswered": 59.0}, {**answer(2), "unanswered": 2.0}, results(2, "x"))
     assert "Left out" not in "\n".join(section("C", events))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_model_told_of_a_cut_only_since_the_run_was_resumed_is_said_so():
+    events = log(answer(1, "length"), results(1, SUITE_OK), answer(2))
+    events.insert(2, {"t": 2.0, "event": "resume", "turn": 1, "tells_of_a_cut": True, "used_minutes": 1.0})
+    assert "; answers cut at the length limit 1 of 2, told so only since the run was resumed." in "\n".join(section("N", events))
