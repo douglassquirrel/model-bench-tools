@@ -776,7 +776,7 @@ round --help
 Run on the Mac by whoever runs the round (model-bench). For each model in turn, `attempt` works on
 the task on virtual Miao's card, through the model's card service; its attempt is brought home; and
 when every model has finished, the attempts are lettered with `letter` for blind marking. It reaches
-virtual Miao only through server-tools' `server-card` and `server-copy`, and runs the `attempt`
+virtual Miao only through server-tools' `server-card`, `server-copy` and `server-run`, and runs the `attempt`
 installed there by `server-card install` (`SERVER_FOLDER/current/attempt`). **Run it again with the
 same arguments to carry on:** a model that has ended is skipped, a job cut short is carried on with
 `attempt --resume`, and one that ended while round was away is brought home without running again.
@@ -1842,6 +1842,13 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 28 December 2026, `replay`: **a coder can be asked with thinking on** (`THINK_NAME=on` in `replay.conf`, `off` to say the
   opposite) **and with more room** (`MAX_TOKENS_NAME=32000`). `replay table` says for each coder how it was asked. `replay`'s own
   files have changed, so a replay begun before cannot go on (exit 28).
+- 28 December 2026, `round` and `replay`: **one service file that card cannot use no longer stops everything**: the
+  models that can be used run, and only a wanted model that cannot is refused, with why. `replay`'s own files have
+  changed, so a replay begun before cannot go on (exit 28).
+- 28 December 2026, `round`: **a link or a closed folder a model leaves in its folder no longer keeps its attempt on
+  the server.** Only plain files are brought home, closed folders are opened, and of two names that differ only in
+  capitals one is brought (a name in `FILES` first); what is left is named, and goes with the round's folder. `round`
+  now also uses server-tools' `server-run`.
 
 ## Contributing
 

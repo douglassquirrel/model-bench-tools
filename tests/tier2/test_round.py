@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 
 import pytest
+from expected_bringhome import set_apart
 
 from modelbenchtools import round as round_module
 from modelbenchtools.round import main
@@ -298,7 +299,9 @@ def model_calls(service, line, resume=False):
     return [["server-card", *S, "status", "--json"],
             ["server-copy", *S, "--json", "ls", f"{R}/logs"],
             ["server-card", *S, *run_line],
-            ["server-copy", *S, "get", f"{R}/attempts/{service}", f"{R}/logs/{service}.jsonl",
+            ["server-copy", *S, "get", f"{R}/logs/{service}.jsonl", SCRATCH],
+            set_apart(S, R, service),
+            ["server-copy", *S, "get", f"{R}/home/{service}",
              SCRATCH]]
 
 
@@ -852,9 +855,11 @@ def test_with_run_as_every_server_copy_and_every_card_run_and_status_is_run_as_t
     assert [call for call in found if call[0] == "server-copy"] == [
         ["server-copy", *RUN_AS, "put", EndsWith("/" + ID), "/data/work/model-bench-tools/rounds"],
         ["server-copy", *RUN_AS, "--json", "ls", f"{R}/logs"],
-        ["server-copy", *RUN_AS, "get", f"{R}/attempts/alpha-7b", f"{R}/logs/alpha-7b.jsonl", SCRATCH],
+        ["server-copy", *RUN_AS, "get", f"{R}/logs/alpha-7b.jsonl", SCRATCH],
+        ["server-copy", *RUN_AS, "get", f"{R}/home/alpha-7b", SCRATCH],
         ["server-copy", *RUN_AS, "--json", "ls", f"{R}/logs"],
-        ["server-copy", *RUN_AS, "get", f"{R}/attempts/beta.q4", f"{R}/logs/beta.q4.jsonl", SCRATCH],
+        ["server-copy", *RUN_AS, "get", f"{R}/logs/beta.q4.jsonl", SCRATCH],
+        ["server-copy", *RUN_AS, "get", f"{R}/home/beta.q4", SCRATCH],
         ["server-copy", *RUN_AS, "--who", "model-bench-tools", "rm", R]]
     card = [call for call in found if call[0] == "server-card"]
     heads = [call[1:call.index(verb)] for call in card for verb in [card_verb(call)]
@@ -1155,20 +1160,13 @@ def test_a_dry_run_tries_the_relay_too(with_claude, capsys):
 # --- Request 110 (gardener): the stand-ins made as true as the real programs ------------------------------
 
 
-def unusable_file_exits_129(bench):
-    """The real server-card prints the whole good list and ends 129 where any service file cannot be used."""
-    (bench / "stub" / "services-true").write_text("", encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_service_file_of_another_model_that_card_cannot_use_stops_nothing(bench):
-    unusable_file_exits_129(bench)
     assert run(bench, "--dry-run") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_wanted_model_whose_service_file_cannot_be_used_is_refused_with_why(bench, capsys):
-    unusable_file_exits_129(bench)
     (bench / "stub" / "services.json").write_text(json.dumps({"services": [], "unusable": [
         {"name": "alpha-7b", "why": "alpha-7b.conf has no HEALTH"}]}), encoding="utf-8")
     assert run(bench) == refused(capsys, 25, "alpha-7b cannot be used: alpha-7b.conf has no HEALTH; ask model-manager-tools "
@@ -1188,7 +1186,6 @@ def closed_folders_opened(bench):
     subprocess.run(["chmod", "-R", "u+rwx", str(bench)], check=False, stderr=subprocess.DEVNULL)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("left, named", [
     ("ln -s /nowhere/at/all python3", "'python3' (a link)"),
     ("ln -s /bin/sh python3", "'python3' (a link)"),
@@ -1205,8 +1202,15 @@ def test_a_link_a_model_leaves_does_not_keep_its_attempt_on_the_server(bench, ca
     assert (bench / "out" / "D" / "greet").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_the_model_closed_is_opened_and_brought_home(bench, closed_folders_opened):
     alpha_leaves(bench, "mkdir shut && echo kept > shut/inside && chmod 000 shut\n")
     assert run(bench) == 0
     assert (bench / "work" / "alpha-7b" / "attempt" / "shut" / "inside").read_text(encoding="utf-8") == "kept\n"
+
+
+def test_with_run_as_an_attempt_is_set_apart_as_that_account(bench):
+    with open(bench / "machine.conf", "a", encoding="utf-8") as handle:
+        handle.write("RUN_AS=miao\n")
+    assert run(bench) == 0
+    assert [call for call in calls(bench) if call[0] == "server-run"] == [
+        set_apart(RUN_AS, R, "alpha-7b"), set_apart(RUN_AS, R, "beta.q4")]

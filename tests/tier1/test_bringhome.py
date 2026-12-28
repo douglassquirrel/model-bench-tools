@@ -3,7 +3,6 @@
 import pytest
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("entries, first, brought, left", [
     ([("A.py", "file"), ("a.py", "file")], ["a.py"], ["a.py"], [("A.py", "its name differs only in capitals from 'a.py'")]),
     ([("Notes/x", "file"), ("notes", "file")], [], ["Notes/x"], [("notes", "its name differs only in capitals from 'Notes'")]),

@@ -82,7 +82,8 @@ def _services(server):
     if code == 143:
         raise ExamError(f"the server cannot be reached (server-card exit {code}): it may be stopped, or its address in "
                         f"{server.machine.server_settings} out of date; replay never starts a server.", 23)
-    if code:
+    # 129 with a list printed: some other service file cannot be used (server-tools, cardservices).
+    if code and not (code == 129 and said.strip()):
         raise ExamError(f"server-card services --json failed (exit {code}): see its message above.", 25)
     try:
         found = json.loads(said)

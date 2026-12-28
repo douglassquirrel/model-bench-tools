@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from modelbenchtools import letter
+from modelbenchtools import bringhome, letter
 from modelbenchtools.attemptlog import CUT_SHORT, read_events, the_stop, why_ended
 from modelbenchtools.onlyone import only_one
 from modelbenchtools.roundconf import (
@@ -28,8 +28,10 @@ from modelbenchtools.roundconf import (
 )
 from modelbenchtools.stopping import Stopped, running, stoppable
 
-_REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152), "server-job": (200, 201, 202)}
-_UNREACHABLE = {"server-card": 143, "server-copy": 153, "server-job": 203}
+_REFUSED = {"server-card": (140, 141, 142), "server-copy": (150, 151, 152), "server-job": (200, 201, 202), "server-run": tuple(range(120, 126))}
+_UNREACHABLE = {"server-card": 143, "server-copy": 153, "server-job": 203, "server-run": 255}
+# server-card services ends so when it has printed its list and some service file cannot be used.
+_SOME_UNUSABLE = 129
 # server-job's own: no run of that name; wait: the run was ended by stop, its limit or a signal; the server restarted meanwhile.
 _NO_SUCH_JOB, _JOB_ENDED, _RESTARTED = 242, 124, 243
 # The server-card verbs that touch the queue or a job: with RUN_AS they are run as that account (Request 11).
@@ -147,13 +149,13 @@ class _Round:
                 "--settings", self.machine.server_settings]
         if self.machine.server:
             line += ["--server", self.machine.server]
-        if self.machine.run_as and (program == "server-copy" or (
+        if self.machine.run_as and (program in ("server-copy", "server-run") or (
                 program == "server-card" and arguments[0] in _QUEUE_VERBS)):
             line += ["--run-as", self.machine.run_as]
         return line + list(arguments)
 
     def check_tools(self):
-        for program in ("server-card", "server-copy", *(("server-job",) if CLAUDE in self.settings.models else ())):
+        for program in ("server-card", "server-copy", "server-run", *(("server-job",) if CLAUDE in self.settings.models else ())):
             if not os.access(os.path.join(self.machine.server_tools, program), os.X_OK):
                 raise RoundError(
                     f"server-tools' {program} is not in {self.machine.server_tools}. round reaches "
@@ -176,7 +178,7 @@ class _Round:
         """Each model's card service: its endpoint, model and context."""
         done = subprocess.run(self.tool("server-card", "services", "--json"),
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
-        if done.returncode:
+        if done.returncode and not (done.returncode == _SOME_UNUSABLE and done.stdout.strip()):
             self.refused("server-card", done.returncode)
             raise RoundError(f"server-card services --json failed (exit {done.returncode}): see "
                              "its message above.", 25)
@@ -531,12 +533,32 @@ class _Round:
     def _fetch(self, model):
         home = os.path.join(self.a.work, model)
         with tempfile.TemporaryDirectory() as scratch:
-            self._copy("from", "get", f"{self.remote}/attempts/{model}",
-                       f"{self.remote}/logs/{model}.jsonl", scratch)
+            self._copy("from", "get", f"{self.remote}/logs/{model}.jsonl", scratch)
             self._refuse_if_cut_short(model, os.path.join(scratch, f"{model}.jsonl"))
+            self._copy("from", "get", self._set_apart(model), scratch)
             os.makedirs(home)
             shutil.move(os.path.join(scratch, model), os.path.join(home, "attempt"))
             shutil.move(os.path.join(scratch, f"{model}.jsonl"), os.path.join(home, "log.jsonl"))
+
+    def _set_apart(self, model):
+        """A copy of the attempt's folder on the server that server-copy can bring home, and its path; what was left is said."""
+        apart = f"{self.remote}/home/{model}"
+        with open(bringhome.__file__, encoding="utf-8") as handle:
+            script = handle.read()
+        code, out = self._call("server-run", "--timeout", "10m", "--args", "python3", "-I", "-c", script,
+                               f"{self.remote}/attempts/{model}", apart, *self.settings.files, capture=True)
+        if code:
+            self.refused("server-run", code)
+            raise RoundError(f"the server could not set {model}'s attempt apart to be brought home (server-run exit {code}): see its message "
+                             "above. The attempt is still on the server.", 24)
+        try:
+            left = [(str(name), str(why)) for name, why in json.loads(out)["left"]]
+        except (ValueError, KeyError, TypeError):
+            raise RoundError(f"the server did not say what of {model}'s attempt it set apart; the attempt is still on the server.", 24) from None
+        if left:
+            named = ", ".join(f"{name!r} ({why})" for name, why in left)
+            print(f"{model}: not brought home, and removed with the round's folder: {named}", flush=True)
+        return apart
 
     def _job_failed(self, model, code):
         if code == 122:

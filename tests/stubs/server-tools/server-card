@@ -33,7 +33,7 @@ case $verb in
   services)
     cat "$stub/services.json"
     # As the real one: the whole good list, and exit 129 where a service file cannot be used.
-    if [ -f "$stub/services-true" ] && grep -q '"unusable": *\[ *{' "$stub/services.json"; then exit 129; fi ;;
+    if grep -q '"unusable": *\[ *{' "$stub/services.json"; then exit 129; fi ;;
   status)
     if [ -f "$stub/status.json" ]; then cat "$stub/status.json"
     else echo '{"reservation": null, "running": null, "waiting": [], "ended": []}'; fi ;;
