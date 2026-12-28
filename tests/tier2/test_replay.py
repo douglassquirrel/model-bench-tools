@@ -504,7 +504,6 @@ def test_without_thinking_or_room_set_neither_flag_is_passed(bench, capsys):
         assert "--think" not in line and "--max-tokens" not in line
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("think", ["on", "off"])
 def test_a_coders_thinking_ends_the_ask_and_every_mend(bench, capsys, think):
     write_conf(bench.folder, THINK_flash=think)
@@ -512,7 +511,6 @@ def test_a_coders_thinking_ends_the_ask_and_every_mend(bench, capsys, think):
         assert line[-2:] == ["--think", think] and "--max-tokens" not in line
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coders_room_is_passed_with_every_question(bench, capsys):
     write_conf(bench.folder, THINK_flash="on", MAX_TOKENS_flash="32000")
     for line in coder_lines(bench, capsys):

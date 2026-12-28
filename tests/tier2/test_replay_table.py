@@ -331,7 +331,6 @@ def test_nothing_is_said_of_suites_that_ended(tmp_path, capsys):
     assert "did not come to their end" not in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("settings, said, think, room", [
     ({}, "flash: without thinking\n", "off", None),
     ({"THINK_flash": "off"}, "flash: without thinking\n", "off", None),

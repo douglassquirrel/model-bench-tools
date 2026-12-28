@@ -103,28 +103,22 @@ def test_refuses_a_folder_with_no_replay_conf_and_one_that_is_not_text(tmp_path)
     assert "the file is not UTF-8 text" in raised.value.message
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_coder_may_be_given_thinking_and_more_room(tmp_path):
     coder = read(write_conf(tmp_path, THINK_flash="on", MAX_TOKENS_flash="32000")).makers[0]
     assert (coder.think, coder.max_tokens) == ("on", "32000")
     assert read(write_conf(tmp_path, THINK_flash="off")).makers[0].think == "off"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_those_keys_nothing_is_said_of_thinking_or_room(tmp_path):
     coder = read(write_conf(tmp_path)).makers[0]
     assert (coder.think, coder.max_tokens) == ("", "")
 
 
 @pytest.mark.parametrize("changes, said", [
-    pytest.param({"THINK_flash": "yes"}, "THINK_flash must be on or off",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param({"THINK_flash": ""}, "THINK_flash must be on or off",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param({"MAX_TOKENS_flash": "0"}, "MAX_TOKENS_flash must be a whole number of tokens, at least 1",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param({"MAX_TOKENS_flash": "16k"}, "MAX_TOKENS_flash must be a whole number of tokens, at least 1",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    pytest.param({"THINK_flash": "yes"}, "THINK_flash must be on or off"),
+    pytest.param({"THINK_flash": ""}, "THINK_flash must be on or off"),
+    pytest.param({"MAX_TOKENS_flash": "0"}, "MAX_TOKENS_flash must be a whole number of tokens, at least 1"),
+    pytest.param({"MAX_TOKENS_flash": "16k"}, "MAX_TOKENS_flash must be a whole number of tokens, at least 1"),
     ({"THINK_small": "on"}, "unknown setting THINK_small"),
     ({"MAX_TOKENS_small": "100"}, "unknown setting MAX_TOKENS_small"),
 ])

@@ -65,7 +65,10 @@ class Answers:
         if self.past.coder_format != MARKS:
             line += ["--format", self.past.coder_format]
         line += ["--out", self.coder_out]
-        return line + (["--faults", self.faults(number)] if number else [])
+        line += ["--faults", self.faults(number)] if number else []
+        if self.maker.max_tokens:
+            line += ["--max-tokens", self.maker.max_tokens]
+        return line + (["--think", self.maker.think] if self.maker.think else [])
 
     def claude(self, own_claude_md):
         """Claude Code's line, run in the copy. own_claude_md: the words of the tree's CLAUDE.md, which --restricted does not

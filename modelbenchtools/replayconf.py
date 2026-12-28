@@ -14,7 +14,7 @@ from modelbenchtools.settings import _parse, _refuse
 CODER, CLAUDE = "coder", "claude"
 # By kind: what each maker needs of its own (KEY_NAME) and may have; what a replay with such a maker needs and may have.
 OF_A_MAKER = {CODER: ("SERVICE", "LIMIT"), CLAUDE: ("MODEL", "EFFORT", "CALL_USD")}
-MAY_HAVE = {CODER: ("SAMPLING",), CLAUDE: ()}
+MAY_HAVE = {CODER: ("SAMPLING", "THINK", "MAX_TOKENS"), CLAUDE: ()}
 OF_A_KIND = {CODER: ("LMT_CODE", "LMT_PROFILES", "CARD_SECONDS_CEILING"), CLAUDE: ("USD_CEILING",)}
 KIND_MAY_HAVE = {CODER: (), CLAUDE: ("CLAUDE",)}
 
@@ -24,17 +24,21 @@ _LIMIT = re.compile(r"[1-9][0-9]*[smh]")
 _SECONDS = {"s": 1, "m": 60, "h": 3600}
 _USD = re.compile(r"[0-9]+(\.[0-9]+)?")
 _SAMPLING = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.+", re.DOTALL)
+_TOKENS = re.compile(r"[1-9][0-9]*")
 
 
 @dataclass
 class Maker:
-    """A coder has a service, a limit and sampling; a Claude a model, an effort and the most one call may cost."""
+    """A coder has a service, a limit, sampling and perhaps thinking and room; a Claude a model, an effort and the most one
+    call may cost. think and max_tokens are empty where lmt-code is to use its own."""
 
     name: str
     kind: str
     service: str = ""
     limit: str = ""
     sampling: list[str] = field(default_factory=list)
+    think: str = ""
+    max_tokens: str = ""
     model: str = ""
     effort: str = ""
     call_usd: str = ""
@@ -121,7 +125,12 @@ def _coder(path, name, values):
         sampling = [""]
     if not all(_SAMPLING.fullmatch(word) for word in sampling):
         _refuse(path, f"SAMPLING_{name} must be NAME=VALUE words, such as temperature=0.6")
-    return Maker(name, CODER, service=service, limit=limit, sampling=sampling)
+    think, room = values.get(f"THINK_{name}"), values.get(f"MAX_TOKENS_{name}")
+    if think not in (None, "on", "off"):
+        _refuse(path, f"THINK_{name} must be on or off")
+    if room is not None and not _TOKENS.fullmatch(room):
+        _refuse(path, f"MAX_TOKENS_{name} must be a whole number of tokens, at least 1")
+    return Maker(name, CODER, service=service, limit=limit, sampling=sampling, think=think or "", max_tokens=room or "")
 
 
 def _claude(path, name, values):

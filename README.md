@@ -1176,6 +1176,8 @@ USD_CEILING=5
 | `KIND_NAME` | `coder` or `claude` |
 | `SERVICE_NAME`, `LIMIT_NAME` | a coder's card service, and the card's time limit for one job (`9m`) |
 | `SAMPLING_NAME` | may be left out: a coder's sampling, `temperature=0.6 top_p=0.9` |
+| `THINK_NAME` | may be left out: `on` or `off`, a coder asked with thinking or without, the first answer and every mend (without the key, `lmt-code`'s own: off) |
+| `MAX_TOKENS_NAME` | may be left out: the room a coder's answer has, thinking included (without the key, `lmt-code`'s own: 16000) |
 | `MODEL_NAME`, `EFFORT_NAME`, `CALL_USD_NAME` | a Claude's model and effort, and the most one call may cost, in US dollars |
 | `LMT_CODE`, `LMT_PROFILES` | with a coder: `lmt-code`, in a git checkout, and its profiles file |
 | `CARD_SECONDS_CEILING`, `USD_CEILING` | the most the whole replay may use: with a coder, the card's seconds; with a claude, US dollars |
@@ -1302,7 +1304,7 @@ jam-jars: flash, small
   is counted in no difference.
 - The form (lint, long lines, long functions) is said apart, for tasks that ask for it. The totals are also the calls that gave no answer, the seconds to the answers and of waiting for the
   card, the card's seconds and the US dollars (with calls that were cut, at their cap), `replay`'s own seconds, and the tokens by kind. A `-` is something that maker does not have.
-- With a coder it also says how each was asked (a round together, and at most how many at once), and the releases on the server when the coders were asked, with the answer from which on they were others.
+- With a coder it also says how each was asked (a round together, and at most how many at once; with thinking or without, and the room where one was set), and the releases on the server when the coders were asked, with the answer from which on they were others.
 - It counts and gives no verdict. `--json` has all of it, and every step's line as it was kept.
 
 **`replay diffs WORK`** writes each maker's last marked answer as `WORK/diffs/TASK/MAKER/answer.diff`, a diff against the task's tree that `patch -p1` takes, and makes `WORK/diffs/` anew
@@ -1837,6 +1839,9 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 25 December 2026, `round` with `claude`: **two relays could answer one attempt, and each turn was then paid for twice** (round stopped by a TERM and run again, or typed twice). One run at a time now works in a WORK folder, round ends its relay when
   it is asked to end, and a relay counts every cost in its log. round also says at once when its relay ends, and begins it again after a lost connection. Claude's last answer is kept, and a question that comes again word for word is answered from there; a request the attempt gave up on is not asked. `round --dry-run` tries the relay too, so with `claude` it needs the key. `attempt-report` says that it is not for a blind marker.
   The time in which nobody answered is taken off the attempt's clock (**on the server from the next release installed there**; until then it counts against MINUTES, as before). `LIMIT` over 24 hours is refused with the settings.
+- 28 December 2026, `replay`: **a coder can be asked with thinking on** (`THINK_NAME=on` in `replay.conf`, `off` to say the
+  opposite) **and with more room** (`MAX_TOKENS_NAME=32000`). `replay table` says for each coder how it was asked. `replay`'s own
+  files have changed, so a replay begun before cannot go on (exit 28).
 
 ## Contributing
 

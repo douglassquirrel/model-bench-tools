@@ -162,6 +162,17 @@ def _asked_together(found):
     return said
 
 
+def _thinking(found, coders):
+    """{coder: "on" or "off"} as the replay's settings asked it; lmt-code's own, without the key, is off."""
+    return {maker: found.began["settings"].get(f"THINK_{maker}", "off") for maker in coders}
+
+
+def _room(found, coders):
+    """{coder: the tokens an answer was given room for, or None where it was lmt-code's own}."""
+    settings = found.began["settings"]
+    return {maker: int(settings[f"MAX_TOKENS_{maker}"]) if f"MAX_TOKENS_{maker}" in settings else None for maker in coders}
+
+
 def _servers(found):
     """The releases on the server as each coder's answer was asked for, one entry for each time they are not those before: from which answer on."""
     said = []
@@ -174,11 +185,13 @@ def _servers(found):
 def as_json(found):
     """All there is to say, with every step's line as it was kept."""
     money, card = Money(found.work), card_seconds(found.work)
+    together = _asked_together(found)
     return {
         "began": found.began.get("began"), "settings": found.began["settings"], "releases": found.began.get("releases"),
         "tasks": {task: {maker: {"result": one.result, "last_marked": one.last_marked, "answers": one.answers}
                          for maker, one in makers.items()} for task, makers in found.told.items()},
-        "asked in blocks": found.in_blocks, "asked together": _asked_together(found), "server": _servers(found),
+        "asked in blocks": found.in_blocks, "asked together": together, "thinking": _thinking(found, together),
+        "max tokens": _room(found, together), "server": _servers(found),
         "totals": {maker: _totals(found, maker, money, card) for maker in found.makers}, "differences": _differences(found),
         "same": {task: same for task in found.tasks for same in [found.same(task)] if same}}
 
@@ -230,9 +243,15 @@ def _suites_that_did_not_end(found):
 
 
 def _how_asked(said):
-    """Lines on how each coder was asked."""
-    return [f"{maker}: " + (f"the answers of a round together, at most {most} at once; the seconds to an answer hold its wait behind the others\n"
-                            if most else "one answer after another\n") for maker, most in said.items()]
+    """Lines on how each coder was asked, from as_json's answers."""
+    lines = []
+    for maker, most in said["asked together"].items():
+        room = said["max tokens"][maker]
+        lines.append(f"{maker}: " + (f"the answers of a round together, at most {most} at once; the seconds to an answer hold its wait behind "
+                                     "the others\n" if most else "one answer after another\n"))
+        lines.append(f"{maker}: with{'' if said['thinking'][maker] == 'on' else 'out'} thinking"
+                     + (f", at most {room} tokens an answer\n" if room else "\n"))
+    return lines
 
 
 def _on_the_server(said):
@@ -259,7 +278,7 @@ def for_a_person(found):
     if found.in_blocks:
         parts.append(f"Asked in blocks, of the coders: {', '.join(found.in_blocks)}\n")
     if said["asked together"]:
-        parts.append("How the coders were asked:\n" + "".join(_how_asked(said["asked together"])))
+        parts.append("How the coders were asked:\n" + "".join(_how_asked(said)))
     if said["server"]:
         parts.append("The releases on the server when the coders were asked:\n" + "".join(_on_the_server(said["server"])))
     forms = [f"{task}, {maker}: {form_line(one.marked['form'])}\n" for task, each in found.told.items() for maker, one in each.items()
