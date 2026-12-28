@@ -39,6 +39,9 @@ done"""
 WRITER = 'cat > "$1.tmp" && [ $(wc -c < "$1.tmp") -eq "$2" ] && mv "$1.tmp" "$1"'
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 _FAILURES = 6
+# server-run's own refusals (its settings, host key, key or log; a private drive open on the server), which waiting does not mend. Every
+# other exit is tried again: 255 the connection, 126 its time limit, and the command's own, as a written answer that arrived short.
+_REFUSALS = (*range(120, 126), 223)
 
 
 class RelayError(Exception):
@@ -210,6 +213,9 @@ class _Relay:
             if done.returncode == 0:
                 return done.stdout
             said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
+            if done.returncode in _REFUSALS:
+                raise RelayError(f"server-run refused (exit {done.returncode}: {said}); waiting does not mend that, so the relay "
+                                 "stopped. Mend what it says, then run it again: the attempt waits, and asks again.", 22)
             if tried < _FAILURES:
                 self.sleep(30)
         raise RelayError(f"server-run failed {_FAILURES} times in a row (exit {done.returncode}: "
@@ -263,7 +269,12 @@ def _ask(a, clock, prices, key, body, k, spent, kept):
         return {"error": str(error), "seconds": round(clock() - started, 1)}, 0
     seconds = round(clock() - started, 1)
     text, reasoning, usage, finish = claude.answer(reply)
-    cost = claude.cost(usage, prices)
+    try:
+        cost = claude.cost(usage, prices)
+    except claude.ClaudeError as error:
+        _log(a.log, event="error", request=int(k), error=str(error))
+        raise RelayError(f"{error}. This turn was paid for and is not in the cost on record, so the relay stopped; do not run it "
+                         "again until that is mended.", 5) from None
     spent += cost
     answer = {"text": text, "reasoning": reasoning, "usage": usage, "finish": finish, "seconds": seconds}
     # Both or neither: an answer that is kept is one whose cost is on record.

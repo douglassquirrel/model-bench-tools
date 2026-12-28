@@ -48,6 +48,11 @@ def answer(reply):
 
 def cost(usage, prices):
     """The turn's cost in USD, from its usage and the model's prices."""
+    for name in ("input_tokens", "output_tokens"):
+        if not isinstance(usage.get(name), (int, float)) or isinstance(usage.get(name), bool):
+            raise ClaudeError("the answer's usage does not give input_tokens and output_tokens as numbers, so what it cost "
+                              f"cannot be known: it gave {json.dumps(usage, sort_keys=True)}")
+
     def tokens(name):
         value = usage.get(name)
         return value if isinstance(value, (int, float)) else 0

@@ -99,7 +99,7 @@ def test_the_sandbox_is_run_with_the_replaced_harnesss_arguments(setup):
     model = Model(["<run>echo hi</run>", "<done/>"])
     assert main(arguments(setup), ask=model, clock=Clock(), sleep=None) == 0
     work = str(setup / "work")
-    assert (setup / "bwrap.log").read_text().splitlines() == ["--- run",
+    assert commands_run(setup) == [[
         "--unshare-all", "--die-with-parent", "--new-session", "--uid", "65534", "--gid", "65534",
         "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
         "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
@@ -108,7 +108,15 @@ def test_the_sandbox_is_run_with_the_replaced_harnesss_arguments(setup):
         "/work", "--chdir", "/work", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
         "--setenv", "HOME", "/tmp", "--setenv", "LANG", "C.UTF-8",
         "--setenv", "PYTHONDONTWRITEBYTECODE", "1", "bash", "-c",
-        "ulimit -v 4000000; ulimit -u 400 2>/dev/null; echo hi"]
+        "ulimit -v 4000000; ulimit -u 400 2>/dev/null; echo hi"]]
+
+
+def commands_run(tmp_path):
+    """The arguments of each bwrap run after the one that asks whether the sandbox can be made."""
+    runs = [run.strip("\n").split("\n") for run in (tmp_path / "bwrap.log").read_text().split("--- run\n")[1:]]
+    assert runs[0][-1].endswith("; true")
+    return runs[1:]
+
 
 
 def results(tmp_path):
@@ -132,7 +140,7 @@ def test_an_empty_command_is_never_run(setup):
     assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
     assert results(setup) == [("[nothing was run: no command was found in your run block. "
                                "Write it as <run>the command</run>.]")]
-    assert not (setup / "bwrap.log").exists()
+    assert commands_run(setup) == []
 
 
 @pytest.mark.parametrize("path", ["../escape.txt", "/tmp/escape.txt", "sub/../../escape.txt"])
@@ -292,7 +300,7 @@ def test_given_files_are_bound_read_only_in_the_sandbox(setup, given):
     model = Model(["<run>true</run>", "<done/>"])
     assert main(arguments(setup, "--given", str(given)), ask=model, clock=Clock(0.0),
                 sleep=None) == 0
-    line = (setup / "bwrap.log").read_text().splitlines()
+    line, = commands_run(setup)
     work = str(setup / "work")
     at = line.index("/work")
     assert line[at + 1:at + 7] == ["--ro-bind", f"{work}/standin", "/work/standin",
@@ -852,7 +860,6 @@ def test_the_log_says_that_the_model_is_told_of_a_cut(setup):
     assert events(setup)[3]["event"] == "resume" and events(setup)[3]["tells_of_a_cut"] is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sandbox_that_cannot_be_made_is_refused_before_the_first_turn(setup, monkeypatch, capsys):
     monkeypatch.setenv("BWRAP_STUB_REFUSES", "bwrap: setting up uid map: Permission denied")
     model = Model(["<run>echo hi</run>", "<done/>"])

@@ -581,7 +581,6 @@ def test_a_request_the_attempt_gave_up_on_is_never_asked_once_a_newer_one_is_ans
 # --- Request 110 (gardener): what mending cannot be waited for, and a usage that cannot be read ----------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", [120, 124, 125, 223])
 def test_what_server_run_refuses_ends_the_relay_at_once(bench, api, capsys, code):
     address, got, _, _ = api
@@ -602,7 +601,6 @@ def test_server_runs_own_time_limit_is_tried_again(bench, api):
     assert waited == [30] * 5
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("usage", [{}, {"input_tokens": 7, "completion_tokens": 3}, {"input_tokens": "7", "output_tokens": 3},
                                    {"input_tokens": True, "output_tokens": 3}])
 def test_an_answer_whose_cost_cannot_be_known_stops_the_relay(bench, api, capsys, usage):

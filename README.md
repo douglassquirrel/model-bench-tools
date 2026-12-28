@@ -1412,7 +1412,7 @@ Every failure is one line on stderr starting `exam:`, saying what happened and w
 | 0 | the attempt ran and ended: the log's last event says `why`: `done`, `turns` or `minutes` (a limit), `stuck`, or `stopped` (by the relay) | read the log; after `stopped`, `--resume` |
 | 2 | bad arguments or settings: a setting missing or unknown, a limit below its least, an endpoint that is not `http://` or `https://`, a task that is missing or not UTF-8, a `--window` too small for an answer and 4,000 tokens, a `--given` or `--start-from` that is not a folder, or a given folder holding anything but plain files | fix what the message names |
 | 3 | the folder is not empty or the log is there already (without `--resume`); with `--resume`, no log to carry on from | give a new folder and log, or `--resume` |
-| 5 | `BWRAP` is not a program that can be run | run on virtual Miao, where it is `/usr/bin/bwrap` |
+| 5 | `BWRAP` is not a program that can be run, or cannot make the sandbox (asked once, with `true`, before the first turn; bubblewrap's own words are given and nothing is asked of the model) | run on virtual Miao, where it is `/usr/bin/bwrap`; mend bubblewrap on that server |
 | 6 | the model did not answer six times in a row, or the last times it was asked before a limit; the log's end says `gave up` | check that the model is served, then `--resume` |
 
 `attempt-report`'s failures are one line on stderr starting `attempt-report:`.
@@ -1452,6 +1452,8 @@ again with the same arguments: it carries on from where it got.
 | 2 | bad arguments: `--budget` not more than 0, `--prices` not four numbers, no prices known for the model, `--log` a folder or one that cannot be written, the machine settings refused | fix what the message names |
 | 4 | `--log` holds a line that is not the relay's | give its own log, or a new file |
 | 5 | `ANTHROPIC_API_KEY` is not set | run it through the key's secret set (`secrets run anthropic --need ANTHROPIC_API_KEY -- ...`) |
+| 5 | an answer's `usage` does not give `input_tokens` and `output_tokens` as numbers, so its cost cannot be known | do not run it again until that is mended: the turn was paid for |
+| 22 | `server-run` refused (exit 120 to 125, or 223: its settings, key or log, or a private drive open on the server); waiting does not mend it | mend what it says, then run it again |
 | 20 | server-tools' `server-run` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 23 | `server-run` failed six times in a row | run it again when virtual Miao can be reached: the attempt waits, and asks again |
 | 32 | another `claude-relay` is at work with this log | wait until it ends, or stop it (`pgrep -fl claude-relay` shows it) |
@@ -1849,6 +1851,9 @@ server, and a Claude asked what it had said none. It names five plugins built in
   the server.** Only plain files are brought home, closed folders are opened, and of two names that differ only in
   capitals one is brought (a name in `FILES` first); what is left is named, and goes with the round's folder. `round`
   now also uses server-tools' `server-run`.
+- 28 December 2026, `attempt`, `claude-relay`: **a sandbox that cannot be made is refused before the first turn**
+  (`attempt`, exit 5: it reaches a server with the next install); **the relay ends at once on what `server-run`
+  refuses** (exit 22; `round` does not begin it again); **an answer whose cost cannot be known stops the relay** (exit 5).
 
 ## Contributing
 

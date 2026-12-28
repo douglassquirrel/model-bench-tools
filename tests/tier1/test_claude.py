@@ -81,7 +81,6 @@ def test_a_cache_count_that_is_missing_costs_nothing():
                        claude.PRICES["claude-opus-5-5"]) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("usage", [{}, {"output_tokens": 3}, {"input_tokens": 7, "output_tokens": None}])
 def test_a_usage_without_what_was_read_or_written_is_refused_not_counted_as_nothing(usage):
     with pytest.raises(claude.ClaudeError, match="input_tokens and output_tokens"):

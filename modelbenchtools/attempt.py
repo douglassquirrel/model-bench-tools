@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -339,7 +340,7 @@ class _Run:
             raise ValueError(path + " is there and is not an ordinary file: remove it, or use another name")
         return real
 
-    def sandbox(self, command):
+    def sandbox_line(self, command, folder, given):
         path = (self.settings["CHECKERS"] + ":" if self.a.checkers else "") + "/usr/bin:/bin"
         line = [self.settings["BWRAP"], "--unshare-all", "--die-with-parent", "--new-session",
                 "--uid", "65534", "--gid", "65534", "--ro-bind", "/usr", "/usr",
@@ -347,13 +348,30 @@ class _Run:
                 "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
                 "--ro-bind", "/etc/alternatives", "/etc/alternatives",
                 "--ro-bind", "/etc/passwd", "/etc/passwd", "--proc", "/proc", "--dev", "/dev",
-                "--tmpfs", "/tmp", "--bind", self.folder, "/work",
-                *[word for name in self.given for word in (
-                    "--ro-bind", os.path.join(self.folder, name), "/work/" + name)],
+                "--tmpfs", "/tmp", "--bind", folder, "/work",
+                *[word for name in given for word in (
+                    "--ro-bind", os.path.join(folder, name), "/work/" + name)],
                 "--chdir", "/work",
                 "--clearenv", "--setenv", "PATH", path, "--setenv", "HOME", "/tmp",
                 "--setenv", "LANG", "C.UTF-8", "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
                 "bash", "-c", "ulimit -v 4000000; ulimit -u 400 2>/dev/null; " + command]
+        return line
+
+    def check_sandbox(self):
+        """Once, before the first turn: a sandbox that cannot be made would look to the model like its own command's failure."""
+        with tempfile.TemporaryDirectory() as empty:
+            try:
+                done = subprocess.run(self.sandbox_line("true", empty, ()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, timeout=60, check=False)
+                code, said = done.returncode, done.stdout.decode("utf-8", "replace").strip()[-300:]
+            except subprocess.TimeoutExpired:
+                code, said = 124, "nothing came in 60 seconds"
+        if code:
+            raise AttemptError(f"the sandbox cannot be made: {self.settings['BWRAP']} ran nothing (exit {code}: {said}). Nothing was "
+                               "asked of the model: mend bubblewrap on this server, then run again.", 5)
+
+    def sandbox(self, command):
+        line = self.sandbox_line(command, self.folder, self.given)
         seconds = self.a.command_seconds
         try:
             done = subprocess.run(line, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -483,6 +501,7 @@ class _Run:
         rules = talk.rules_text(self.settings["PYTHON_SAID"], a.command_seconds,
                                 bool(a.start_from), bool(a.given), a.turns, a.minutes)
         messages = [{"role": "system", "content": rules}, {"role": "user", "content": task}]
+        self.check_sandbox()
         self.prepare()
         turn = 0
         if a.resume:

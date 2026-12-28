@@ -939,7 +939,7 @@ def the_real_log(tmp_path, answers, **changes):
 
     here = tmp_path / "a real attempt"
     here.mkdir()
-    (here / "attempt.conf").write_text(f"BWRAP=/bin/sh\nCHECKERS={here}\nPYTHON_SAID=3.14\n", encoding="utf-8")
+    (here / "attempt.conf").write_text(f"BWRAP=/usr/bin/true\nCHECKERS={here}\nPYTHON_SAID=3.14\n", encoding="utf-8")
     (here / "task.md").write_text("# Task\n", encoding="utf-8")
     attempt(["--settings", str(here / "attempt.conf"), "--task", str(here / "task.md"), "--dir", str(here / "work"), "--log",
              str(here / "log.jsonl"), "--model", "invented/beta", "--endpoint", "http://127.0.0.1:1/v1", "--think", "off"],
