@@ -850,3 +850,15 @@ def test_the_log_says_that_the_model_is_told_of_a_cut(setup):
     interrupted(setup)
     assert main(arguments(setup, "--resume"), ask=Model(["<done/>"]), clock=Clock(0.0), sleep=None) == 0
     assert events(setup)[3]["event"] == "resume" and events(setup)[3]["tells_of_a_cut"] is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_sandbox_that_cannot_be_made_is_refused_before_the_first_turn(setup, monkeypatch, capsys):
+    monkeypatch.setenv("BWRAP_STUB_REFUSES", "bwrap: setting up uid map: Permission denied")
+    model = Model(["<run>echo hi</run>", "<done/>"])
+    assert main(arguments(setup), ask=model, clock=Clock(), sleep=None) == 5
+    assert model.sent == []
+    assert not (setup / "log.jsonl").exists() and not (setup / "work").exists()
+    assert capsys.readouterr().err == (
+        f"attempt: the sandbox cannot be made: {setup / 'bin' / 'bwrap'} ran nothing (exit 1: bwrap: setting up uid map: "
+        "Permission denied). Nothing was asked of the model: mend bubblewrap on this server, then run again.\n")

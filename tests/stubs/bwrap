@@ -7,6 +7,8 @@
 log=${BWRAP_STUB_LOG:?BWRAP_STUB_LOG is not set}
 echo "--- run" >> "$log"
 for word in "$@"; do printf '%s\n' "$word" >> "$log"; done
+# As the real one where it cannot make the sandbox: it says why, runs nothing and ends with an exit that is not 0.
+if [ -n "${BWRAP_STUB_REFUSES:-}" ]; then echo "$BWRAP_STUB_REFUSES" >&2; exit 1; fi
 work= path=/usr/bin:/bin
 while [ $# -gt 0 ]; do
   case $1 in

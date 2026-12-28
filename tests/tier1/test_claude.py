@@ -76,6 +76,13 @@ def test_a_turns_cost_counts_reading_writing_and_the_cache_at_the_models_prices(
                        claude.PRICES["claude-opus-5-5"]) == pytest.approx(0.018)
 
 
-def test_a_usage_missing_a_count_costs_nothing_for_it():
-    assert claude.cost({}, claude.PRICES["claude-opus-5-5"]) == 0
-    assert claude.cost({"output_tokens": None}, claude.PRICES["claude-opus-5-5"]) == 0
+def test_a_cache_count_that_is_missing_costs_nothing():
+    assert claude.cost({"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": None},
+                       claude.PRICES["claude-opus-5-5"]) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("usage", [{}, {"output_tokens": 3}, {"input_tokens": 7, "output_tokens": None}])
+def test_a_usage_without_what_was_read_or_written_is_refused_not_counted_as_nothing(usage):
+    with pytest.raises(claude.ClaudeError, match="input_tokens and output_tokens"):
+        claude.cost(usage, claude.PRICES["claude-opus-5-5"])

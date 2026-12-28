@@ -576,3 +576,40 @@ def test_a_request_the_attempt_gave_up_on_is_never_asked_once_a_newer_one_is_ans
     for name in ("request-1.json", "request-2.json", "answer-2.json"):
         (tmp_path / name).write_text("{}", encoding="utf-8")
     assert wait(tmp_path) == "waiting\n"
+
+
+# --- Request 110 (gardener): what mending cannot be waited for, and a usage that cannot be read ----------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("code", [120, 124, 125, 223])
+def test_what_server_run_refuses_ends_the_relay_at_once(bench, api, capsys, code):
+    address, got, _, _ = api
+    (bench / "stub" / "server-run-exit").write_text(f"{code}\n")
+    waited = []
+    assert main(arguments(bench, address), clock=ticks(), sleep=waited.append) == 22
+    assert waited == [] and got == []
+    assert capsys.readouterr().err == (
+        f"claude-relay: server-run refused (exit {code}: server-run: the stand-in was told to refuse); waiting does not mend "
+        "that, so the relay stopped. Mend what it says, then run it again: the attempt waits, and asks again.\n")
+
+
+def test_server_runs_own_time_limit_is_tried_again(bench, api):
+    address, _, _, _ = api
+    (bench / "stub" / "server-run-exit").write_text("126\n")
+    waited = []
+    assert main(arguments(bench, address), clock=ticks(), sleep=waited.append) == 23
+    assert waited == [30] * 5
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("usage", [{}, {"input_tokens": 7, "completion_tokens": 3}, {"input_tokens": "7", "output_tokens": 3},
+                                   {"input_tokens": True, "output_tokens": 3}])
+def test_an_answer_whose_cost_cannot_be_known_stops_the_relay(bench, api, capsys, usage):
+    address, got, replies, _ = api
+    put(bench, 1)
+    replies.append({**reply("<done/>"), "usage": usage})
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 5
+    said = capsys.readouterr().err
+    assert "input_tokens and output_tokens" in said and json.dumps(usage, sort_keys=True) in said
+    assert len(got) == 1
