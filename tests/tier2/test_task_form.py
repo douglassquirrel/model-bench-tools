@@ -190,3 +190,15 @@ def test_ruff_is_told_to_keep_its_cache_out_of_the_tree_which_it_cannot_write_in
     said = (results(folder) / "form-lint.txt").read_text(encoding="utf-8").strip()
     cache, _, place = said[len("cache:"):].partition(" tmp:")
     assert cache == place + "/ruff-cache"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_linters_output_that_was_cut_is_not_counted(folder, sandbox, monkeypatch, capsys):
+    from modelbenchtools import scratch
+
+    monkeypatch.setattr(scratch, "RAW_FIRST", 60)
+    monkeypatch.setattr(scratch, "RAW_LAST", 20)
+    assert run(folder, sandbox) == 0
+    words = "printed more than exam keeps, so its findings cannot be counted (see form-lint.txt)"
+    assert form(folder)["lint"]["problem"] == words and form(folder)["lint"]["findings"] is None
+    assert f"A form: lint {words}; " in capsys.readouterr().out

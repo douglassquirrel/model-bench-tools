@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import pytest
 from conftest import (
     GREET,
     KEPT_BACK,
@@ -279,3 +280,66 @@ def test_an_attempt_that_loads_every_file_needs_no_proof(set_test, sandbox, tmp_
     capsys.readouterr()
     assert run(set_test, sandbox, "A") == 0
     assert "A kept-back tests: 2 passed, 0 failed, 0 errors, 0 skipped, 0 unsteady\n" in capsys.readouterr().out
+
+
+# --- what a model's code can reach, and what it prints (Request 147, points 1 and 5) ---
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_left_in_a_closed_folder_opens_nothing_outside(set_test, sandbox, tmp_path, capsys):
+    theirs = tmp_path / "theirs.txt"
+    theirs.write_text("invented\n")
+    os.chmod(theirs, 0o600)
+    links = own("folder = os.path.join(os.getcwd(), 'shut')\n"
+                "os.mkdir(folder)\n"
+                f"os.symlink({str(theirs)!r}, os.path.join(folder, 'link'))\n"
+                "os.chmod(folder, 0o555)")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": links})
+    assert run(set_test, sandbox, "A") == 0
+    assert os.stat(theirs).st_mode & 0o777 == 0o600
+    assert "A own tests: 1 passed, 0 failed" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_a_test_closed_altogether_costs_nothing_of_the_marking(set_test, sandbox, tmp_path, capsys):
+    shuts = own("folder = os.path.join(os.getcwd(), 'shut', 'inner')\n"
+                "os.makedirs(folder)\n"
+                "os.chmod(folder, 0)\n"
+                "os.chmod(os.path.dirname(folder), 0)")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": shuts})
+    assert run(set_test, sandbox, "A") == 0
+    assert "A own tests: 1 passed, 0 failed" in capsys.readouterr().out
+    for call in sandbox_calls(sandbox):
+        assert not os.path.lexists(call[call.index("-D") + 1][len("SCRATCH="):])
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_raw_file_keeps_the_two_ends_of_what_was_printed_and_says_so(set_test, sandbox, tmp_path, monkeypatch, capsys):
+    from modelbenchtools import scratch
+
+    monkeypatch.setattr(scratch, "RAW_FIRST", 1000)
+    monkeypatch.setattr(scratch, "RAW_LAST", 2000)
+    prints = own("os.write(1, b'begun ' + b'x' * 300000 + b' ended')")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": prints})
+    assert run(set_test, sandbox, "A") == 0
+    assert "A own tests: 1 passed, 0 failed" in capsys.readouterr().out
+    raw = (set_test / "results" / "A" / STAMP / "own-1.txt").read_text()
+    first, said, last = raw.split("\n[... ")[0], raw.split("\n[... ")[1].split(" ...]\n")[0], raw.split(" ...]\n")[1]
+    assert first.startswith("begun xxx") and len(first) == 1000
+    assert len(last) == 2000 and "x ended" in last and last.endswith("OK\n")
+    count = int(said.split()[0])
+    assert said == f"{count} bytes left out: exam keeps the first 1000 and the last 2000 bytes of what a command prints"
+    assert 297000 < count < 298000
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_program_that_prints_without_end_is_held_to_its_time_and_the_file_to_its_size(set_test, sandbox, tmp_path, monkeypatch, capsys):
+    from modelbenchtools import scratch
+
+    monkeypatch.setattr(scratch, "RAW_FIRST", 1000)
+    monkeypatch.setattr(scratch, "RAW_LAST", 2000)
+    set_setting(set_test, "TIME_LIMIT", "3")
+    endless = own("while True:\n    os.write(1, b'x' * 60000)")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": endless})
+    assert run(set_test, sandbox, "A") == 5
+    assert "A own tests: hung in run 1 (over 3 seconds)" in capsys.readouterr().out
+    assert 3000 < os.path.getsize(set_test / "results" / "A" / STAMP / "own-1.txt") < 3200

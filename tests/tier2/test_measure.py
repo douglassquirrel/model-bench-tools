@@ -310,3 +310,16 @@ def test_a_vulture_that_failed_is_not_said_to_have_found_nothing(set_test, sandb
     _folder, summary = results(set_test)
     assert summary["vulture"]["unreadable"] == reason and summary["vulture"]["raw"] == "vulture.txt"
     assert f"A vulture: output unreadable ({reason}); see vulture.txt" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_tools_output_that_was_cut_is_unreadable_and_never_counted(set_test, sandbox, tools, tmp_path, monkeypatch):
+    from modelbenchtools import scratch
+
+    monkeypatch.setattr(scratch, "RAW_FIRST", 20)
+    monkeypatch.setattr(scratch, "RAW_LAST", 20)
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET.replace("hello, ", "hello, " + "o" * 60)})
+    measure(set_test, sandbox, "A")
+    summary = results(set_test)[1]
+    assert summary["vulture"] == {"unreadable": "it printed more than exam keeps", "exit": 3, "raw": "vulture.txt"}
+    assert summary["help"] == {"unreadable": "it printed more than exam keeps", "exit": 0, "raw": "help.txt"}

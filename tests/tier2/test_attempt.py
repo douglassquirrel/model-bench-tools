@@ -4,6 +4,7 @@ model answering from a script (PLAN.md, "Step 2", attempt). Tasks and files are 
 import json
 import os
 import signal
+import tracemalloc
 
 import pytest
 
@@ -879,3 +880,25 @@ def test_the_log_holds_every_word_that_was_sent_so_a_resumed_attempt_asks_the_sa
     answered, came = [event for event in events(setup) if event["event"] in ("answer", "results")][:2]
     assert sent[-2]["content"] == answered["text"]
     assert sent[-1]["content"] == came["text"] + "\n\n" + came["left"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_command_that_prints_without_end_is_not_held_in_memory(setup):
+    model = Model(["<run>echo begun; yes</run>", "<done/>"])
+    tracemalloc.start()
+    try:
+        assert main(arguments(setup, "--command-seconds", "2"), ask=model, clock=Clock(0.0), sleep=None) == 0
+        most = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    said = results(setup)[0]
+    assert said.startswith("[ran: echo begun; yes]\nexit 124\nbegun\ny\ny\n") and said.endswith("\n[stopped after 2 s]")
+    left_out = int(said.split("[... ")[1].split(" characters left out ...]")[0])
+    assert left_out > 1_000_000 and most < 5_000_000
+
+
+@pytest.mark.parametrize("last", ["", "<run>true</run>"])
+def test_letters_of_more_than_one_byte_are_counted_and_cut_as_letters(setup, last):
+    model = Model(["<run>for n in $(seq 9000); do printf '\\303\\251'; done; printf '\\377'</run>" + last, "<done/>"])
+    assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert "exit 0\n" + "é" * 3000 + "\n[... 1001 characters left out ...]\n" + "é" * 4999 + "\ufffd" in results(setup)[0]
