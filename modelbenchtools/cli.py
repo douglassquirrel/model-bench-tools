@@ -8,6 +8,7 @@ import shlex
 import sys
 from datetime import datetime, timezone
 
+from modelbenchtools import scratch
 from modelbenchtools.about import about
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faultsverb import faults
@@ -211,7 +212,10 @@ def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None, 
     try:
         if system == "darwin" and not (sandbox_exec or bwrap):
             _refuse_an_attempt_on_macos(arguments)
-        return _all_said(_run_verb(arguments, now, lambda: choose(system, sandbox_exec, bwrap), home, rand))
+        scratch.left.clear()
+        code = _run_verb(arguments, now, lambda: choose(system, sandbox_exec, bwrap), home, rand)
+        # A folder left behind is told by the exit too, unless the run already has something worse to say.
+        return _all_said(code or (scratch.LEFT_BEHIND if scratch.left else 0))
     except ExamError as error:
         print(f"exam: {error.message}", file=sys.stderr)
         return _all_said(error.code)

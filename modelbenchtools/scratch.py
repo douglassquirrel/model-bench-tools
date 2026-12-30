@@ -7,9 +7,16 @@ import contextlib
 import os
 import shutil
 import stat
+import sys
 import tempfile
+import time
 
 from modelbenchtools.printed import Kept, run_reading
+
+# The scratch folders of this command that could not be removed (cli.main empties it and ends with LEFT_BEHIND if any).
+left = []
+LEFT_BEHIND = 7
+_TRIES = 5
 
 # Of what a command prints, the bytes kept in its raw file: the first and the last.
 RAW_FIRST = 8 * 1024 * 1024
@@ -21,6 +28,27 @@ def new_scratch():
     return os.path.realpath(tempfile.mkdtemp(prefix="exam-"))
 
 
+def _closed(info):
+    return stat.S_ISDIR(info.st_mode) and info.st_mode & stat.S_IRWXU != stat.S_IRWXU
+
+
+def _open_one(folder):
+    """A closed folder opened to us, and nothing that has taken its place meanwhile: something of a model's may still be dying."""
+    opened = stat.S_IRWXU
+    if hasattr(os, "O_PATH"):  # Linux: what is held here cannot be changed for a link
+        handle = os.open(folder, os.O_PATH | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(handle)
+            if _closed(info):
+                os.chmod(f"/proc/self/fd/{handle}", stat.S_IMODE(info.st_mode) | opened)
+        finally:
+            os.close(handle)
+    else:
+        info = os.lstat(folder)
+        if _closed(info):
+            os.chmod(folder, stat.S_IMODE(info.st_mode) | opened, follow_symlinks=False)
+
+
 def _open_folders(top):
     """Every folder made ours to empty: a model's code can close one. A link is passed over, since chmod would open what it leads to,
     which may be any file of this account; so is a file, which goes with its folder's leave and may have another name elsewhere."""
@@ -29,7 +57,7 @@ def _open_folders(top):
         folder = waiting.pop()
         # What cannot be opened is left to rmtree, which says so if it matters.
         with contextlib.suppress(OSError):
-            os.chmod(folder, stat.S_IMODE(os.lstat(folder).st_mode) | stat.S_IRWXU)
+            _open_one(folder)
             with os.scandir(folder) as found:
                 waiting += [entry.path for entry in found if entry.is_dir(follow_symlinks=False)]
 
@@ -41,6 +69,36 @@ def remove(path):
         shutil.rmtree(path)
     else:
         os.remove(path)
+
+
+def _pause(seconds):
+    time.sleep(seconds)
+
+
+def _clear(folder):
+    """A scratch folder removed, tried for a second: something of a model's may still be writing in it. One that will not go is
+    said and kept in left, and nothing is raised: what was done in it stands."""
+    for attempt in range(_TRIES):
+        try:
+            return remove(folder)
+        except (OSError, RecursionError) as error:  # RecursionError: folders very deep in one another
+            why = error
+        if attempt + 1 < _TRIES:
+            _pause(1 / _TRIES)
+    left.append(folder)
+    print(f"exam: a scratch folder could not be removed and is LEFT at {folder} ({why}). It may hold the kept-back tests: remove it "
+          "by hand. The results are kept.", file=sys.stderr)
+    return None
+
+
+@contextlib.contextmanager
+def scratch_folder():
+    """A new scratch folder for one run, removed at its end however it ends."""
+    folder = new_scratch()
+    try:
+        yield folder
+    finally:
+        _clear(folder)
 
 
 def copy_folder(source, target):

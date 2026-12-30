@@ -10,7 +10,7 @@ import sys
 from modelbenchtools.astmeasures import measure_source
 from modelbenchtools.receive import Refused
 from modelbenchtools.run import new_results_folder, verify_received
-from modelbenchtools.scratch import new_scratch, remove, sandboxed, was_cut
+from modelbenchtools.scratch import sandboxed, scratch_folder, was_cut
 from modelbenchtools.suites import (
     Suite,
     check_can_run,
@@ -163,8 +163,7 @@ def _coverage(measuring, program):
 
 def _help(measuring, program):
     settings = measuring.settings
-    scratch = new_scratch()
-    try:
+    with scratch_folder() as scratch:
         environment = environment_in(scratch, settings, measuring.test_folder)
         copy = os.path.join(scratch, settings.program)
         shutil.copyfile(program, copy)
@@ -179,8 +178,6 @@ def _help(measuring, program):
             return {"unreadable": _TOO_LONG, "exit": code, "raw": "help.txt"}
         with open(raw, encoding="utf-8", errors="replace") as handle:
             return help_summary(code, handle.read())
-    finally:
-        remove(scratch)
 
 
 def _branches(percent):
@@ -240,8 +237,7 @@ def _letter(test_folder, letter, settings, now, sandbox):
         text = handle.read()
     summary = {"kind": "measure", "letter": letter,
                "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "plain": measure_source(text)}
-    scratch = new_scratch()
-    try:
+    with scratch_folder() as scratch:
         measuring = Measuring(test_folder, settings, sandbox, results, scratch)
         name = settings.program + ".py"
         shutil.copyfile(program, os.path.join(measuring.lint, name))
@@ -250,8 +246,6 @@ def _letter(test_folder, letter, settings, now, sandbox):
         summary["coverage"] = _coverage(measuring, program)
         summary["help"] = _help(measuring, program)
         summary["where"] = where(sandbox, python, checkers(measuring))
-    finally:
-        remove(scratch)
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
     print("\n".join(_describe(letter, summary)))

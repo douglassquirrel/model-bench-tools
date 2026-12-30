@@ -18,7 +18,7 @@ from modelbenchtools.faults import read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.roundconf import RoundError, read_machine
 from modelbenchtools.run import find_proven, verify_received
-from modelbenchtools.scratch import copy_folder
+from modelbenchtools.scratch import LEFT_BEHIND, copy_folder
 from modelbenchtools.stopping import Stopped, running, stoppable, unstoppable
 
 VERBS = ("prove", "run", "faults", "measure", "clean")
@@ -279,7 +279,7 @@ class _Marking:
         if code == 255:
             raise ExamError(f"the connection to the server was lost while {verb} was going on there; nothing was "
                             "brought home. Run it again.", 26)
-        if code not in (0, 2, 3, 4, 5, 6):
+        if code not in (0, 2, 3, 4, 5, 6, LEFT_BEHIND):
             raise ExamError(f"{verb} did not end properly on the server (exit {code}): see any message above; "
                             "nothing was brought home.", 26)
         return code

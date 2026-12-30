@@ -184,7 +184,7 @@ def test_a_dry_run_sends_nothing(bench, capsys):
     assert bench.did() == ["about"]
 
 
-@pytest.mark.parametrize("name, value, code", [("exam-exit", "1", 26), ("exam-exit", "7", 26),
+@pytest.mark.parametrize("name, value, code", [("exam-exit", "1", 26), ("exam-exit", "8", 26),
                                                ("stop-me", "{pid} SIGTERM", 143),
                                                ("get-exit", "157", 24)])
 def test_whatever_happens_the_copy_is_removed(bench, capsys, name, value, code):

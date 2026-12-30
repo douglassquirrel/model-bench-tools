@@ -688,8 +688,9 @@ def test_stopped_when_all_that_came_home_is_of_an_answer_that_could_not_be_marke
     assert done(bench)[1:] == [("small", 0, "mark", "jam-jars")] and claude_runs(bench) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marking_that_left_a_scratch_folder_is_a_marking_like_any_other(bench, monkeypatch, capsys):
+    from modelbenchtools import replaymark
+
     real = replaymark.exam
 
     def left(words, now, home):

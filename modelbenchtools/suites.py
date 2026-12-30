@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from modelbenchtools.errors import ExamError
 from modelbenchtools.outcomes import combine, count
 from modelbenchtools.sandboxes import shown_on_linux
-from modelbenchtools.scratch import copy_folder, new_scratch, remove, sandboxed
+from modelbenchtools.scratch import copy_folder, sandboxed, scratch_folder
 
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
@@ -253,8 +253,7 @@ def run_once(suite, settings, test_folder, sandbox, raw_path, after=None):
     """One run: ("finished", outcomes, python), ("hung", None, python) or ("did not finish", None,
     python), python being the version it ran under, or None if it did not get so far. after, if
     given, is called with the scratch folder when the run finished, before it is removed."""
-    scratch = new_scratch()
-    try:
+    with scratch_folder() as scratch:
         work = os.path.join(scratch, "work")
         copy_folder(suite.tests_folder, work)
         names = settings.stand_ins + (settings.attempt_executables if suite.program_inside else [])
@@ -278,8 +277,6 @@ def run_once(suite, settings, test_folder, sandbox, raw_path, after=None):
         if after:
             after(scratch)
         return "finished", found, _python_said(about)
-    finally:
-        remove(scratch)
 
 
 def run_suite(suite, settings, test_folder, sandbox, results):

@@ -5,11 +5,12 @@ passing, and never told to a maker."""
 from __future__ import annotations
 
 import ast
+import contextlib
 import difflib
 import os
 import re
 
-from modelbenchtools.scratch import new_scratch, remove, sandboxed, was_cut
+from modelbenchtools.scratch import sandboxed, scratch_folder, was_cut
 from modelbenchtools.settings import _refuse
 from modelbenchtools.treerun import places, tree_with
 
@@ -108,16 +109,12 @@ def check_form(task):
 def _start(task, words, tree, sandbox, raw_path, writable=False):
     """(exit code or None when it hung, output). The tree is read only to it, unless it is the fixer's own copy: then it lies
     in the folder the sandbox lets it write in."""
-    scratch = os.path.dirname(tree) if writable else new_scratch()
-    try:
+    with contextlib.nullcontext(os.path.dirname(tree)) if writable else scratch_folder() as scratch:
         environment = places(task, scratch, task.tools_folder)
         # The tree is not its to write in, and ruff stops when it cannot make its cache.
         environment["RUFF_CACHE_DIR"] = os.path.join(environment["TMPDIR"], "ruff-cache")
         code = sandboxed([_program(task, words[0]), *words[1:]], tree, environment, scratch,
                          sandbox, task.time_limit, raw_path, read_only=[] if writable else [tree])
-    finally:
-        if not writable:
-            remove(scratch)
     return code, _read(raw_path) or ""
 
 

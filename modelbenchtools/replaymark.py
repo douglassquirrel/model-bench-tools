@@ -13,12 +13,12 @@ from modelbenchtools.cli import main
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replaycoder import can_be_mended
 from modelbenchtools.replayconf import CODER
-from modelbenchtools.scratch import copy_folder, remove
+from modelbenchtools.scratch import LEFT_BEHIND, copy_folder, remove
 from modelbenchtools.task import LEFT_OVERS
 from modelbenchtools.taskmark import FAULTS, NOT_MARKED, find_proof
 
 # exam's exits that brought results home: every run ended, or one of them did not, which the results say.
-MARKED = (0, 5)
+MARKED = (0, 5, LEFT_BEHIND)
 STILL_THERE, STOPPED = 27, (129, 130, 143)
 
 

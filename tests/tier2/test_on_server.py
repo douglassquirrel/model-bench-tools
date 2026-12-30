@@ -786,7 +786,6 @@ def test_run_is_sent_the_names_of_the_proven_tests_and_nothing_else_of_the_proof
     assert bench.results("prove") == [stamp] and len(bench.results()) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_that_left_a_scratch_folder_there_still_brings_its_results_home(bench, about, tmp_path, capsys):
     about()
     received(bench, tmp_path)

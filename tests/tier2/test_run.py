@@ -358,7 +358,6 @@ def will_not_go(tmp_path, monkeypatch):
     monkeypatch.setattr(scratch, "_pause", lambda _seconds: None, raising=False)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_letter_is_marked_and_kept_though_no_scratch_folder_will_go(set_test, sandbox, tmp_path, will_not_go, capsys):
     for letter in ("A", "B"):
         receive_attempt(main, set_test, tmp_path, letter, {"greet": GREET, "test_own.py": OWN_TESTS})

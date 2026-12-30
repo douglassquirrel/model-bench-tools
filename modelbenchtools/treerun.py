@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.outcomes import combine
-from modelbenchtools.scratch import new_scratch, remove, sandboxed
+from modelbenchtools.scratch import sandboxed, scratch_folder
 from modelbenchtools.suites import check_can_run
 from modelbenchtools.task import LEFT_OVERS
 
@@ -65,15 +65,12 @@ def _lay_over(source, names, tree):
 def tree_with(task, *layers):
     """A copy of the task's tree with each layer, (folder, names), laid over it, in a folder of its own, outside any
     run's scratch folder: the sandbox lets a program write only in that."""
-    base = new_scratch()
-    try:
+    with scratch_folder() as base:
         tree = os.path.join(base, "tree")
         shutil.copytree(task.tree, tree, symlinks=True, ignore=shutil.ignore_patterns(*LEFT_OVERS))
         for folder, names in layers:
             _lay_over(folder, names, tree)
         yield tree
-    finally:
-        remove(base)
 
 
 def places(task, scratch, *folders):
@@ -169,8 +166,7 @@ def read_run(records, tree, scratch="", round_folder=""):
 
 def run_tree(task, tree, sandbox, raw_path, files=()):
     """pytest once on tree: the task's whole suite, or only the files named."""
-    scratch = new_scratch()
-    try:
+    with scratch_folder() as scratch:
         outcomes = os.path.join(scratch, "outcomes.jsonl")
         command = [task.python, *task.command, "-p", "exam_recorder", f"--rootdir={tree}",
                    "--continue-on-collection-errors", *files]
@@ -178,8 +174,6 @@ def run_tree(task, tree, sandbox, raw_path, files=()):
                          raw_path, read_only=[tree])
         round_folder = os.environ.get("EXAM_ROUND", "")  # set by on-server; the temporary folder of a Mac is no run's own
         ran, end = read_run(_records(outcomes), tree, scratch, round_folder and os.path.realpath(round_folder))
-    finally:
-        remove(scratch)
     ran.raw, ran.files = os.path.basename(raw_path), tuple(files)
     if code is None:
         ran.problem, ran.detail = "hung", f"over {task.time_limit} seconds"
