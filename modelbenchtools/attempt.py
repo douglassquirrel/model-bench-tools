@@ -4,6 +4,8 @@ replaces exactly."""
 
 import argparse
 import difflib
+import errno
+import io
 import json
 import os
 import re
@@ -15,7 +17,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from modelbenchtools import talk
+from modelbenchtools import scratch, talk
 from modelbenchtools.attemptlog import GAVE_UP, STOPPED
 from modelbenchtools.blocks import read_blocks
 from modelbenchtools.errors import ExamError as AttemptError
@@ -307,8 +309,10 @@ class _Run:
             if os.path.islink(path) or not os.path.isfile(path):
                 changes[name] = "not an ordinary file"
                 continue
-            with open(path, "rb") as handle:
-                now = handle.read()
+            now = scratch.read_left(path)
+            if now is None:
+                changes[name] = "too big to compare, or closed to reading"
+                continue
             if now == was:
                 changes[name] = "unchanged"
                 continue
@@ -395,8 +399,14 @@ class _Run:
                 elif act[0] == "edit":
                     _, name, old, new = act
                     path = self.safe(name)
-                    with open(path, encoding="utf-8") as handle:
-                        text = handle.read()
+                    data = scratch.read_left(path)
+                    if data is None and os.path.exists(path):
+                        out.append(f"[edit of {name} not done: it cannot be read: over {scratch.MOST_READ} bytes, or closed to reading]")
+                        continue
+                    if data is None:
+                        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path)
+                    # Read as open() reads text: every kind of line end as one.
+                    text = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8").read()
                     if text.count(old) != 1:
                         out.append(f"[edit of {name} not done: the old text is there "
                                    f"{text.count(old)} times]")

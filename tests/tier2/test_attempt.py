@@ -903,7 +903,6 @@ def test_letters_of_more_than_one_byte_are_counted_and_cut_as_letters(setup, las
     assert "exit 0\n" + "é" * 3000 + "\n[... 1001 characters left out ...]\n" + "é" * 4999 + "\ufffd" in results(setup)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_s_file_too_big_to_hold_is_not_edited_or_compared(setup, earlier, monkeypatch):
     from modelbenchtools import scratch
 

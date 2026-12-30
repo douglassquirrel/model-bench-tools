@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from modelbenchtools.errors import ExamError
 from modelbenchtools.outcomes import combine, count
 from modelbenchtools.sandboxes import shown_on_linux
-from modelbenchtools.scratch import copy_folder, sandboxed, scratch_folder
+from modelbenchtools.scratch import copy_folder, read_left, sandboxed, scratch_folder
 
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
@@ -237,10 +237,10 @@ def warn_launcher(label, results):
 
 def _read_json(path):
     """What a run left at path, or None if it left nothing that can be read."""
+    data = read_left(path)
     try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, ValueError):
+        return None if data is None else json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
         return None
 
 

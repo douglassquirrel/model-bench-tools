@@ -17,6 +17,8 @@ from modelbenchtools.printed import Kept, run_reading
 left = []
 LEFT_BEHIND = 7
 _TRIES = 5
+# Of a file a model's code left, no more than this is read: the outcomes of thousands of tests are a few MiB.
+MOST_READ = 64 * 1024 * 1024
 
 # Of what a command prints, the bytes kept in its raw file: the first and the last.
 RAW_FIRST = 8 * 1024 * 1024
@@ -99,6 +101,23 @@ def scratch_folder():
         yield folder
     finally:
         _clear(folder)
+
+
+def read_left(path):
+    """The bytes of a file that a model's code could have put there, or None if it is not to be read: not there, not an ordinary
+    file, closed to us, or over MOST_READ. A link is not followed and a named pipe is not waited on."""
+    try:
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            return None
+        with os.fdopen(handle, "rb", closefd=False) as opened:
+            data = opened.read(MOST_READ + 1)
+    finally:
+        os.close(handle)
+    return None if len(data) > MOST_READ else data
 
 
 def copy_folder(source, target):

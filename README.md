@@ -1869,6 +1869,7 @@ server, and a Claude asked what it had said none. It names five plugins built in
   its marking. Raw output files are bounded: the first 8 MiB and the last 2 MiB are kept, and what was left out is said there.
   The marking code has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
 - 30 December 2026, `attempt`: a command that prints without end no longer fills the server's memory. What the model is told is as before.
+- 30 December 2026, `exam`, `replay`: a scratch folder that cannot be removed no longer loses the marking. It is named on stderr, the results are kept and the exit is 7. A link, a named pipe or a file over 64 MiB left where the outcomes go counts as a run that did not finish; `attempt` neither edits nor compares a file that big.
 
 ## Contributing
 

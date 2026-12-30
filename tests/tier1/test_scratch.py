@@ -189,7 +189,6 @@ def not_to_be_read(folder, what):
     return str(path)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["pipe", "link", "folder", "closed", "nothing"])
 def test_only_an_ordinary_file_is_read(tmp_path, never_waits, what):
     from modelbenchtools.scratch import read_left
@@ -197,7 +196,6 @@ def test_only_an_ordinary_file_is_read(tmp_path, never_waits, what):
     assert read_left(not_to_be_read(tmp_path, what)) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_over_the_bound_is_not_read(tmp_path, monkeypatch):
     from modelbenchtools import scratch
 
@@ -208,7 +206,6 @@ def test_a_file_over_the_bound_is_not_read(tmp_path, monkeypatch):
     assert scratch.read_left(str(tmp_path / "more")) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["pipe", "link"])
 def test_the_files_a_run_leaves_are_not_read_through_a_link_or_a_pipe(tmp_path, never_waits, what):
     from modelbenchtools import suites, treerun

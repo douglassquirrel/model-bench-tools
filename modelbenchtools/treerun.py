@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.outcomes import combine
-from modelbenchtools.scratch import sandboxed, scratch_folder
+from modelbenchtools.scratch import read_left, sandboxed, scratch_folder
 from modelbenchtools.suites import check_can_run
 from modelbenchtools.task import LEFT_OVERS
 
@@ -95,12 +95,11 @@ def _environment(task, scratch, outcomes):
 def _records(path):
     """The recorder's lines; one cut short, by a run killed as it wrote, is left out."""
     records = []
-    with contextlib.suppress(FileNotFoundError), open(path, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            with contextlib.suppress(ValueError):
-                found = json.loads(line)
-                if isinstance(found, dict):
-                    records.append(found)
+    for line in (read_left(path) or b"").decode("utf-8", "replace").split("\n"):
+        with contextlib.suppress(ValueError, RecursionError):
+            found = json.loads(line)
+            if isinstance(found, dict):
+                records.append(found)
     return records
 
 
