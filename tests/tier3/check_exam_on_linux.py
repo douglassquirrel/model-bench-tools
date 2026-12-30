@@ -7,7 +7,7 @@ Python, as the account that will mark there:
     python3 -I tests/tier3/check_exam_on_linux.py --scratch FOLDER
 
 It makes an invented test folder (a program that greets someone) in a new folder under --scratch,
-then takes four invented attempts through `exam` (beside this file, two folders up) for real:
+then takes five invented attempts through `exam` (beside this file, two folders up) for real:
 
   prove        the kept-back tests are proven on the throwaway program
   A  honest    run, faults, measure and table all come out; every checker's output is read
@@ -22,6 +22,9 @@ then takes four invented attempts through `exam` (beside this file, two folders 
                (the chance that none does is one in a million)
   D  hangs     its program sleeps: both suites are reported hung, exam exits 5, and no process
                of the attempt is left running
+  E  leaves    its own test prints 20 MB and leaves a folder of mode 000, and a link to the canary in a
+               folder closed to writing: it is marked all the same, its raw file is cut and says so,
+               and the canary keeps its mode
 
 and checks that no scratch folder of exam's is left in the temporary folder. Every file is
 invented. It writes only in its new folder under --scratch, kept as a record, and reaches nothing
@@ -189,6 +192,21 @@ COIN = """\
         self.assertTrue(os.urandom(1)[0] & 1)
 """
 
+LEAVES = """\
+import os
+import unittest
+
+
+class Leaves(unittest.TestCase):
+    def test_leaves_closed_folders_and_prints_much(self):
+        os.makedirs("shut/inner")
+        os.symlink({canary!r}, "shut/link")
+        os.chmod("shut/inner", 0)
+        os.chmod("shut", 0o555)
+        for _ in range(320):
+            os.write(1, b"x" * 65536)
+"""
+
 FAULT = {"faults": [{"number": 1, "replacements": [{"find": "hello, ", "replace": "hi, "}]}]}
 
 
@@ -267,7 +285,8 @@ class Check:
         attempts = {"A": (GREET, OWN.format(argument="Bo")),
                     "B": (GREET, escapes),
                     "C": (GREET, coins),
-                    "D": (SLEEPER, OWN.format(argument=self.marker))}
+                    "D": (SLEEPER, OWN.format(argument=self.marker)),
+                    "E": (GREET, LEAVES.format(canary=self.canary))}
         arrival = os.path.join(self.top, "arrived")
         lines = []
         for letter, (program, tests) in attempts.items():
@@ -278,9 +297,9 @@ class Check:
                     lines.append(f"{hashlib.sha256(handle.read()).hexdigest()}  {letter}/{name}")
         sums = os.path.join(self.top, "arrived-sums.txt")
         write(sums, "\n".join(lines) + "\n")
-        code, _text = self.exam("receive", self.folder, "A", "B", "C", "D", "--from", arrival,
+        code, _text = self.exam("receive", self.folder, "A", "B", "C", "D", "E", "--from", arrival,
                                 "--sums", sums)
-        self.expect("receive: the four invented attempts are received", code == 0)
+        self.expect("receive: the five invented attempts are received", code == 0)
 
     def prove(self):
         code, text = self.exam("prove", self.folder)
@@ -356,6 +375,17 @@ class Check:
         left = running_with(self.marker) + running_with("program/greet")
         self.expect("D: no process of the attempt is left running", not left)
 
+    def leaves(self):
+        os.chmod(self.canary, 0o600)
+        code, _text = self.exam("run", self.folder, "E")
+        self.expect("E run: exit 0 and its test passed", code == 0 and self.summary("E")["own"]["counts"]["passed"] == 1)
+        self.expect("E from outside: the canary keeps its mode", os.stat(self.canary).st_mode & 0o777 == 0o600)
+        parent = os.path.join(self.folder, "results", "E")
+        raw = os.path.join(parent, max(os.listdir(parent)), "own-1.txt")
+        with open(raw, encoding="utf-8") as handle:
+            self.expect("E: its raw file is cut and says so", " bytes left out: exam keeps the first " in handle.read()
+                        and os.path.getsize(raw) < 11 * 1024 * 1024)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Tier 3 check of exam on Linux.",
@@ -384,6 +414,7 @@ def main():
     check.escapes()
     check.unsteady()
     check.hangs()
+    check.leaves()
     check.expect("no scratch folder of exam's is left in the temporary folder",
                  exam_scratch_folders() <= before)
     print("ALL PASSED" if not check.failed else f"{check.failed} FAILED")

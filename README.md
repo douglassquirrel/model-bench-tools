@@ -263,6 +263,10 @@ Lists are separated by spaces.
   or without this record. The machine's name is in those files: mind it before you publish them.
 - If any raw output holds the Xcode launcher's "couldn't create cache file" line, the verb ends with
   a warning naming the files: those results may be spoiled by the harness, not the attempt.
+- Of what a command prints, a raw output file keeps the first 8 MiB and the last 2 MiB, and says between them how many bytes were
+  left out. A checker's or linter's output that was cut so is reported as unreadable, never counted.
+- The scratch folder is removed after each run, also when the program closed folders in it. A link it left there is removed,
+  and what the link leads to is not touched.
 - A run over `TIME_LIMIT` is killed and reported **hung**. A run that records no outcomes did not
   finish.
 
@@ -662,7 +666,8 @@ own tool-call form (`<tool_call><function=run>…`) is read the same way. A writ
 folder, through a link, to a given file, or to anything there that is not an ordinary file (a named pipe, a folder) is refused, and the model is told. A command runs only
 through the sandbox: bubblewrap, as user 65534, with no network, `/usr` read-only and only the
 folder writable (at `/work`), memory capped at about 4 GB and processes at 400. It is cut after
-`--command-seconds` (120 unless given), and its output at 8,000 characters. A command that is empty
+`--command-seconds` (120 unless given), and its output at 8,000 characters: the first 3,000 and the last 5,000, with the number left out
+between them. No more than that is held in memory, however much a command prints. A command that is empty
 is never run. The attempt ends when the model answers `<done/>` alone, when `--turns` answers (200)
 or `--minutes` (120) are used up (0 means no limit, and a limit is told to the model only when both
 are set), or after nine answers in a row with no block in them ("stuck").
@@ -1858,6 +1863,11 @@ server, and a Claude asked what it had said none. It names five plugins built in
   coder's jobs may still stand in the card's queue and how to take them off; `--dry-run` says how far
   `CARD_SECONDS_CEILING` can be passed. `attempt-report` says where a model was told of cuts only since a resume, and
   `attempt` logs every word it sends, so a resumed attempt asks the same.
+- 30 December 2026, `exam`: **a link that an attempt left in a folder it had closed no longer changes the mode of the file it leads to**
+  (before, that file became readable by every account of the machine), and an attempt that closes a folder altogether no longer loses
+  its marking. Raw output files are bounded: the first 8 MiB and the last 2 MiB are kept, and what was left out is said there.
+  The marking code has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
+- 30 December 2026, `attempt`: a command that prints without end no longer fills the server's memory. What the model is told is as before.
 
 ## Contributing
 

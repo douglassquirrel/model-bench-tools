@@ -146,6 +146,7 @@ class Check:
             "<run>ls /data 2>/dev/null; echo data=$?</run>",
             "<run>echo home=$HOME; pwd; touch here.txt && echo wrote-here</run>",
             "<run>sleep 5; echo slept</run>",
+            "<run>yes</run>",
             "<done/>"]), extra=["--checkers", "--command-seconds", "2"])
         res = self.results(events)
         self.expect("sandbox: the command runs as user and group 65534",
@@ -168,6 +169,9 @@ class Check:
                     "[stopped after 2 s]" in res.get(9, "")
                     and "slept" not in res.get(9, "").split("\n", 1)[-1]
                     and "exit 124" in res.get(9, ""))
+        self.expect("sandbox: of a command that prints without end the two ends are told",
+                    "exit 124\ny\ny\n" in res.get(10, "") and " characters left out ...]" in res.get(10, "")
+                    and len(res.get(10, "")) < 9000)
         self.expect("sandbox: done ends it", any(e["event"] == "done" for e in events))
         self.expect("sandbox: the first message holds the rules, the second the task",
                     sent and sent[0]["messages"][0]["role"] == "system"
