@@ -1,14 +1,11 @@
 """Shared fixtures: an invented test folder and invented attempts. Nothing here comes from
 model-bench's test bank (CLAUDE.md, rule L1)."""
 
-import contextlib
 import hashlib
 import json
 import os
 import signal
-import subprocess
 import sys
-import time
 from datetime import datetime, timezone
 
 import pytest
@@ -225,21 +222,17 @@ def sandbox(tmp_path):
 def hangs_at_once(sandbox, monkeypatch):
     """A run whose program says that it hangs, by making the file EXAM_STUB_HANGS, is over its time limit then and there. Any other has all of
     its time, however busy the machine is. test_run.py and test_where.py each have a run that hangs through the whole of a real limit."""
-    said, wait = sandbox.parent / "hangs", subprocess.Popen.wait
+    from modelbenchtools import printed
 
-    def hurried(process, timeout=None):
-        ends = None if timeout is None else time.monotonic() + timeout
-        while ends is not None and time.monotonic() < ends:
-            if said.exists():
-                said.unlink()
-                break
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                return wait(process, 0.02)
-        if ends is None:
-            return wait(process)
-        raise subprocess.TimeoutExpired(process.args, timeout)
+    said, left, over = sandbox.parent / "hangs", printed._left, set()
 
-    monkeypatch.setattr(subprocess.Popen, "wait", hurried)
+    def hurried(deadline):
+        if said.exists():
+            said.unlink()
+            over.add(deadline)
+        return 0 if deadline in over else left(deadline)
+
+    monkeypatch.setattr(printed, "_left", hurried)
 
 
 def sandbox_calls(link):

@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
-from modelbenchtools.replaycopy import remove
+from modelbenchtools.scratch import remove
 from modelbenchtools.stopping import running
 
 GIT = "git"

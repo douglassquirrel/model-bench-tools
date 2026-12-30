@@ -10,7 +10,7 @@ import sys
 from modelbenchtools.astmeasures import measure_source
 from modelbenchtools.receive import Refused
 from modelbenchtools.run import new_results_folder, verify_received
-from modelbenchtools.scratch import new_scratch, remove, sandboxed
+from modelbenchtools.scratch import new_scratch, remove, sandboxed, was_cut
 from modelbenchtools.suites import (
     Suite,
     check_can_run,
@@ -75,11 +75,14 @@ class Measuring:
         try:
             if ends and code not in ends:
                 raise Unreadable(f"it ended with exit {code}")
+            if was_cut(os.path.join(self.results, raw_name)):
+                raise Unreadable(_TOO_LONG)
             return reader(text)
         except Unreadable as reason:
             return {"unreadable": str(reason), "exit": code, "raw": raw_name}
 
 
+_TOO_LONG = "it printed more than exam keeps"
 CHECKERS = ("ruff", "pylint", "vulture", "radon", "coverage")
 
 
@@ -172,6 +175,8 @@ def _help(measuring, program):
                          deny_exec=real_programs(settings))
         if code is None:
             return {"hung": f"over {settings.time_limit} seconds"}
+        if was_cut(raw):
+            return {"unreadable": _TOO_LONG, "exit": code, "raw": "help.txt"}
         with open(raw, encoding="utf-8", errors="replace") as handle:
             return help_summary(code, handle.read())
     finally:

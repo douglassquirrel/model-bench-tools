@@ -312,7 +312,6 @@ def test_a_vulture_that_failed_is_not_said_to_have_found_nothing(set_test, sandb
     assert f"A vulture: output unreadable ({reason}); see vulture.txt" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_tools_output_that_was_cut_is_unreadable_and_never_counted(set_test, sandbox, tools, tmp_path, monkeypatch):
     from modelbenchtools import scratch
 

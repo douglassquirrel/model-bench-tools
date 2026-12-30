@@ -17,12 +17,12 @@ TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Every file that has a say in a mark. The tools beside exam (mark, round, ...) do not, so a change to one of
 # them asks for no new release on the server; nor does the command line (cli.py), whose verbs the server checks.
 CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
-    "astmeasures", "coverage_wrapper", "errors", "faults", "faultsverb", "measure", "outcomes", "prove", "receive",
+    "astmeasures", "coverage_wrapper", "errors", "faults", "faultsverb", "measure", "outcomes", "printed", "prove", "receive",
     "run", "runner_shim", "sandboxes", "scratch", "settings", "suites", "sums", "toolreports", "where")))
 
 # The same for a task on a tree, a sum of its own: a change to the one kind asks for no new release for the other.
 TASK_CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
-    "errors", "exam_recorder", "outcomes", "receive", "run", "sandboxes", "scratch", "settings", "suites", "sums", "task",
+    "errors", "exam_recorder", "outcomes", "printed", "receive", "run", "sandboxes", "scratch", "settings", "suites", "sums", "task",
     "taskform", "taskmark", "taskproof", "treerun", "where")))
 
 

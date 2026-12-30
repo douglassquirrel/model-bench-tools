@@ -1,7 +1,10 @@
 """The pure parts of a turn with the model (PLAN.md, "Step 2", attempt), as the harness attempt
 replaces does them."""
 
+import codecs
 import re
+
+from modelbenchtools.printed import Kept
 
 _RULES = """You are working alone in a folder that {folder}. You act by writing blocks like these in your answer, as many as you
 like; they are carried out in order, and the results come back in the next message:
@@ -23,7 +26,7 @@ blocks half-written at the end of an answer. When everything in the task is done
 <done/> and no other block.
 """
 _EARLIER = "already holds your own earlier work (the task says what is there)"
-_OUTPUT_LIMIT = 8000
+_OUTPUT_FIRST, _OUTPUT_LAST = 3000, 5000
 _KEPT_LAST = 6
 
 
@@ -59,11 +62,21 @@ def said_done(clean):
     return re.search(r"^\s*<done/>\s*$", clean, flags=re.MULTILINE) is not None
 
 
-def shorten_output(text):
-    if len(text) <= _OUTPUT_LIMIT:
-        return text
-    return (text[:3000] + f"\n[... {len(text) - _OUTPUT_LIMIT} characters left out ...]\n"
-            + text[-5000:])
+class Output:
+    """What a command printed, as the model is told it: taken in blocks of bytes, and of a long one only the start and the end, so
+    that one that prints without end is not held."""
+
+    def __init__(self):
+        self._letters = codecs.getincrementaldecoder("utf-8")("replace")
+        self._kept, self._first = Kept(_OUTPUT_FIRST, _OUTPUT_LAST), []
+
+    def take(self, block, final=False):
+        self._first.append(self._kept.add(self._letters.decode(block, final)))
+
+    def told(self):
+        self.take(b"", final=True)
+        left_out, last = self._kept.end()
+        return "".join(self._first) + (f"\n[... {left_out} characters left out ...]\n" if left_out else "") + last
 
 
 def shorten_talk(messages, max_context):

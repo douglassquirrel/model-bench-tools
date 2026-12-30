@@ -19,6 +19,7 @@ from modelbenchtools import talk
 from modelbenchtools.attemptlog import GAVE_UP, STOPPED
 from modelbenchtools.blocks import read_blocks
 from modelbenchtools.errors import ExamError as AttemptError
+from modelbenchtools.printed import run_reading
 from modelbenchtools.settings import _parse
 from modelbenchtools.sums import sum_of
 
@@ -372,14 +373,12 @@ class _Run:
 
     def sandbox(self, command):
         line = self.sandbox_line(command, self.folder, self.given)
-        seconds = self.a.command_seconds
-        try:
-            done = subprocess.run(line, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, timeout=seconds, check=False)
-            output, code = done.stdout, done.returncode
-        except subprocess.TimeoutExpired as cut:
-            output, code = (cut.stdout or b"") + b"\n[stopped after %d s]" % seconds, 124
-        return f"exit {code}\n{talk.shorten_output(output.decode('utf-8', 'replace'))}"
+        seconds, output = self.a.command_seconds, talk.Output()
+        code = run_reading(line, seconds, output.take, stdin=subprocess.DEVNULL)
+        if code is None:
+            code = 124
+            output.take(b"\n[stopped after %d s]" % seconds)
+        return f"exit {code}\n{output.told()}"
 
     def act(self, acts):
         out = []

@@ -5,8 +5,6 @@ import stat
 
 import pytest
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def remove(path):
     from modelbenchtools import scratch
@@ -36,7 +34,6 @@ def outside(tmp_path):
     os.chmod(folder, 0o700)
 
 
-@WAITING
 @pytest.mark.parametrize("closed", [0o000, 0o500, 0o555])
 def test_a_link_in_a_closed_folder_goes_and_what_it_leads_to_is_as_it_was(left, outside, closed):
     shut = left / "work" / "shut"
@@ -51,7 +48,6 @@ def test_a_link_in_a_closed_folder_goes_and_what_it_leads_to_is_as_it_was(left, 
     assert (outside / "key.txt").read_text() == "invented\n"
 
 
-@WAITING
 def test_closed_folders_inside_one_another_go(left):
     inner = left / "work" / "one" / "two"
     inner.mkdir(parents=True)
@@ -62,7 +58,6 @@ def test_closed_folders_inside_one_another_go(left):
     assert not os.path.lexists(left)
 
 
-@WAITING
 def test_the_scratch_folder_itself_may_have_been_closed(left):
     os.chmod(left, 0o000)
     remove(left)
@@ -77,7 +72,6 @@ def test_a_file_that_has_another_name_outside_keeps_its_mode(left, outside):
     assert mode(outside / "key.txt") == 0o400
 
 
-@WAITING
 def test_a_file_or_a_link_alone_is_removed_and_not_what_it_leads_to(tmp_path, outside):
     (tmp_path / "a-file").write_text("x")
     (tmp_path / "a-link").symlink_to(outside)

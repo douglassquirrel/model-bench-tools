@@ -192,7 +192,6 @@ def test_ruff_is_told_to_keep_its_cache_out_of_the_tree_which_it_cannot_write_in
     assert cache == place + "/ruff-cache"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_linters_output_that_was_cut_is_not_counted(folder, sandbox, monkeypatch, capsys):
     from modelbenchtools import scratch
 

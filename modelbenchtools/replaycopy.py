@@ -8,28 +8,20 @@ import os
 import shutil
 import tempfile
 
+from modelbenchtools.scratch import remove
 from modelbenchtools.stopping import unstoppable
 from modelbenchtools.sums import sum_of
 from modelbenchtools.task import LEFT_OVERS
 
 
 def _open_up(folder):
-    """Every file and folder made the maker's to change, and ours to remove."""
+    """Every file and folder of a copy just made, the maker's to change."""
     for top, folders, names in os.walk(folder):
         os.chmod(top, os.stat(top).st_mode | 0o700)
         for name in folders + names:
             path = os.path.join(top, name)
             if not os.path.islink(path):
                 os.chmod(path, os.stat(path).st_mode | (0o700 if name in folders else 0o200))
-
-
-def remove(path):
-    """A file, or a folder with all that is in it, though it be closed to writing."""
-    if os.path.isdir(path) and not os.path.islink(path):
-        _open_up(path)
-        shutil.rmtree(path)
-    else:
-        os.remove(path)
 
 
 @contextlib.contextmanager

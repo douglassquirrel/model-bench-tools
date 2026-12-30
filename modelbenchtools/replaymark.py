@@ -13,8 +13,7 @@ from modelbenchtools.cli import main
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replaycoder import can_be_mended
 from modelbenchtools.replayconf import CODER
-from modelbenchtools.replaycopy import remove
-from modelbenchtools.scratch import copy_folder
+from modelbenchtools.scratch import copy_folder, remove
 from modelbenchtools.task import LEFT_OVERS
 from modelbenchtools.taskmark import FAULTS, NOT_MARKED, find_proof
 

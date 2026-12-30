@@ -32,13 +32,20 @@ def test_done_is_a_line_of_its_own():
     assert not talk.said_done("I will write <done/> when finished.")
 
 
+def told(text):
+    output = talk.Output()
+    for start in range(0, len(text), 700):
+        output.take(text[start:start + 700].encode())
+    return output.told()
+
+
 def test_output_up_to_8000_characters_is_kept_whole():
-    assert talk.shorten_output("x" * 8000) == "x" * 8000
+    assert told("x" * 8000) == "x" * 8000
 
 
 def test_longer_output_keeps_its_start_and_end():
     text = "a" * 3000 + "b" * 2001 + "c" * 5000
-    assert talk.shorten_output(text) == (
+    assert told(text) == (
         "a" * 3000 + "\n[... 2001 characters left out ...]\n" + "c" * 5000)
 
 

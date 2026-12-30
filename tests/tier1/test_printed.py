@@ -5,8 +5,6 @@ import sys
 
 import pytest
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def printed():
     from modelbenchtools import printed as module
@@ -20,7 +18,6 @@ def run(script, seconds=20, **how):
     return code, b"".join(found)
 
 
-@WAITING
 @pytest.mark.parametrize("pieces, left_out, text", [
     ([], 0, ""),
     (["abc", "defgh"], 0, "abcdefgh"),
@@ -38,7 +35,6 @@ def test_the_first_and_the_last_are_kept_and_the_rest_counted(pieces, left_out, 
         assert empty.join(first) + (turn(f"<{count}>") if count else empty) + (last or empty) == turn(text)
 
 
-@WAITING
 def test_no_more_than_two_ends_are_ever_held():
     kept = printed().Kept(3, 5)
     for _ in range(1000):
@@ -47,12 +43,10 @@ def test_no_more_than_two_ends_are_ever_held():
     assert kept.end() == (100_000 - 8, "xxxxx")
 
 
-@WAITING
 def test_all_it_prints_is_read_and_its_exit_is_said():
     assert run("import sys\nprint('x' * 300000)\nsys.exit(7)") == (7, b"x" * 300000 + b"\n")
 
 
-@WAITING
 def test_its_errors_go_with_its_output_or_apart():
     script = "import sys\nprint('out', flush=True)\nprint('err', file=sys.stderr)"
     assert run(script) == (0, b"out\nerr\n")
@@ -61,18 +55,15 @@ def test_its_errors_go_with_its_output_or_apart():
     assert b"".join(errors) == b"err\n"
 
 
-@WAITING
 def test_one_over_its_time_is_ended_and_what_it_said_is_kept():
     code, said = run("import time\nprint('begun', flush=True)\ntime.sleep(60)", seconds=1)
     assert (code, said) == (None, b"begun\n")
 
 
-@WAITING
 def test_one_that_closes_its_output_and_goes_on_is_still_held_to_its_time():
     assert run("import os, time\nos.close(1)\nos.close(2)\ntime.sleep(60)", seconds=1) == (None, b"")
 
 
-@WAITING
 def test_one_that_has_ended_is_not_waited_for_through_what_it_left_running():
     script = ("import subprocess\nleft = subprocess.Popen(['/bin/sleep', '15'])\n"
               "print(left.pid, flush=True)")
@@ -81,7 +72,6 @@ def test_one_that_has_ended_is_not_waited_for_through_what_it_left_running():
     assert code == 0
 
 
-@WAITING
 def test_it_is_ended_when_what_reads_it_fails(monkeypatch):
     def full(_block):
         raise OSError("no room")

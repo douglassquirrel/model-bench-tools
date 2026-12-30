@@ -13,10 +13,10 @@ import tempfile
 from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
-from modelbenchtools.replaycopy import remove
 from modelbenchtools.replaycut import cut
 from modelbenchtools.replayfolder import CODER_FORMAT, _check_tree, _sent_text, _shown, the_format
 from modelbenchtools.replaygit import Repository
+from modelbenchtools.scratch import remove
 from modelbenchtools.settings import _parse, _unquote
 from modelbenchtools.stopping import unstoppable
 from modelbenchtools.task import FORM_KEYS, _defines, _words, file_of, read_task

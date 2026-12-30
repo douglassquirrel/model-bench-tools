@@ -5,8 +5,8 @@ from __future__ import annotations
 import difflib
 import os
 
-from modelbenchtools.replaycopy import remove
 from modelbenchtools.replaytable import Work, same_lines
+from modelbenchtools.scratch import remove
 
 DIFF = "answer.diff"
 

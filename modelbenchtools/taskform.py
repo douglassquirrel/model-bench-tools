@@ -9,7 +9,7 @@ import difflib
 import os
 import re
 
-from modelbenchtools.scratch import new_scratch, remove, sandboxed
+from modelbenchtools.scratch import new_scratch, remove, sandboxed, was_cut
 from modelbenchtools.settings import _refuse
 from modelbenchtools.treerun import places, tree_with
 
@@ -131,6 +131,8 @@ def _lint(task, names, tree, sandbox, results, raw):
     """(how many findings, problem): the lines of its output that name a place, FILE:LINE:."""
     code, said = _start(task, [*task.lint, *names], tree, sandbox, os.path.join(results, raw))
     problem = _problem(task, code, raw)
+    if not problem and was_cut(os.path.join(results, raw)):
+        problem = f"printed more than exam keeps, so its findings cannot be counted (see {raw})"
     findings = sum(1 for line in said.splitlines() if _FINDING.match(line))
     if code == 1 and not findings:
         problem = f"failed and named no FILE:LINE: (see {raw})"

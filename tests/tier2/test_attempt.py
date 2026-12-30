@@ -882,7 +882,6 @@ def test_the_log_holds_every_word_that_was_sent_so_a_resumed_attempt_asks_the_sa
     assert sent[-1]["content"] == came["text"] + "\n\n" + came["left"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_command_that_prints_without_end_is_not_held_in_memory(setup):
     model = Model(["<run>echo begun; yes</run>", "<done/>"])
     tracemalloc.start()
