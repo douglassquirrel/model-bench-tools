@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.outcomes import combine
-from modelbenchtools.suites import _remove, check_can_run, new_scratch, sandboxed
+from modelbenchtools.scratch import new_scratch, remove, sandboxed
+from modelbenchtools.suites import check_can_run
 from modelbenchtools.task import LEFT_OVERS
 
 RECORDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exam_recorder.py")
@@ -72,7 +73,7 @@ def tree_with(task, *layers):
             _lay_over(folder, names, tree)
         yield tree
     finally:
-        _remove(base)
+        remove(base)
 
 
 def places(task, scratch, *folders):
@@ -178,7 +179,7 @@ def run_tree(task, tree, sandbox, raw_path, files=()):
         round_folder = os.environ.get("EXAM_ROUND", "")  # set by on-server; the temporary folder of a Mac is no run's own
         ran, end = read_run(_records(outcomes), tree, scratch, round_folder and os.path.realpath(round_folder))
     finally:
-        _remove(scratch)
+        remove(scratch)
     ran.raw, ran.files = os.path.basename(raw_path), tuple(files)
     if code is None:
         ran.problem, ran.detail = "hung", f"over {task.time_limit} seconds"

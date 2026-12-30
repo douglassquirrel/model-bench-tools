@@ -8,7 +8,8 @@ import os
 from types import SimpleNamespace
 
 from modelbenchtools.measure import Measuring, checkers, version
-from modelbenchtools.suites import _remove, check_can_run, new_scratch
+from modelbenchtools.scratch import new_scratch, remove
+from modelbenchtools.suites import check_can_run
 from modelbenchtools.where import where
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -17,11 +18,11 @@ TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # them asks for no new release on the server; nor does the command line (cli.py), whose verbs the server checks.
 CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
     "astmeasures", "coverage_wrapper", "errors", "faults", "faultsverb", "measure", "outcomes", "prove", "receive",
-    "run", "runner_shim", "sandboxes", "settings", "suites", "sums", "toolreports", "where")))
+    "run", "runner_shim", "sandboxes", "scratch", "settings", "suites", "sums", "toolreports", "where")))
 
 # The same for a task on a tree, a sum of its own: a change to the one kind asks for no new release for the other.
 TASK_CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
-    "errors", "exam_recorder", "outcomes", "receive", "run", "sandboxes", "settings", "suites", "sums", "task",
+    "errors", "exam_recorder", "outcomes", "receive", "run", "sandboxes", "scratch", "settings", "suites", "sums", "task",
     "taskform", "taskmark", "taskproof", "treerun", "where")))
 
 
@@ -42,7 +43,7 @@ def about(python, tools_folder, sandbox):
         measuring = Measuring("", settings, sandbox, said, scratch)
         found = where(sandbox, version(measuring, python, "python-version.txt"), checkers(measuring))
     finally:
-        _remove(scratch)
-        _remove(said)
+        remove(scratch)
+        remove(said)
     print(json.dumps({"code": code_sum(), "task_code": code_sum(names=TASK_CODE), **found}, sort_keys=True))
     return 0

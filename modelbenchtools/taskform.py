@@ -9,9 +9,9 @@ import difflib
 import os
 import re
 
+from modelbenchtools.scratch import new_scratch, remove, sandboxed
 from modelbenchtools.settings import _refuse
-from modelbenchtools.suites import new_scratch, sandboxed
-from modelbenchtools.treerun import _remove, places, tree_with
+from modelbenchtools.treerun import places, tree_with
 
 _FINDING = re.compile(r"[^:\s][^:]*:\d+:")
 
@@ -117,7 +117,7 @@ def _start(task, words, tree, sandbox, raw_path, writable=False):
                          sandbox, task.time_limit, raw_path, read_only=[] if writable else [tree])
     finally:
         if not writable:
-            _remove(scratch)
+            remove(scratch)
     return code, _read(raw_path) or ""
 
 

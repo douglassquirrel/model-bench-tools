@@ -9,7 +9,8 @@ import tempfile
 from modelbenchtools.faults import assess, read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.run import new_results_folder, verify_received
-from modelbenchtools.suites import Suite, _copy_folder, check_can_run, run_suite, warn_launcher
+from modelbenchtools.scratch import copy_folder
+from modelbenchtools.suites import Suite, check_can_run, run_suite, warn_launcher
 from modelbenchtools.where import where
 
 
@@ -46,7 +47,7 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
             for fault in faults:
                 def run_planted(planted, number=fault.number):
                     copy = os.path.join(scratch, f"fault-{number}")
-                    _copy_folder(attempt, copy)
+                    copy_folder(attempt, copy)
                     os.chmod(os.path.join(copy, settings.program), 0o644)
                     with open(os.path.join(copy, settings.program), "w", encoding="utf-8") as out:
                         out.write(planted)

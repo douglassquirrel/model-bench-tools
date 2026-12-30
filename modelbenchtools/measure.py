@@ -10,15 +10,13 @@ import sys
 from modelbenchtools.astmeasures import measure_source
 from modelbenchtools.receive import Refused
 from modelbenchtools.run import new_results_folder, verify_received
+from modelbenchtools.scratch import new_scratch, remove, sandboxed
 from modelbenchtools.suites import (
     Suite,
-    _remove,
     check_can_run,
     environment_in,
-    new_scratch,
     real_programs,
     run_once,
-    sandboxed,
     warn_launcher,
 )
 from modelbenchtools.toolreports import (
@@ -177,7 +175,7 @@ def _help(measuring, program):
         with open(raw, encoding="utf-8", errors="replace") as handle:
             return help_summary(code, handle.read())
     finally:
-        _remove(scratch)
+        remove(scratch)
 
 
 def _branches(percent):
@@ -248,7 +246,7 @@ def _letter(test_folder, letter, settings, now, sandbox):
         summary["help"] = _help(measuring, program)
         summary["where"] = where(sandbox, python, checkers(measuring))
     finally:
-        _remove(scratch)
+        remove(scratch)
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
     print("\n".join(_describe(letter, summary)))

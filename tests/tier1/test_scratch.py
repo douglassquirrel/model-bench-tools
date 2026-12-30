@@ -69,7 +69,6 @@ def test_the_scratch_folder_itself_may_have_been_closed(left):
     assert not os.path.lexists(left)
 
 
-@WAITING
 def test_a_file_that_has_another_name_outside_keeps_its_mode(left, outside):
     os.chmod(outside / "key.txt", 0o400)
     os.link(outside / "key.txt", left / "work" / "same-file")

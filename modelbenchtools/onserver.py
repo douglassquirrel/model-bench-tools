@@ -18,8 +18,8 @@ from modelbenchtools.faults import read_faults
 from modelbenchtools.receive import Refused
 from modelbenchtools.roundconf import RoundError, read_machine
 from modelbenchtools.run import find_proven, verify_received
+from modelbenchtools.scratch import copy_folder
 from modelbenchtools.stopping import Stopped, running, stoppable, unstoppable
-from modelbenchtools.suites import _copy_folder
 
 VERBS = ("prove", "run", "faults", "measure", "clean")
 
@@ -83,7 +83,7 @@ def copy_settings(test_folder, target, name, python, tools_folder):
 
 def copy_attempt(test_folder, target, letter):
     """An attempt and its sums, without the paths it came from on this machine."""
-    _copy_folder(os.path.join(test_folder, "attempts", letter), os.path.join(target, "attempts", letter))
+    copy_folder(os.path.join(test_folder, "attempts", letter), os.path.join(target, "attempts", letter))
     record = os.path.join("attempts", letter + ".received.txt")
     with open(os.path.join(test_folder, record), encoding="utf-8") as handle:
         first, _origin, _sums, *listed = handle.read().splitlines()
@@ -95,7 +95,7 @@ def fill(target, test_folder, verb, letters, settings, python, tools_folder):
     """The copy that is sent: what the verb needs, no more, with the server's Python and checkers."""
     def folder(name):
         if os.path.isdir(os.path.join(test_folder, name)):
-            _copy_folder(os.path.join(test_folder, name), os.path.join(target, name))
+            copy_folder(os.path.join(test_folder, name), os.path.join(target, name))
 
     def file(name):
         os.makedirs(os.path.dirname(os.path.join(target, name)), exist_ok=True)

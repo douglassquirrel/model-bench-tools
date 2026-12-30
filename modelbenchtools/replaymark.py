@@ -14,7 +14,7 @@ from modelbenchtools.errors import ExamError
 from modelbenchtools.replaycoder import can_be_mended
 from modelbenchtools.replayconf import CODER
 from modelbenchtools.replaycopy import remove
-from modelbenchtools.suites import _copy_folder
+from modelbenchtools.scratch import copy_folder
 from modelbenchtools.task import LEFT_OVERS
 from modelbenchtools.taskmark import FAULTS, NOT_MARKED, find_proof
 
@@ -52,7 +52,7 @@ def _make_marking_folder(answers):
                     ignore=shutil.ignore_patterns(*LEFT_OVERS))
     for name in ("good", "kept-back"):
         if os.path.isdir(os.path.join(task.folder, name)):
-            _copy_folder(os.path.join(task.folder, name), os.path.join(new, name))
+            copy_folder(os.path.join(task.folder, name), os.path.join(new, name))
     proof, _found = find_proof(task)
     os.makedirs(os.path.join(new, proof))
     shutil.copyfile(os.path.join(task.folder, proof, "summary.json"), os.path.join(new, proof, "summary.json"))

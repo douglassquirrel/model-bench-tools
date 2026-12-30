@@ -10,7 +10,7 @@ import sys
 from modelbenchtools.about import TASK_CODE
 from modelbenchtools.onserver import copy_attempt, copy_settings
 from modelbenchtools.receive import Refused
-from modelbenchtools.suites import _copy_folder
+from modelbenchtools.scratch import copy_folder
 from modelbenchtools.task import LEFT_OVERS
 from modelbenchtools.taskmark import check_attempt, find_proof
 
@@ -24,7 +24,7 @@ def fill_task(target, task, verb, letters, python, tools_folder):
                     ignore=shutil.ignore_patterns(*LEFT_OVERS))
     for name in ("good", "kept-back"):
         if os.path.isdir(os.path.join(task.folder, name)):
-            _copy_folder(os.path.join(task.folder, name), os.path.join(target, name))
+            copy_folder(os.path.join(task.folder, name), os.path.join(target, name))
     if verb == "run":
         proof, _found = find_proof(task)
         os.makedirs(os.path.join(target, proof))
