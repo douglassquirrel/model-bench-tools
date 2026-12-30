@@ -686,3 +686,18 @@ def test_stopped_when_all_that_came_home_is_of_an_answer_that_could_not_be_marke
     monkeypatch.setattr(replaymark, "exam", real)
     assert small(bench) == 0
     assert done(bench)[1:] == [("small", 0, "mark", "jam-jars")] and claude_runs(bench) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_marking_that_left_a_scratch_folder_is_a_marking_like_any_other(bench, monkeypatch, capsys):
+    real = replaymark.exam
+
+    def left(words, now, home):
+        code = real(words, now, home)
+        return 7 if code == 0 and words[0] == "on-server" else code
+
+    monkeypatch.setattr(replaymark, "exam", left)
+    claude_will(bench, 1, RIGHT)
+    assert small(bench) == 0
+    assert "not marked" not in capsys.readouterr().out
+    assert done(bench)[-1] == ("small", 0, "mark", "jam-jars")

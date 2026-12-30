@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import pytest
 from conftest import (
     GREET,
     KEPT_BACK,
@@ -338,3 +339,41 @@ def test_a_program_that_prints_without_end_is_held_to_its_time_and_the_file_to_i
     assert run(set_test, sandbox, "A") == 5
     assert "A own tests: hung in run 1 (over 3 seconds)" in capsys.readouterr().out
     assert 3000 < os.path.getsize(set_test / "results" / "A" / STAMP / "own-1.txt") < 3200
+
+
+# --- a scratch folder that will not go costs no result (gardener on 856fb69, mend 1) ---
+
+@pytest.fixture
+def will_not_go(tmp_path, monkeypatch):
+    """No scratch folder can be removed. They lie under tmp_path."""
+    import tempfile
+
+    from modelbenchtools import scratch
+
+    def refuses(_path):
+        raise OSError(66, "Directory not empty")
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(scratch.shutil, "rmtree", refuses)
+    monkeypatch.setattr(scratch, "_pause", lambda _seconds: None, raising=False)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_every_letter_is_marked_and_kept_though_no_scratch_folder_will_go(set_test, sandbox, tmp_path, will_not_go, capsys):
+    for letter in ("A", "B"):
+        receive_attempt(main, set_test, tmp_path, letter, {"greet": GREET, "test_own.py": OWN_TESTS})
+    capsys.readouterr()
+    assert run(set_test, sandbox, "A", "B") == 7
+    out, err = capsys.readouterr()
+    for letter in ("A", "B"):
+        assert f"{letter} kept-back tests: 2 passed, 0 failed" in out
+        assert (set_test / "results" / letter / STAMP / "summary.json").exists()
+    assert err.count("is LEFT at") == 8
+
+
+def test_a_later_command_in_the_same_process_does_not_carry_an_earlier_ones_folders(set_test, sandbox, tmp_path, monkeypatch):
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": GREET, "test_own.py": OWN_TESTS})
+    from modelbenchtools import scratch
+
+    monkeypatch.setattr(scratch, "left", ["an earlier one"], raising=False)
+    assert run(set_test, sandbox, "A") == 0
