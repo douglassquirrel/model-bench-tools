@@ -901,3 +901,15 @@ def test_letters_of_more_than_one_byte_are_counted_and_cut_as_letters(setup, las
     model = Model(["<run>for n in $(seq 9000); do printf '\\303\\251'; done; printf '\\377'</run>" + last, "<done/>"])
     assert main(arguments(setup), ask=model, clock=Clock(0.0), sleep=None) == 0
     assert "exit 0\n" + "é" * 3000 + "\n[... 1001 characters left out ...]\n" + "é" * 4999 + "\ufffd" in results(setup)[0]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_model_s_file_too_big_to_hold_is_not_edited_or_compared(setup, earlier, monkeypatch):
+    from modelbenchtools import scratch
+
+    monkeypatch.setattr(scratch, "MOST_READ", 40, raising=False)
+    model = Model(['<write path="prog">\n' + "there " * 20 + "\n</write>\n"
+                   '<edit path="prog">\n<old>there</old>\n<new>x</new>\n</edit>', "<done/>"])
+    assert main(arguments(setup, "--start-from", str(earlier)), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert results(setup)[0].endswith("[edit of prog not done: it cannot be read: over 40 bytes, or closed to reading]")
+    assert events(setup)[-2]["files"]["prog"] == "too big to compare, or closed to reading"

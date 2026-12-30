@@ -1,6 +1,7 @@
 """Tier 1: a folder a model's code wrote in is removed, and nothing outside it is touched (PLAN.md, "Request 147")."""
 
 import os
+import signal
 import stat
 
 import pytest
@@ -155,3 +156,63 @@ def test_a_folder_changed_for_a_link_after_the_look_opens_nothing(left, outside,
     monkeypatch.setattr(scratch.os, "lstat", swapped)
     scratch._open_folders(str(left))
     assert mode(outside) == 0o500
+
+
+# --- what a run left is looked at before it is read (gardener on 856fb69, mend 2) ---
+
+@pytest.fixture
+def never_waits():
+    """A read that would wait on a named pipe fails the test, and does not hold it."""
+    def held(_number, _frame):
+        raise AssertionError("held by a named pipe")
+
+    before = signal.signal(signal.SIGALRM, held)
+    signal.setitimer(signal.ITIMER_REAL, 2)
+    yield
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, before)
+
+
+def not_to_be_read(folder, what):
+    """A path in folder that is no ordinary file we should read."""
+    path = folder / "left"
+    if what == "pipe":
+        os.mkfifo(path)
+    elif what == "link":
+        (folder / "other").write_text('{"python": "3"}')
+        path.symlink_to(folder / "other")
+    elif what == "folder":
+        path.mkdir()
+    elif what == "closed":
+        path.write_text("{}")
+        os.chmod(path, 0)
+    return str(path)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("what", ["pipe", "link", "folder", "closed", "nothing"])
+def test_only_an_ordinary_file_is_read(tmp_path, never_waits, what):
+    from modelbenchtools.scratch import read_left
+
+    assert read_left(not_to_be_read(tmp_path, what)) is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_file_over_the_bound_is_not_read(tmp_path, monkeypatch):
+    from modelbenchtools import scratch
+
+    monkeypatch.setattr(scratch, "MOST_READ", 10)
+    (tmp_path / "ten").write_bytes(b"0123456789")
+    (tmp_path / "more").write_bytes(b"0123456789x")
+    assert scratch.read_left(str(tmp_path / "ten")) == b"0123456789"
+    assert scratch.read_left(str(tmp_path / "more")) is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("what", ["pipe", "link"])
+def test_the_files_a_run_leaves_are_not_read_through_a_link_or_a_pipe(tmp_path, never_waits, what):
+    from modelbenchtools import suites, treerun
+
+    path = not_to_be_read(tmp_path, what)
+    assert suites._read_json(path) is None
+    assert treerun._records(path) == []
