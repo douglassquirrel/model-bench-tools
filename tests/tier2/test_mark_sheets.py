@@ -160,7 +160,6 @@ def test_sheets_refuse_items_not_in_the_form_expected(made, capsys, items, messa
 # --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_key_that_lies_in_out_by_its_real_path_is_refused(made, capsys):
     os.symlink(made / "out", made / "link")
     assert sheets(made, "--out", str(made / "link"), "--key", str(made / "out" / "key.json")) == 2
@@ -168,7 +167,6 @@ def test_a_key_that_lies_in_out_by_its_real_path_is_refused(made, capsys):
     assert os.listdir(made / "out") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_key_whose_folder_is_not_there_leaves_no_sheet(made, capsys):
     where = made / "nowhere"
     assert sheets(made, "--out", str(made / "out"), "--key", str(where / "key.json")) == 2
@@ -176,7 +174,6 @@ def test_a_key_whose_folder_is_not_there_leaves_no_sheet(made, capsys):
     assert os.listdir(made / "out") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_sheets_that_cannot_all_be_written_leave_neither_sheet_nor_key(made, capsys):
     os.chmod(made / "out", 0o500)
     try:

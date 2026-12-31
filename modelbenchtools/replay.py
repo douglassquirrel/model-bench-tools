@@ -9,6 +9,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from modelbenchtools.errors import ExamError
+from modelbenchtools.inside import inside
 from modelbenchtools.onserver import _Server
 from modelbenchtools.replaycommands import OWN_CLAUDE_MD, Answers
 from modelbenchtools.replayconf import CLAUDE, CODER
@@ -82,15 +83,10 @@ def _read(verb, words):
         raise ExamError(f"cannot write {error.filename}: {error.strerror}.", 2) from None
 
 
-def _inside(path, folder):
-    path, folder = os.path.realpath(path), os.path.realpath(folder)
-    return path == folder or path.startswith(folder.rstrip("/") + "/")
-
-
 def _check_work(work, folder):
-    if _inside(work, folder):
+    if inside(work, folder):
         raise ExamError(f"--work {work} is inside {folder}, which is only read: give a folder outside it.", 2)
-    if _inside(folder, work):
+    if inside(folder, work):
         raise ExamError(f"--work {work} holds {folder}, which is only read: give a folder of its own.", 2)
     if os.path.lexists(work) and not os.path.isdir(work):
         raise ExamError(f"--work {work} is a file: give a folder.", 2)

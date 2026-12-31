@@ -21,6 +21,7 @@ from modelbenchtools import scratch, talk
 from modelbenchtools.attemptlog import GAVE_UP, STOPPED
 from modelbenchtools.blocks import read_blocks
 from modelbenchtools.errors import ExamError as AttemptError
+from modelbenchtools.inside import inside
 from modelbenchtools.linelog import Lines
 from modelbenchtools.printed import run_reading
 from modelbenchtools.settings import _parse
@@ -191,8 +192,7 @@ def _check(a, settings):
         if a.window is not None:
             raise AttemptError("--window counts the talk at the endpoint's /tokenize, so it is not "
                                "given with --handover; give --max-context instead.", 2)
-        inner, outer = os.path.abspath(a.handover), os.path.abspath(a.dir)
-        if os.path.commonpath([inner, outer]) == outer:
+        if inside(a.handover, a.dir):
             raise AttemptError(f"--handover {a.handover} is inside --dir {a.dir}, which the model's "
                                "commands can read; give a folder outside it.", 2)
     if a.model_settings is not None:

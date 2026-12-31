@@ -240,7 +240,6 @@ def test_a_marker_that_has_a_tool_or_a_server_is_stopped_and_no_marks_are_writte
 # --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_marks_that_came_with_an_exit_other_than_0_are_taken(marker, capsys):
     (marker / "stub" / "exit").write_text("1\n", encoding="utf-8")
     assert run(marker) == 0
@@ -248,14 +247,12 @@ def test_marks_that_came_with_an_exit_other_than_0_are_taken(marker, capsys):
     assert "cost USD 0.42" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_marks_that_came_before_the_marker_hung_are_taken(marker):
     (marker / "stub" / "hang-1").write_text("", encoding="utf-8")
     assert run(marker, call_seconds=2) == 0
     assert (marker / "marks.jsonl").read_text(encoding="utf-8").strip()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marker_that_reached_its_cap_is_said_with_what_it_cost(marker, capsys):
     (marker / "stub" / "reply.json").write_text(claude_stream(RESULT, subtype="error_max_budget_usd", is_error=True,
                                                               total_cost_usd=2.01), encoding="utf-8")
@@ -265,7 +262,6 @@ def test_a_marker_that_reached_its_cap_is_said_with_what_it_cost(marker, capsys)
                                        f"kept in {marker / 'marks.jsonl.raw.json'}; no marks written.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marker_cut_at_its_length_limit_is_said(marker, capsys):
     (marker / "stub" / "reply.json").write_text(claude_stream(RESULT, stop_reason="max_tokens"), encoding="utf-8")
     assert run(marker) == 6
@@ -273,7 +269,6 @@ def test_a_marker_cut_at_its_length_limit_is_said(marker, capsys):
     assert "mark: the marker was cut at its length limit; its marks are kept" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_out_folder_that_is_not_there_is_refused_before_the_marker_is_started(marker, capsys):
     where = marker / "nowhere"
     assert main(["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"),
@@ -282,7 +277,6 @@ def test_an_out_folder_that_is_not_there_is_refused_before_the_marker_is_started
     assert not (marker / "stub" / "count").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_write_that_the_system_refuses_is_one_line(marker, capsys):
     assert main(["desk", "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "nowhere" / "page.html")]) == 2
     assert capsys.readouterr().err.startswith("mark: cannot write ")

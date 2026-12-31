@@ -17,6 +17,7 @@ import tempfile
 
 from modelbenchtools import bringhome, letter
 from modelbenchtools.attemptlog import CUT_SHORT, read_events, the_stop, why_ended
+from modelbenchtools.inside import inside
 from modelbenchtools.onlyone import only_one
 from modelbenchtools.roundconf import (
     CLAUDE,
@@ -67,11 +68,6 @@ def _parser():
     return parser
 
 
-def _inside(path, folder):
-    path, folder = os.path.abspath(path), os.path.abspath(folder)
-    return os.path.commonpath([path, folder]) == folder
-
-
 def _last_line(text):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return lines[-1].rstrip(".") if lines else "it said nothing"
@@ -116,10 +112,10 @@ class _Round:
         if not os.path.isdir(a.out):
             raise RoundError(f"--out {a.out} is not a folder; make it, or name the folder that "
                              "goes to the marking.", 2)
-        if _inside(a.key, a.out):
+        if inside(a.key, a.out):
             raise RoundError(f"--key {a.key} is inside --out {a.out}: keep the key out of what "
                              "goes to the marking.", 2)
-        if _inside(a.work, a.out):
+        if inside(a.work, a.out):
             raise RoundError(f"--work {a.work} is inside --out {a.out}: the work folder names the "
                              "models; keep it out of what goes to the marking.", 2)
         if os.path.lexists(a.key):
@@ -645,6 +641,9 @@ def main(argv=None, now=None, rand=None, shuffle=None, home=None):
     except RoundError as error:
         print(f"round: {error.message}", file=sys.stderr)
         return error.code
+    except OSError as error:
+        print(f"round: cannot write {error.filename}: {error.strerror}.", file=sys.stderr)
+        return 2
     except Stopped as stopped:
         print("round: stopped, and claude-relay with it. Claude's job goes on on the server, waiting for its answers: run round again, and it goes on "
               "with the same job.", file=sys.stderr)

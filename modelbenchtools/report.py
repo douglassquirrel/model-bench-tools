@@ -187,3 +187,6 @@ def main(argv=None):
     except ReportError as error:
         print(f"attempt-report: {error.message}", file=sys.stderr)
         return error.code
+    except OSError as error:
+        print(f"attempt-report: cannot write {error.filename}: {error.strerror}.", file=sys.stderr)
+        return 2

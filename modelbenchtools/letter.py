@@ -10,6 +10,7 @@ import shutil
 import sys
 
 from modelbenchtools.errors import ExamError as LetterError
+from modelbenchtools.inside import inside
 from modelbenchtools.sums import read_sums, sum_of
 
 _LETTER = re.compile(r"[A-Z]{1,2}")
@@ -66,10 +67,6 @@ def _once_each(items, what):
         if item in seen:
             raise LetterError(f"{what} {item} is given twice; give each once.", 2)
         seen.add(item)
-
-
-def _inside(path, folder):
-    return os.path.commonpath([path, folder]) == folder
 
 
 def _check_letters(letters):
@@ -185,7 +182,7 @@ def _check_arguments(arguments):
     for folder in folders:
         if not os.path.isdir(folder):
             raise LetterError(f"no folder at {folder}; make it, or give another.", 2)
-    if _inside(os.path.realpath(arguments.key), out):
+    if inside(arguments.key, out):
         raise LetterError(f"the key would go out with the attempts: put it outside {out}.", 2)
     for there in [os.path.join(arguments.out, letter) for letter in arguments.letters] + [
             path for path in (arguments.sums, arguments.key, arguments.diffs)

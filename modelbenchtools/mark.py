@@ -3,6 +3,7 @@ Every mark is counted against what was expected; nothing malformed, doubled or m
 
 import argparse
 import collections
+import contextlib
 import json
 import math
 import os
@@ -14,6 +15,7 @@ import tempfile
 
 from modelbenchtools import desk, lists, pictures
 from modelbenchtools.headless import CALL_SECONDS, NotHeld, TookTooLong, limits, run_headless
+from modelbenchtools.inside import inside
 from modelbenchtools.markfiles import MarkError, lmt_answers, read_json, read_jsonl, read_text
 from modelbenchtools.stopping import Stopped
 
@@ -539,11 +541,6 @@ def _pairs_in(text, items):
             found.append(value)
 
 
-def _inside(path, folder):
-    path, folder = os.path.abspath(path), os.path.abspath(folder)
-    return os.path.commonpath([path, folder]) == folder
-
-
 def _sets(words):
     found = {}
     for word in words:
@@ -576,8 +573,14 @@ def _items(a):
     return items
 
 
+def _folder_there(path):
+    folder = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(folder):
+        raise MarkError(f"no folder at {folder}; make it, or give another.", 2)
+
+
 def _sheets(a, shuffle):
-    if _inside(a.key, a.out):
+    if inside(a.key, a.out):
         raise MarkError(f"--key {a.key} is inside --out {a.out}: keep the key out of what goes to "
                         "the marker.", 2)
     sets = _sets(a.sets)
@@ -588,6 +591,7 @@ def _sheets(a, shuffle):
                         "the marker.", 2)
     if os.path.lexists(a.key):
         raise MarkError(f"{a.key} is there already; give a new file.", 3)
+    _folder_there(a.key)
     there = sorted(name for name in os.listdir(a.out) if re.fullmatch(r"sheet-.*\.jsonl", name))
     if there:
         raise MarkError(f"{os.path.join(a.out, there[0])} is there already; give an OUT folder "
@@ -621,12 +625,22 @@ def _sheets(a, shuffle):
     if a.dry_run:
         print(f"would make {said}; key to {a.key}")
         return 0
-    for number, chunk in enumerate(chunks, start=1):
-        with open(os.path.join(a.out, f"sheet-{number}.jsonl"), "x", encoding="utf-8") as handle:
-            handle.writelines(json.dumps(line, ensure_ascii=False) + "\n" for line in chunk)
-    with open(a.key, "x", encoding="utf-8") as handle:
-        json.dump(key, handle, indent=1, ensure_ascii=False)
-        handle.write("\n")
+    written = []
+    try:
+        with open(a.key, "x", encoding="utf-8") as handle:
+            written.append(a.key)
+            json.dump(key, handle, indent=1, ensure_ascii=False)
+            handle.write("\n")
+        for number, chunk in enumerate(chunks, start=1):
+            path = os.path.join(a.out, f"sheet-{number}.jsonl")
+            with open(path, "x", encoding="utf-8") as handle:
+                written.append(path)
+                handle.writelines(json.dumps(line, ensure_ascii=False) + "\n" for line in chunk)
+    except BaseException:
+        for path in reversed(written):
+            with contextlib.suppress(OSError):
+                os.remove(path)
+        raise
     print(f"{said}; key written to {a.key} (not shown)")
     return 0
 
@@ -820,24 +834,13 @@ def _take(a):
     return 6 if failed else 0
 
 
-def _result_line(stream, raw):
-    """The stream's result line, the last line whose type is result."""
-    for line in reversed(stream.splitlines()):
-        try:
-            value = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(value, dict) and value.get("type") == "result":
-            return value
-    raise MarkError(f"claude's reply has no result line; it is kept in {raw}; no marks "
-                    "written.", 6)
-
-
 def _run(a, call_seconds):
     raw = a.out + ".raw.json"
     for path in (a.out, raw):
         if os.path.lexists(path):
             raise MarkError(f"{path} is there already; give a new file.", 3)
+    # Looked at before the marker is paid for.
+    _folder_there(a.out)
     brief, sheet = read_text(a.brief), read_text(a.sheet)
     expected, items = _expected(a.sheet)
     program = shutil.which(a.claude)
@@ -867,18 +870,24 @@ def _run(a, call_seconds):
         shutil.rmtree(folder, ignore_errors=True)
     with open(raw, "x", encoding="utf-8") as handle:
         handle.write(done.stdout)
-    if done.returncode:
-        said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
-        raise MarkError(f"claude ended with exit {done.returncode} ({said}); its reply is kept in "
-                        f"{raw}; no marks written.", 6)
-    try:
-        reply = _result_line(done.stdout, raw)
-        text = reply["result"]
-        if not isinstance(text, str):
-            raise TypeError
-    except (ValueError, KeyError, TypeError):
+    reply = done.result
+    if not reply:
+        if done.returncode:
+            said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
+            raise MarkError(f"claude ended with exit {done.returncode} ({said}); its reply is kept in "
+                            f"{raw}; no marks written.", 6)
+        raise MarkError(f"claude's reply has no result line; it is kept in {raw}; no marks written.", 6)
+    if reply.get("is_error") or reply.get("subtype", "success") != "success":
+        raise MarkError(f"claude's result is an error: {reply.get('subtype') or 'no subtype'} (cost USD "
+                        f"{reply.get('total_cost_usd', '?')}); its reply is kept in {raw}; no marks written.", 6)
+    text = reply.get("result")
+    if not isinstance(text, str):
         raise MarkError("claude's reply is not the JSON expected (an object with \"result\"); it "
-                        f"is kept in {raw}; no marks written.", 6) from None
+                        f"is kept in {raw}; no marks written.", 6)
+    cut = 0
+    if reply.get("stop_reason") == "max_tokens":
+        print("mark: the marker was cut at its length limit; its marks are kept, and those missing are named.", file=sys.stderr)
+        cut = 6
     if a.pairs:
         letters = {}
         for _, line in read_jsonl(a.sheet):
@@ -891,7 +900,7 @@ def _run(a, call_seconds):
         print(f"{a.out}: {len(found)} pair marks of {len(letters)} expected; missing {len(missing)}"
               f"{': ' + ', '.join(missing[:6]) if missing else ''}; cost USD "
               f"{reply.get('total_cost_usd', '?')}, {reply.get('duration_ms', 0) / 1000:.0f} s")
-        return 0
+        return cut
     marks, others = _marks_in(text)
     with open(a.out, "x", encoding="utf-8") as handle:
         handle.writelines(json.dumps(mark, ensure_ascii=False) + "\n" for mark in marks)
@@ -902,7 +911,7 @@ def _run(a, call_seconds):
           f"{len(missing)}{': ' + shown if missing else ''}{', …' if len(missing) > 6 else ''}; "
           f"{others} other lines in the reply (kept in the raw reply); cost USD "
           f"{reply.get('total_cost_usd', '?')}, {reply.get('duration_ms', 0) / 1000:.0f} s")
-    return 0
+    return cut
 
 
 def main(argv=None, shuffle=None, call_seconds=CALL_SECONDS):
@@ -932,3 +941,6 @@ def main(argv=None, shuffle=None, call_seconds=CALL_SECONDS):
     except MarkError as error:
         print(f"mark: {error.message}", file=sys.stderr)
         return error.code
+    except OSError as error:
+        print(f"mark: cannot write {error.filename}: {error.strerror}.", file=sys.stderr)
+        return 2

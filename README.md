@@ -1495,7 +1495,7 @@ has passed.
 | 2 | bad arguments: `--budget` not more than 0, `--out` not a folder, two jobs files of one name, a jobs file or picture not there or unreadable, a file that is not a PNG, JPEG, GIF or WebP picture or is over 5 MB | fix what the message names |
 | 4 | a file not in the form expected: a jobs file or answers file not JSON lines; a job without an id, with an id twice, with messages other than one user message after at most one system message, a part neither text nor image, or `max_tokens` not a whole number; an answers line without an id, or of another model than `--model` | look at the file and line the message names; for another model, give another `--out` |
 | 5 | `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
-| 6 | one or more questions failed (claude's exit, no answer in 30 minutes, no result line, or an error result such as the budget reached); each is written with `finish: error`, and the rest were still asked | run the same command again: it asks only those |
+| 6 | one or more questions failed (no result, by claude's exit or after 30 minutes, or an error result such as the budget reached); each is written with `finish: error` and what it cost. A result counts whatever claude's exit. At the second failure in a row, the budget reached apart, no more are asked | run the same command again: it asks only those |
 | 31 | a Claude had a tool or an MCP server, or did not say what it had, and was stopped; its answer is not kept, and no more were asked | see whether this Claude Code still takes the limits it is started with |
 
 `replay`'s failures are one line on stderr starting `replay:`. Nothing is asked of any maker until every check has passed.
@@ -1887,6 +1887,11 @@ server, and a Claude asked what it had said none. It names five plugins built in
 - 31 December 2026, later (not in the shared checkout either), `claude-relay` and `round`: a key with a line end or a space is refused and
   never shown; an HTTP 5xx counts at the turn's most; a turn that could pass the budget is not asked, so the budget is a ceiling; a budget
   or a price of `nan` or `inf` is refused; the line `round` prints when it is stopped names its job on the card.
+- 31 December 2026, later (not in the shared checkout either), `mark` and `yardstick`: an answer that came with a result is kept, with its
+  cost, though claude then exited 1 or hung. A marker cut at its length limit is said, and `mark run` exits 6. `yardstick` stops at the second
+  failure in a row. `mark run` looks for `--out`'s folder before it asks. `mark sheets` writes the key first and leaves nothing if it cannot
+  write all. A key or a `--work` folder that lies inside `--out` through a link is refused (`round`, `mark sheets`; `attempt --handover` in
+  `--dir` too). A file that cannot be written is one line, exit 2, in `mark`, `yardstick`, `round` and `attempt-report`.
 
 ## Contributing
 

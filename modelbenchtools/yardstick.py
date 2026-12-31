@@ -182,24 +182,13 @@ def _line(program, model, system, budget):
             "--no-session-persistence", "--max-budget-usd", budget]
 
 
-def _result(stdout):
-    for text in reversed(stdout.splitlines()):
-        try:
-            value = json.loads(text)
-        except ValueError:
-            continue
-        if isinstance(value, dict) and value.get("type") == "result":
-            return value
-    return None
-
-
 def _answer(done):
-    """(finish, text, usage, cost, error) of a Claude that ended."""
-    if done.returncode:
-        said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
-        return "error", None, None, None, f"claude ended with exit {done.returncode}: {said}"
-    result = _result(done.stdout)
-    if result is None:
+    """(finish, text, usage, cost, error) of a Claude that ended. A result counts, whatever the exit: it was paid for."""
+    result = done.result
+    if not result:
+        if done.returncode:
+            said = (done.stderr.strip().splitlines() or ["no message"])[-1][:300]
+            return "error", None, None, None, f"claude ended with exit {done.returncode}: {said}"
         return "error", None, None, None, "claude's reply has no result line"
     usage, cost = result.get("usage"), result.get("total_cost_usd")
     text = result.get("result")
@@ -211,16 +200,16 @@ def _answer(done):
 
 
 def _ask(line, blocks, call_seconds):
-    """Claude's answer to one question: (finish, text, usage, cost, error, the plugins it named)."""
+    """Claude's answer to one question: (finish, text, usage, cost, error, the plugins it named, whether it reached its cap)."""
     given = json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
     folder = tempfile.mkdtemp(prefix="yardstick-")
     try:
         done = run_headless(line, given, folder, call_seconds)
     except TookTooLong as late:
-        return "error", None, None, None, str(late), None
+        return "error", None, None, None, str(late), None, False
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    return (*_answer(done), plugin_names(done.start))
+    return (*_answer(done), plugin_names(done.start), done.result.get("subtype") == "error_max_budget_usd")
 
 
 def _budget(text):
@@ -280,11 +269,15 @@ def _run(a, clock, call_seconds):
     print(f"yardstick: asking {shown}")
     os.makedirs(a.out, exist_ok=True)
     counts, failed = {"stop": 0, "length": 0, "error": 0}, []
+    # Calls that ended badly one after another; one that reached its cap says nothing about the next.
+    in_a_row = 0
     for answers, questions, _ in work:
         for name, system, blocks, _, tokens in questions:
+            if in_a_row == 2:
+                break
             started = clock()
             try:
-                finish, text, usage, cost, error, plugins = _ask(_line(program, a.model, system, budget), blocks, call_seconds)
+                finish, text, usage, cost, error, plugins, at_cap = _ask(_line(program, a.model, system, budget), blocks, call_seconds)
             except NotHeld as more:
                 raise YardstickError(f"{name}: Claude was stopped, since {more}: it may have no tool and no MCP server. Its answer is not kept, and "
                                      "no more are asked; those before it are kept. See whether this Claude Code still takes the limits it is "
@@ -298,6 +291,7 @@ def _run(a, clock, call_seconds):
             with open(answers, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             counts[finish] += 1
+            in_a_row = in_a_row + 1 if error and not at_cap else 0
             spent = f"{cost:.4f}" if isinstance(cost, (int, float)) else "?"
             print(f"{name}: {error or finish}, {seconds:.0f} s, USD {spent}")
     print(f"yardstick: {counts['stop']} answered, {counts['error']} failed, {counts['length']} cut "
@@ -307,6 +301,9 @@ def _run(a, clock, call_seconds):
         print(f"yardstick: {len(failed)} question{'s' if many else ''} failed ({', '.join(failed)}); "
               f"run the same command again to ask {'them' if many else 'it'} again.",
               file=sys.stderr)
+        if in_a_row == 2:
+            print("yardstick: two questions in a row ended badly, so no more were asked (a login or an allowance that has run out "
+                  "ends every one): see the reasons above, then run the same command again.", file=sys.stderr)
         return 6
     return 0
 
@@ -327,3 +324,6 @@ def main(argv=None, clock=None, call_seconds=CALL_SECONDS):
     except YardstickError as error:
         print(f"yardstick: {error.message}", file=sys.stderr)
         return error.code
+    except OSError as error:
+        print(f"yardstick: cannot write {error.filename}: {error.strerror}.", file=sys.stderr)
+        return 2

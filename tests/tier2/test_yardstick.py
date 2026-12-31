@@ -583,7 +583,6 @@ def test_an_answers_file_with_another_models_answers_is_refused_before_anything_
 # --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_with_an_exit_other_than_0_beside_it_is_kept_with_its_cost(yard):
     (yard / "stub" / "exit").write_text("1\n", encoding="utf-8")
     assert ask(yard) == 0
@@ -591,7 +590,6 @@ def test_an_answer_with_an_exit_other_than_0_beside_it_is_kept_with_its_cost(yar
     assert [(row["finish"], row["answer"], row["cost_usd"]) for row in rows] == [("stop", '{"colour": "red"}', 0.03)] * 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_call_that_reached_its_cap_keeps_its_cost_and_says_why(yard, capsys):
     (yard / "stub" / "reply.json").write_text(stream("half", subtype="error_max_budget_usd", is_error=True, cost=1.02),
                                               encoding="utf-8")
@@ -603,14 +601,12 @@ def test_a_call_that_reached_its_cap_keeps_its_cost_and_says_why(yard, capsys):
     assert "USD 1.0200" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_that_came_before_claude_hung_is_kept(yard):
     (yard / "stub" / "hang-1").write_text("", encoding="utf-8")
     assert ask(yard, call_seconds=2) == 0
     assert lines(yard / "answers" / "checks.jsonl")[0]["finish"] == "stop"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_holding_a_line_separator_is_read(yard):
     said = "one\u2028two\u0085three"
     text = "".join(json.dumps(json.loads(line), ensure_ascii=False) + "\n" for line in stream(said).split("\n") if line)
@@ -619,7 +615,6 @@ def test_an_answer_holding_a_line_separator_is_read(yard):
     assert said in (yard / "answers" / "checks.jsonl").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_bad_end_in_a_row_stops_the_asking_and_says_how_to_go_on(yard, capsys):
     (yard / "stub" / "exit").write_text("1\n", encoding="utf-8")
     (yard / "stub" / "reply.json").write_text("not json\n", encoding="utf-8")
@@ -643,7 +638,6 @@ def test_an_answer_between_two_bad_ends_starts_the_count_again(yard):
     assert runs(yard / "stub") == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_out_that_cannot_be_made_is_one_line(yard, capsys):
     (yard / "a-file").write_text("", encoding="utf-8")
     assert ask(yard, "--out", str(yard / "a-file" / "answers")) == 2

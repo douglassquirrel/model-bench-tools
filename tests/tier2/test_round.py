@@ -1251,7 +1251,6 @@ def test_a_round_asked_to_end_while_a_card_job_runs_says_the_job_goes_on_and_how
 # --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("flag, name", [("--key", "key.json"), ("--work", "work")])
 def test_a_key_or_work_folder_that_lies_in_out_by_its_real_path_is_refused(bench, capsys, flag, name):
     os.symlink(bench / "out", bench / "link")
@@ -1264,7 +1263,6 @@ def test_a_key_or_work_folder_that_lies_in_out_by_its_real_path_is_refused(bench
     assert calls(bench) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_folder_that_cannot_be_made_is_one_line(bench, capsys):
     (bench / "a-file").write_text("", encoding="utf-8")
     words = arguments(bench)

@@ -149,11 +149,12 @@ class Done:
     stdout: str
     stderr: str
     start: dict
+    result: dict = field(default_factory=dict)
 
 
 def run_headless(line, given, folder, limit):
-    """line, a Claude that may have no tool, run once in folder with given on its standard input: how it ended and what it printed. NotHeld if it has
-    one, TookTooLong after limit seconds."""
+    """line, a Claude that may have no tool, run once in folder with given on its standard input: how it ended, what it printed and its result. NotHeld if it has
+    one, TookTooLong after limit seconds with no result."""
     printed = []
     with stoppable(), tempfile.TemporaryFile() as sent, tempfile.TemporaryFile() as said:
         sent.write(given.encode("utf-8"))
@@ -163,6 +164,6 @@ def run_headless(line, given, folder, limit):
         complaint = said.read().decode("utf-8", "replace")
     if heard.not_held:
         raise NotHeld(heard.not_held)
-    if heard.late:
+    if heard.late and not heard.result:
         raise TookTooLong(limit)
-    return Done(heard.code, b"".join(printed).decode("utf-8", "replace"), complaint, heard.start)
+    return Done(heard.code, b"".join(printed).decode("utf-8", "replace"), complaint, heard.start, heard.result)
