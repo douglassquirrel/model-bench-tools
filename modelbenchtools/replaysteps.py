@@ -7,6 +7,7 @@ import json
 import os
 from typing import NamedTuple
 
+from modelbenchtools import linelog
 from modelbenchtools.errors import ExamError
 
 ASK, MARK = "ask", "mark"
@@ -39,34 +40,12 @@ def letter_of(maker, number):
     return (chr(ord("A") + count // 26 - 1) if count >= 26 else "") + chr(ord("A") + count % 26)
 
 
-class Lines:
-    """A file that only grows, a JSON object a line, each on the disk once add returns. read is called with each object there is, and
-    raises when it is not one replay wrote."""
+class Lines(linelog.Lines):
+    """One of replay's records: what is wrong in it is said as replay's."""
 
     def __init__(self, path, what, read):
-        self.path = path
-        data = b""
-        if os.path.exists(self.path):
-            with open(self.path, "rb") as handle:
-                data = handle.read()
-        # What follows the last line's end was cut short as it was written, and does not count.
-        self.end = data.rfind(b"\n") + 1
-        for number, line in enumerate(data[:self.end].split(b"\n")[:-1], start=1):
-            try:
-                read(json.loads(line))
-            except (ValueError, KeyError, TypeError, AttributeError):
-                raise ExamError(f"{path}, line {number}, is not {what} replay wrote: put the file back as it was, or begin again "
-                                "with a new --work.", 2) from None
-
-    def add(self, found):
-        line = json.dumps(found, ensure_ascii=False) + "\n"
-        with open(self.path, "r+b" if os.path.exists(self.path) else "xb") as handle:
-            handle.seek(self.end)
-            handle.truncate()
-            handle.write(line.encode())
-            handle.flush()
-            os.fsync(handle.fileno())
-            self.end = handle.tell()
+        super().__init__(path, read, lambda number: ExamError(
+            f"{path}, line {number}, is not {what} replay wrote: put the file back as it was, or begin again with a new --work.", 2))
 
 
 class Record:

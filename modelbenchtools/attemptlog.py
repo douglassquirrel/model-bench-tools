@@ -3,19 +3,23 @@ wrong in silence")."""
 
 from __future__ import annotations
 
-import json
+from modelbenchtools.linelog import Lines
 
 GAVE_UP, STOPPED = "gave up", "stopped"
 # Its model was gone, or its relay was told to stop: there is more to come.
 CUT_SHORT = (GAVE_UP, STOPPED)
 
 
+class _NotALog(Exception):
+    pass
+
+
 def read_events(path):
-    """The log's events, or none where it is missing or not such a log."""
+    """The log's events, or none where it is missing or not such a log. A last line cut as it was written does not count."""
+    events = []
     try:
-        with open(path, encoding="utf-8") as handle:
-            events = [json.loads(line) for line in handle if line.strip()]
-    except (OSError, ValueError):
+        Lines(path, events.append, lambda _number: _NotALog())
+    except (OSError, _NotALog):
         return []
     return events if all(isinstance(event, dict) for event in events) else []
 

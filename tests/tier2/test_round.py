@@ -1219,14 +1219,12 @@ def test_with_run_as_an_attempt_is_set_apart_as_that_account(bench):
 # --- Request 147, second piece: a named settings file, and a round stopped while a card's model runs --------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_named_settings_file_that_is_not_there_is_refused_and_nothing_started(bench, capsys):
     assert run(bench, "--settings", str(bench / "machin.conf")) == 2
     assert f"no settings file at {bench / 'machin.conf'}" in capsys.readouterr().err
     assert calls(bench) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number, code", [(signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)])
 def test_a_round_asked_to_end_while_a_card_job_runs_says_the_job_goes_on_and_how_to_take_it_off(bench, number, code):
     stub_says(bench, "card-sleeps", "30")

@@ -21,6 +21,7 @@ from modelbenchtools import scratch, talk
 from modelbenchtools.attemptlog import GAVE_UP, STOPPED
 from modelbenchtools.blocks import read_blocks
 from modelbenchtools.errors import ExamError as AttemptError
+from modelbenchtools.linelog import Lines
 from modelbenchtools.printed import run_reading
 from modelbenchtools.settings import _parse
 from modelbenchtools.sums import sum_of
@@ -153,6 +154,8 @@ def _read_settings(path):
     except FileNotFoundError:
         raise AttemptError(f"no settings file at {path}; give one with BWRAP, CHECKERS and "
                            "PYTHON_SAID (see the README).", 2) from None
+    except UnicodeDecodeError:
+        raise AttemptError(f"{path}: the file is not UTF-8 text; fix the settings file and run again.", 2) from None
     unknown = [key for key in values if key not in KEYS]
     if unknown:
         raise AttemptError(f"{path}: unknown setting {', '.join(unknown)}; fix the settings file "
@@ -487,16 +490,19 @@ class _Run:
         """The talk rebuilt from the log, the time already used counted (not the pause); an
         answer cut off by the pause is asked for again. Returns the last turn logged."""
         turn, used = 0, 0.0
-        with open(self.a.log, encoding="utf-8") as handle:
-            for line in handle:
-                event = json.loads(line)
-                if event["event"] == "answer":
-                    messages.append(self.assistant(event["text"], event.get("reasoning", "")))
-                    turn, used = event["turn"], max(used, event["t"])
-                elif event["event"] == "results":
-                    # The same words as before the pause: a relay may have kept the answer to them, already paid for.
-                    messages.append({"role": "user", "content": event["text"] + (f"\n\n{event['left']}" if "left" in event else "")})
-                    used = max(used, event["t"])
+        events = []
+        log = Lines(self.a.log, events.append, lambda number: AttemptError(
+            f"{self.a.log}, line {number}, cannot be read, so this attempt cannot be carried on: put the log back as it was, or "
+            "begin again with a new --dir and --log.", 4))
+        for event in events:
+            if event["event"] == "answer":
+                messages.append(self.assistant(event["text"], event.get("reasoning", "")))
+                turn, used = event["turn"], max(used, event["t"])
+            elif event["event"] == "results":
+                # The same words as before the pause: a relay may have kept the answer to them, already paid for.
+                messages.append({"role": "user", "content": event["text"] + (f"\n\n{event['left']}" if "left" in event else "")})
+                used = max(used, event["t"])
+        log.mend()
         if messages[-1]["role"] == "assistant":
             messages.append({"role": "user", "content": "(The run was paused here and goes on "
                              "now; your last blocks were not carried out: send them again.)"})

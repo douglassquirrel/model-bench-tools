@@ -117,7 +117,7 @@ def test_refuses_a_round_conf_that_is_not_there(tmp_path):
 
 
 def test_this_machines_settings_have_their_defaults_when_the_file_is_missing(tmp_path):
-    found = read_machine(str(tmp_path / "none.conf"), "/Users/invented")
+    found = read_machine("/Users/invented/.model-bench-tools.conf", "/Users/invented")
     assert found.server_tools == "/Users/invented/projects/code/server-tools-code/server-tools"
     assert found.server_settings == "/Users/invented/projects/servers/servers.conf"
     assert found.server == ""
@@ -151,7 +151,7 @@ def test_a_jobs_name_is_the_round_its_service_and_at_most_40_characters():
 
 
 def test_this_machines_settings_run_as_nobody_in_particular_unless_run_as_is_given(tmp_path):
-    assert read_machine(str(tmp_path / "none.conf"), "/Users/invented").run_as == ""
+    assert read_machine("/Users/invented/.model-bench-tools.conf", "/Users/invented").run_as == ""
     path = write(tmp_path, "RUN_AS=miao\n", "machine.conf")
     assert read_machine(path, "/Users/invented").run_as == "miao"
 
@@ -173,7 +173,6 @@ def test_the_default_settings_file_may_be_missing(tmp_path):
     assert read_machine(str(tmp_path / ".model-bench-tools.conf"), str(tmp_path)).server == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_any_other_settings_file_that_is_missing_is_refused(tmp_path):
     path = str(tmp_path / "ning.conf")
     with pytest.raises(RoundError) as refused:
@@ -183,7 +182,6 @@ def test_any_other_settings_file_that_is_missing_is_refused(tmp_path):
                                      "for ~/.model-bench-tools.conf.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("read", [read_round, lambda path: read_machine(path, "/home/invented")], ids=["round", "machine"])
 def test_a_settings_file_that_is_not_utf8_text_is_said(tmp_path, read):
     path = tmp_path / "round.conf"

@@ -97,6 +97,8 @@ def read_round(path):
     except FileNotFoundError:
         raise RoundError(f"no round.conf at {path}; write the round's settings there (README, "
                          "\"round\").", 2) from None
+    except UnicodeDecodeError:
+        refuse("the file is not UTF-8 text")
     values = _parse(text, refuse, lambda key: key in NEEDED or key in CLAUDE_KEYS
                     or key == "OPTIONS" or key.startswith("OPTIONS_"))
     for key in NEEDED:
@@ -218,8 +220,13 @@ def _checkers_said(value, refuse):
     return dict(zip(names, versions))
 
 
+def default_settings(home):
+    """Where this machine's settings are looked for when none are named."""
+    return os.path.join(home, ".model-bench-tools.conf")
+
+
 def read_machine(path, home):
-    """This machine's settings for round, each missing one its default; the file may be missing.
+    """This machine's settings for round, each missing one its default; the default file may be missing, one that was named may not.
     Keys of other commands are left alone."""
     def refuse(problem):
         raise RoundError(f"{path}: {problem}; fix the settings and run again.", 2)
@@ -228,7 +235,12 @@ def read_machine(path, home):
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
     except FileNotFoundError:
+        if path != default_settings(home):
+            raise RoundError(f"no settings file at {path}: check the name given with --settings, or leave it out for "
+                             "~/.model-bench-tools.conf.", 2) from None
         text = ""
+    except UnicodeDecodeError:
+        refuse("the file is not UTF-8 text")
     values = {key: home + value[1:] if value.startswith("~/") else value
               for key, value in _parse(text, refuse).items()}
     found = Machine(

@@ -808,7 +808,8 @@ same arguments to carry on:** a model that has ended is skipped, a job cut short
   The options may be `--temperature`, `--top-p`, `--top-k`, `--min-p`, `--presence-penalty`,
   `--reasoning-effort`, `--max-tokens`, `--max-context` and `--keep-reasoning`, checked by
   `attempt`'s own parser before anything is sent. A service's `context` becomes `attempt --window`.
-- **`--settings FILE`** (default `~/.model-bench-tools.conf`, which may be missing): `SERVER_TOOLS`
+- **`--settings FILE`** (default `~/.model-bench-tools.conf`, which may be missing; a file you name must be
+  there, here and for `claude-relay` and `exam on-server`): `SERVER_TOOLS`
   (`~/projects/code/server-tools-code/server-tools`), `SERVER_SETTINGS`
   (`~/projects/servers/servers.conf`), `SERVER` (the only one there), `SERVER_FOLDER`
   (`/data/work/model-bench-tools`), and the server's `BWRAP` (`/usr/bin/bwrap`), `CHECKERS_FOLDER`
@@ -862,6 +863,9 @@ so is one that ended well while the job goes on for two minutes more;
 one that ends for any other reason ends round at once (exit 29), and the job goes on meanwhile. The relay's own checks (the key, the prices, its log) are made
 before any model is run, and by `--dry-run` too, which therefore needs the key as well.
 
+**Stopped while a model runs on the card**, round says that the model's job may still stand in the queue or run there, goes on to its end, and
+gives the `server-card status` and `server-card stop JOB` lines that show it and take it off (exit 129, 130 or 143).
+
 The Mac must stay awake while Claude's attempt runs. `CLAUDE_RELAY` in `--settings` names the relay
 (default: `claude-relay` in this checkout). OPTIONS for every model are given to Claude's attempt too,
 which records them; the relay sends none of them (Claude refuses sampling settings).
@@ -885,7 +889,10 @@ relay with the same log is refused (exit 32). **Never answer one attempt with tw
 know of each other, and each turn would be paid for twice. Claude's last answer is kept in `LOG.kept` until the next one takes its place: when the
 same question comes again word for word (the attempt gave up waiting, or the answer was lost on its way), it is answered from there,
 by this relay or the next, and nothing is asked (`kept answer` in the log). Only the attempt's newest request is answered: an older one
-is one it gave up on. A question that was cut while Claude was answering may still be billed, and is not in the log. At the budget the attempt is told to
+is one it gave up on. Before each question the log gets an `asked` line with the most the turn may cost (all it may write, and every byte sent
+read at the dearest input price), and after it the real cost. A question with no answer (cut, or a reply that could not be read) counts at that
+most, so the budget never comes out too low, and the relay says so; a refusal by Claude's API, and an API that could not be reached, cost nothing.
+A last line of the log that was cut as it was written does not count and is written over. At the budget the attempt is told to
 stop (it ends cleanly, to be resumed) and the relay ends; raise `--budget` and run both again. A
 Claude error is handed back as an error (the attempt asks again); `server-run` is retried, and six
 failures in a row end the relay. It ends when the attempt does.
@@ -1458,7 +1465,7 @@ again with the same arguments: it carries on from where it got.
 | 2 | bad arguments: `--budget` not more than 0, `--prices` not four numbers, no prices known for the model, `--log` a folder or one that cannot be written, the machine settings refused | fix what the message names |
 | 4 | `--log` holds a line that is not the relay's | give its own log, or a new file |
 | 5 | `ANTHROPIC_API_KEY` is not set | run it through the key's secret set (`secrets run anthropic --need ANTHROPIC_API_KEY -- ...`) |
-| 5 | an answer's `usage` does not give `input_tokens` and `output_tokens` as numbers, so its cost cannot be known | do not run it again until that is mended: the turn was paid for |
+| 5 | an answer's `usage` does not give `input_tokens` and `output_tokens` as numbers and both cache counts (numbers or null), so its cost cannot be known | do not run it again until that is mended: the turn was paid for |
 | 22 | `server-run` refused (exit 120 to 125, or 223: its settings, key or log, or a private drive open on the server); waiting does not mend it | mend what it says, then run it again |
 | 20 | server-tools' `server-run` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 23 | `server-run` failed six times in a row | run it again when virtual Miao can be reached: the attempt waits, and asks again |
@@ -1870,6 +1877,10 @@ server, and a Claude asked what it had said none. It names five plugins built in
   The marking code has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
 - 30 December 2026, `attempt`: a command that prints without end no longer fills the server's memory. What the model is told is as before.
 - 30 December 2026, `exam`, `replay`: a scratch folder that cannot be removed no longer loses the marking. It is named on stderr, the results are kept and the exit is 7. A link, a named pipe or a file over 64 MiB left where the outcomes go counts as a run that did not finish; `attempt` neither edits nor compares a file that big.
+- 31 December 2026 (not in the shared checkout until gardener has read it): four mends to `round`, `claude-relay`, `attempt` and `exam on-server`.
+  A settings file you name with `--settings` must be there: before, a wrong name meant "all defaults", with no check of the checkers' versions.
+  `claude-relay`'s budget now counts a turn that was cut at the most it may cost, and a `usage` must give both cache counts. A log whose last
+  line was cut can be carried on. `round` stopped while a card's model runs says that the job goes on and how to take it off.
 
 ## Contributing
 

@@ -3,6 +3,7 @@
 reply made back into attempt's form, and the turn's cost. Standard library only; the key comes from
 the environment (a secret set, through `secrets run`) and is never put in a message."""
 
+import http.client
 import json
 import os
 import urllib.error
@@ -15,7 +16,11 @@ _FINISH = {"end_turn": "stop", "max_tokens": "length", "refusal": "refusal"}
 
 
 class ClaudeError(Exception):
-    """A plain message about Claude's API."""
+    """A plain message about Claude's API. not_billed: the question never got there, or was refused, so it cost nothing."""
+
+    def __init__(self, message, not_billed=False):
+        super().__init__(message)
+        self.not_billed = not_billed
 
 
 def request(body, model, effort):
@@ -46,16 +51,28 @@ def answer(reply):
     return text, "", reply.get("usage", {}), _FINISH.get(stop, stop or "unknown")
 
 
+def most(sent, prices):
+    """The most a request may cost in USD: all it may write, and every byte of it read at the dearest input price (a token is
+    at least a byte)."""
+    read = max(prices["input"], prices["cache_read"], prices["cache_write"])
+    return (sent["max_tokens"] * prices["output"] + len(json.dumps(sent).encode()) * read) / 1_000_000
+
+
 def cost(usage, prices):
-    """The turn's cost in USD, from its usage and the model's prices."""
-    for name in ("input_tokens", "output_tokens"):
-        if not isinstance(usage.get(name), (int, float)) or isinstance(usage.get(name), bool):
-            raise ClaudeError("the answer's usage does not give input_tokens and output_tokens as numbers, so what it cost "
-                              f"cannot be known: it gave {json.dumps(usage, sort_keys=True)}")
+    """The turn's cost in USD, from its usage and the model's prices. All four counts must be there; a cache count may be null."""
+    def number(name):
+        value = usage.get(name)
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+    cache = ("cache_read_input_tokens", "cache_creation_input_tokens")
+    if not (all(number(name) for name in ("input_tokens", "output_tokens"))
+            and all(name in usage and (usage[name] is None or number(name)) for name in cache)):
+        raise ClaudeError("the answer's usage does not give input_tokens and output_tokens as numbers, and cache_read_input_tokens "
+                          "and cache_creation_input_tokens as numbers or null, so what it cost cannot be known: it gave "
+                          f"{json.dumps(usage, sort_keys=True)}")
 
     def tokens(name):
-        value = usage.get(name)
-        return value if isinstance(value, (int, float)) else 0
+        return usage[name] or 0
 
     return (tokens("input_tokens") * prices["input"] + tokens("output_tokens") * prices["output"]
             + tokens("cache_read_input_tokens") * prices["cache_read"]
@@ -72,7 +89,10 @@ def ask(api, body, key, timeout=3000):
                  "anthropic-version": API_VERSION})
     try:
         with urllib.request.urlopen(sent, timeout=timeout) as reply:
-            return json.load(reply)
+            found = json.load(reply)
+        if not isinstance(found, dict):
+            raise TypeError("not a JSON object")
+        return found
     except urllib.error.HTTPError as error:
         said = error.read().decode("utf-8", "replace")
         try:
@@ -81,10 +101,13 @@ def ask(api, body, key, timeout=3000):
         except (ValueError, KeyError, TypeError):
             kind, said = "", said.strip().strip('"')[:300]
         raise ClaudeError(f"Claude's API refused the turn (HTTP {error.code}{kind}): "
-                          f"{said}".replace(key, "[key]")) from None
-    except (urllib.error.URLError, OSError) as error:
-        reason = getattr(error, "reason", error)
-        raise ClaudeError(f"Claude's API at {api} could not be reached ({reason})") from None
+                          f"{said}".replace(key, "[key]"), not_billed=True) from None
+    except urllib.error.URLError as error:
+        # urllib gives this where the question could not be sent.
+        raise ClaudeError(f"Claude's API at {api} could not be reached ({error.reason})", not_billed=True) from None
+    except (OSError, http.client.HTTPException, ValueError, TypeError) as error:
+        raise ClaudeError(f"Claude's reply from {api} could not be read ({error}), though the question may have been answered "
+                          "and billed") from None
 
 
 def key_from_environment():

@@ -157,9 +157,9 @@ def test_the_log_keeps_the_settings_and_each_turns_cost(bench, api):
                       "budget_usd": 20.0, "api": address, "handover": REMOTE,
                       "prices": {"input": 4.0, "output": 20.0, "cache_read": 0.2,
                                  "cache_write": 5.0}}
-    assert got[1] == {"event": "turn", "request": 1, "finish": "stop", "usage": USAGE,
+    assert got[2] == {"event": "turn", "request": 1, "finish": "stop", "usage": USAGE,
                       "seconds": 2.0, "cost_usd": 0.014, "spent_usd": 0.014}
-    assert got[2] == {"event": "ended", "spent_usd": 0.014}
+    assert got[3] == {"event": "ended", "spent_usd": 0.014}
 
 def test_the_budget_counts_what_the_log_says_was_spent_before(bench, api, capsys):
     address, got, _, _ = api
@@ -179,7 +179,7 @@ def test_the_budget_counts_what_the_log_says_was_spent_before(bench, api, capsys
 def test_the_budget_reached_during_the_attempt_stops_it_at_the_next_turn(bench, api):
     address, got, replies, steps = api
     put(bench, 1)
-    replies.append(reply("<run>ls</run>", usage={"input_tokens": 0, "output_tokens": 600_000}))
+    replies.append(reply("<run>ls</run>", usage={**USAGE, "input_tokens": 0, "output_tokens": 600_000}))
     steps += [then_put(2), ended]
     assert main(arguments(bench, address, budget="10"), clock=ticks(), sleep=lambda s: None) == 0
     assert len(got) == 1
@@ -195,7 +195,7 @@ def test_a_claude_error_is_handed_back_as_an_error_and_the_relay_goes_on(bench, 
     assert answer(bench, 1) == {"error": "Claude's API refused the turn (HTTP 529, "
                                          "overloaded_error): Overloaded", "seconds": 2.0}
     assert answer(bench, 2)["finish"] == "stop"
-    assert log(bench)[1] == {"event": "error", "request": 1,
+    assert log(bench)[2] == {"event": "error", "request": 1, "not_billed": True,
                              "error": "Claude's API refused the turn (HTTP 529, overloaded_error): "
                                       "Overloaded"}
 
@@ -316,7 +316,7 @@ def test_a_model_with_prices_given_is_used(bench, api):
     assert main(arguments(bench, address, "--model", "claude-invented-9", "--prices",
                           "1,2,0.1,1.25"), clock=ticks(), sleep=lambda s: None) == 0
     assert got[0]["model"] == "claude-invented-9"
-    assert log(bench)[1]["cost_usd"] == pytest.approx(0.002)
+    assert log(bench)[2]["cost_usd"] == pytest.approx(0.002)
 
 def test_the_dry_run_says_what_it_would_run_and_runs_nothing(bench, api, capsys):
     address, got, _, _ = api
@@ -512,7 +512,7 @@ def test_an_answer_that_could_not_be_handed_over_is_kept_and_not_bought_again(be
     assert answer(bench, request_now) == {"text": "<run>ls</run>", "reasoning": "", "usage": USAGE, "finish": "stop", "seconds": 2.0}
     assert f"request {request_now}: answered with what Claude had said to the same question; nothing asked\n" in capsys.readouterr().out
     assert [(line["event"], line.get("request")) for line in log(bench) if line["event"] != "start"] == [
-        ("turn", 1), ("kept answer", request_now), ("ended", None)]
+        ("asked", 1), ("turn", 1), ("kept answer", request_now), ("ended", None)]
 
 
 def test_an_answer_that_came_too_late_is_given_to_the_same_question_asked_again(bench, api):
@@ -523,7 +523,7 @@ def test_an_answer_that_came_too_late_is_given_to_the_same_question_asked_again(
     assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: ended(bench)) == 0
     assert len(got) == 1
     assert answer(bench, 1) == answer(bench, 2)
-    assert [line["event"] for line in log(bench)] == ["start", "turn", "kept answer", "ended"]
+    assert [line["event"] for line in log(bench)] == ["start", "asked", "turn", "kept answer", "ended"]
 
 
 @pytest.mark.parametrize("change", [["--effort", "xhigh"], ["--model", "claude-invented-9", "--prices", "1,2,0.1,1.25"],
@@ -635,7 +635,6 @@ def unanswered(tmp_path, cap, request=1):
     (tmp_path / "relay.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_line_with_the_most_a_turn_may_cost_is_written_before_claude_is_asked(bench, api):
     address, got, _, _ = api
     put(bench, 1)
@@ -645,7 +644,6 @@ def test_a_line_with_the_most_a_turn_may_cost_is_written_before_claude_is_asked(
     assert events[1] == {"event": "asked", "request": 1, "cap_usd": cap_of(got[0])}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_turn_asked_and_never_answered_counts_at_its_cap_and_is_said(bench, api, capsys):
     address, got, _, _ = api
     unanswered(bench, 1.5)
@@ -657,7 +655,6 @@ def test_a_turn_asked_and_never_answered_counts_at_its_cap_and_is_said(bench, ap
     assert answer(bench, 2) == {"stop": "the budget of USD 1 is reached (USD 1.50 spent)"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_refusal_by_claudes_api_costs_nothing(bench, api, capsys):
     address, _, replies, _ = api
     put(bench, 1)
@@ -667,7 +664,6 @@ def test_a_refusal_by_claudes_api_costs_nothing(bench, api, capsys):
     assert log(bench)[2]["not_billed"] is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("sent", [b"not json", (b'{"type": "message"', 500)], ids=["not-json", "cut-short"])
 def test_a_reply_that_cannot_be_read_is_an_error_that_counts_at_its_cap(bench, api, capsys, sent):
     address, got, replies, _ = api
@@ -694,7 +690,6 @@ def test_an_api_that_cannot_be_reached_costs_nothing(bench, capsys):
     assert "USD 0.00 spent in all" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_whose_last_line_was_cut_is_read_and_goes_on_from_the_last_whole_one(bench, api, capsys):
     address, _, _, _ = api
     (bench / "relay.jsonl").write_text('{"event": "turn", "cost_usd": 0.5}\n{"event": "tur', encoding="utf-8")
@@ -711,7 +706,6 @@ def test_a_file_of_one_unended_line_that_is_no_log_is_refused_and_left_alone(ben
     assert (bench / "relay.jsonl").read_text() == "some notes of mine"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_named_settings_file_that_is_not_there_is_refused(bench, api, capsys):
     address, got, _, _ = api
     argv = arguments(bench, address)

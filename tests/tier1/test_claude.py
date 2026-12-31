@@ -72,12 +72,12 @@ def test_a_turns_cost_counts_reading_writing_and_the_cache_at_the_models_prices(
     usage = {"input_tokens": 1_000_000, "output_tokens": 1_000_000,
              "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 1_000_000}
     assert claude.cost(usage, claude.PRICES["claude-opus-5-5"]) == pytest.approx(29.2)
-    assert claude.cost({"input_tokens": 2000, "output_tokens": 500},
+    assert claude.cost({"input_tokens": 2000, "output_tokens": 500, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0},
                        claude.PRICES["claude-opus-5-5"]) == pytest.approx(0.018)
 
 
-def test_a_cache_count_that_is_missing_costs_nothing():
-    assert claude.cost({"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": None},
+def test_a_cache_count_that_is_null_costs_nothing():
+    assert claude.cost({"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": None, "cache_creation_input_tokens": None},
                        claude.PRICES["claude-opus-5-5"]) == 0
 
 
@@ -90,7 +90,6 @@ def test_a_usage_without_what_was_read_or_written_is_refused_not_counted_as_noth
 # --- Request 147, second piece: all four counts of a usage -------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("missing", ["cache_read_input_tokens", "cache_creation_input_tokens"])
 def test_a_usage_without_a_cache_count_is_refused_not_counted_as_nothing(missing):
     usage = {"input_tokens": 7, "output_tokens": 3, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}

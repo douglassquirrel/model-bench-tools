@@ -7,7 +7,6 @@ from modelbenchtools.attemptlog import read_events
 START = '{"event": "start"}\n'
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_last_line_cut_as_it_was_written_does_not_count(tmp_path):
     (tmp_path / "log.jsonl").write_text(START + '{"event": "ans', encoding="utf-8")
     assert read_events(str(tmp_path / "log.jsonl")) == [{"event": "start"}]

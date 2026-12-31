@@ -14,8 +14,9 @@ import sys
 import time
 
 from modelbenchtools import claude
+from modelbenchtools.linelog import Lines
 from modelbenchtools.onlyone import only_one
-from modelbenchtools.roundconf import RoundError, read_machine
+from modelbenchtools.roundconf import RoundError, default_settings, read_machine
 from modelbenchtools.stopping import unstoppable
 
 # Run on the server by sh, given as arguments: $1 the hand-over folder, $2 the seconds to wait.
@@ -121,25 +122,40 @@ def _own_log(path, dry_run):
         yield
 
 
+class _Spent:
+    """What a log's lines say was spent. Every turn's cost is added up: spent_usd is only what the relay that wrote the line knew of.
+    A turn that was asked and has no answer counts at its cap, so that a cut hides nothing."""
+
+    def __init__(self):
+        self.answered, self.cut, self._asked = 0.0, [], None
+
+    def read(self, event):
+        if not isinstance(event, dict) or "event" not in event:
+            raise ValueError
+        if isinstance(event.get("cost_usd"), (int, float)):
+            self.answered += event["cost_usd"]
+        if event["event"] == "asked":
+            self._close()
+            self._asked = float(event["cap_usd"])
+        elif event["event"] == "turn" or event.get("not_billed"):
+            self._asked = None
+
+    def _close(self):
+        if self._asked is not None:
+            self.cut.append(self._asked)
+            self._asked = None
+
+    def total(self):
+        self._close()
+        return self.answered + sum(self.cut)
+
+
 def _spent(path):
-    """What the log says was spent already. Every turn's cost is added up: spent_usd is only what the relay that wrote the line knew of."""
-    spent = 0.0
-    if not os.path.exists(path):
-        return spent
-    with open(path, encoding="utf-8") as handle:
-        for number, line in enumerate(handle, 1):
-            if not line.strip():
-                continue
-            try:
-                event = json.loads(line)
-            except ValueError:
-                event = None
-            if not isinstance(event, dict) or "event" not in event:
-                raise RelayError(f"{path}, line {number}, is not a line of the relay's log; give "
-                                 "its own log, or a new file.", 4)
-            if isinstance(event.get("cost_usd"), (int, float)):
-                spent += event["cost_usd"]
-    return spent
+    """(what the log says was spent, the log)."""
+    found = _Spent()
+    log = Lines(path, found.read, lambda number: RelayError(
+        f"{path}, line {number}, is not a line of the relay's log; give its own log, or a new file.", 4))
+    return found, log
 
 
 class _Kept:
@@ -244,7 +260,7 @@ def _run(a, clock, sleep):
     budget = _budget(a.budget)
     prices = _prices(a)
     home = os.path.expanduser("~")
-    settings_path = a.settings or os.path.join(home, ".model-bench-tools.conf")
+    settings_path = a.settings or default_settings(home)
     try:
         machine = read_machine(settings_path, home)
     except RoundError as error:
@@ -259,14 +275,20 @@ def _run(a, clock, sleep):
 
 
 def _ask(a, clock, prices, key, body, k, spent, kept):
-    """One question asked of Claude: the answer for the attempt, and what it cost."""
+    """One question asked of Claude: the answer for the attempt, and what it cost, or may have."""
     started = clock()
+    sent = claude.request(body, a.model, a.effort)
+    cap = claude.most(sent, prices)
+    _log(a.log, event="asked", request=int(k), cap_usd=round(cap, 6))
     try:
-        reply = claude.ask(a.api, claude.request(body, a.model, a.effort), key)
+        reply = claude.ask(a.api, sent, key)
     except claude.ClaudeError as error:
-        _log(a.log, event="error", request=int(k), error=str(error))
+        cost = 0 if error.not_billed else cap
+        _log(a.log, event="error", request=int(k), error=str(error), **({"not_billed": True} if error.not_billed else {}))
         print(f"request {k}: error: {error}", flush=True)
-        return {"error": str(error), "seconds": round(clock() - started, 1)}, 0
+        if cost:
+            print(f"request {k}: counted at the most it may cost, USD {cost:.2f}", flush=True)
+        return {"error": str(error), "seconds": round(clock() - started, 1)}, cost
     seconds = round(clock() - started, 1)
     text, reasoning, usage, finish = claude.answer(reply)
     try:
@@ -291,8 +313,16 @@ def _ask(a, clock, prices, key, body, k, spent, kept):
 
 def _answer_turns(a, relay, budget, prices, key):
     """Each request answered until the attempt ends, or the budget is reached."""
-    spent, kept = _spent(a.log), _Kept(a)
-    if a.dry_run:
+    found, log = _spent(a.log)
+    spent, kept = found.total(), _Kept(a)
+    if found.cut:
+        count = len(found.cut)
+        print(f"claude-relay: {count} turn{' was' if count == 1 else 's were'} asked and never answered: "
+              f"{'it is' if count == 1 else 'each is'} counted at the most it may cost, USD {sum(found.cut):.2f}"
+              f"{'' if count == 1 else ' in all'}, in what was spent")
+    if not a.dry_run:
+        log.mend()
+    else:
         print("claude-relay: would wait for each request with:")
         print("  " + shlex.join(relay.wait_line()))
         print(f"would ask {a.model} at effort {a.effort} at {a.api}/v1/messages, budget USD "

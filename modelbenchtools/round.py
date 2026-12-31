@@ -22,6 +22,7 @@ from modelbenchtools.roundconf import (
     CLAUDE,
     RoundError,
     allowance,
+    default_settings,
     job_name,
     read_machine,
     read_round,
@@ -85,7 +86,7 @@ class _Round:
 
     def __init__(self, a, now, rand, home):
         self.a = a
-        self.machine_path = a.settings or os.path.join(home, ".model-bench-tools.conf")
+        self.machine_path = a.settings or default_settings(home)
         self.machine = read_machine(self.machine_path, home)
         self.folder = a.round
         self.settings = read_round(os.path.join(self.folder, "round.conf"))
@@ -441,13 +442,23 @@ class _Round:
                 resume = True
             print(f"{model}: carrying on on the card from where it got (--resume)" if resume
                   else f"{model}: running on the card", flush=True)
-            code = subprocess.run(self.card_line(model, services[model], resume),
-                                  stdin=subprocess.DEVNULL, check=False).returncode
+            code = self._card_job(model, self.card_line(model, services[model], resume))
             if code:
                 self._job_failed(model, code)
             self._fetch(model)
             print(f"{model}: brought home into {home}", flush=True)
         return self._letter(shuffle)
+
+    def _card_job(self, model, line):
+        """The card job's exit code. A run ended here is not stopped on the server, so a stop says what takes the job off."""
+        try:
+            with stoppable(), running(line, its_children_too=False, stdin=subprocess.DEVNULL) as job:
+                return job.wait()
+        except Stopped as stopped:
+            status, stop = (shlex.join(self.tool("server-card", verb)) for verb in ("status", "stop"))
+            raise RoundError(f"stopped. {model}'s job may still stand in the card's queue or run there, and it goes on to its end: "
+                             f"`{status}` shows it and `{stop} JOB` takes it off. Run round again once it has ended or is off.",
+                             stopped.code) from None
 
     def _call(self, program, *arguments, capture=False):
         done = subprocess.run(self.tool(program, *arguments), stdin=subprocess.DEVNULL,

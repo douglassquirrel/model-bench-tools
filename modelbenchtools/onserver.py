@@ -16,7 +16,7 @@ from modelbenchtools.about import CODE, TOP, code_sum
 from modelbenchtools.errors import ExamError
 from modelbenchtools.faults import read_faults
 from modelbenchtools.receive import Refused
-from modelbenchtools.roundconf import RoundError, read_machine
+from modelbenchtools.roundconf import RoundError, default_settings, read_machine
 from modelbenchtools.run import find_proven, verify_received
 from modelbenchtools.scratch import LEFT_BEHIND, copy_folder
 from modelbenchtools.stopping import Stopped, running, stoppable, unstoppable
@@ -157,7 +157,7 @@ class _Server:
 
     def __init__(self, path, home):
         try:
-            self.machine = read_machine(path or os.path.join(home, ".model-bench-tools.conf"), home)
+            self.machine = read_machine(path or default_settings(home), home)
         except RoundError as error:
             raise ExamError(error.message, error.code) from None
         self.folder = self.machine.server_folder.rstrip("/")

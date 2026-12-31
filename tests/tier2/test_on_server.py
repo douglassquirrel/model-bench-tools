@@ -798,7 +798,6 @@ def test_a_run_that_left_a_scratch_folder_there_still_brings_its_results_home(be
 # --- Request 147, second piece ------------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_named_settings_file_that_is_not_there_is_refused_and_the_server_not_asked(bench, tmp_path, capsys):
     received(bench, tmp_path)
     assert bench.exam("run", "A", "--settings", str(tmp_path / "nign.conf")) == 2
