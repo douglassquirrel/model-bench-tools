@@ -64,6 +64,12 @@ def _read(process, takers, deadline):
                     key.data(block)
                 else:
                     pipes.unregister(key.fileobj)
+        # The time is up, but a program that has ended may have left the end of its output in the pipes: one block holds it.
+        if process.poll() is not None:
+            for key, _events in pipes.select(0):
+                block = os.read(key.fd, _BLOCK)
+                if block:
+                    key.data(block)
 
 
 def run_reading(line, seconds, take, take_errors=None, **how):

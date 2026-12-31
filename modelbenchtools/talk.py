@@ -71,7 +71,9 @@ class Output:
         self._kept, self._first = Kept(_OUTPUT_FIRST, _OUTPUT_LAST), []
 
     def take(self, block, final=False):
-        self._first.append(self._kept.add(self._letters.decode(block, final)))
+        first = self._kept.add(self._letters.decode(block, final))
+        if first:  # after the start is full every piece leaves an empty one, and a program can print millions
+            self._first.append(first)
 
     def told(self):
         self.take(b"", final=True)

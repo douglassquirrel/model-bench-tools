@@ -1,7 +1,6 @@
 """Tier 1: the pure parts of a turn with the model (PLAN.md, "Step 2", attempt), as
 the harness attempt replaces does them."""
 
-import pytest
 
 from modelbenchtools import talk
 
@@ -170,7 +169,6 @@ def test_counting_shortens_long_older_texts_and_leaves_short_ones():
     assert "[... older text left out" in messages[4]["content"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_output_that_comes_in_very_many_small_pieces_holds_no_empty_ones():
     output = talk.Output()
     output.take(b"x" * 3000)

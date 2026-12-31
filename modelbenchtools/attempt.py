@@ -287,6 +287,8 @@ class _Run:
             os.chmod(copy, 0o755 if os.access(source, os.X_OK) else 0o644)
 
     def check_at_end(self):
+        # A model can close its own folder (chmod), and then every file in it would look gone or changed.
+        os.chmod(self.folder, 0o777)
         if self.given:
             changed = [name for name in self.given
                        if not os.path.exists(os.path.join(self.folder, name))

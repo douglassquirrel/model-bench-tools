@@ -90,7 +90,6 @@ def test_it_is_ended_when_what_reads_it_fails(monkeypatch):
     assert started[0].returncode is not None and started[0].returncode < 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_a_program_printed_before_it_ended_is_read_though_the_time_is_up():
     process = subprocess.Popen([sys.executable, "-c", "print('the last finding')"], stdout=subprocess.PIPE)
     process.wait()

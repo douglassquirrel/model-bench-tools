@@ -1881,6 +1881,7 @@ server, and a Claude asked what it had said none. It names five plugins built in
   A settings file you name with `--settings` must be there: before, a wrong name meant "all defaults", with no check of the checkers' versions.
   `claude-relay`'s budget now counts a turn that was cut at the most it may cost, and a `usage` must give both cache counts. A log whose last
   line was cut can be carried on. `round` stopped while a card's model runs says that the job goes on and how to take it off.
+  And `attempt` opens its folder again before the end's checks: a model that had closed it (`chmod`) was logged as having changed the given files.
 
 ## Contributing
 
