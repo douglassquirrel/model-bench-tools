@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -87,3 +88,13 @@ def test_it_is_ended_when_what_reads_it_fails(monkeypatch):
     with pytest.raises(OSError, match="no room"):
         printed().run_reading([sys.executable, "-c", "import time\nprint('x', flush=True)\ntime.sleep(60)"], 20, full)
     assert started[0].returncode is not None and started[0].returncode < 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_a_program_printed_before_it_ended_is_read_though_the_time_is_up():
+    process = subprocess.Popen([sys.executable, "-c", "print('the last finding')"], stdout=subprocess.PIPE)
+    process.wait()
+    got = []
+    printed()._read(process, [(process.stdout, got.append)], time.monotonic() - 1)
+    process.stdout.close()
+    assert b"".join(got) == b"the last finding\n"

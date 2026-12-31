@@ -930,3 +930,26 @@ def test_a_settings_file_that_is_not_utf8_text_is_said(setup, capsys):
     (setup / "attempt.conf").write_bytes(b"BWRAP=\xff\n")
     assert main(arguments(setup), ask=Model(["<done/>"]), clock=Clock(0.0), sleep=None) == 2
     assert f"{setup / 'attempt.conf'}: the file is not UTF-8 text" in capsys.readouterr().err
+
+
+# --- gardener's mend 3: a model that closed its own folder -----------------------------------------------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("mode", ["644", "000"])
+def test_a_folder_the_model_closed_is_opened_before_the_given_files_are_looked_at(setup, given, mode):
+    model = Model([f"<run>chmod {mode} .</run>", "<done/>"])
+    assert main(arguments(setup, "--given", str(given)), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert [event for event in events(setup) if event["event"] == "given-check"] == [
+        {"t": 0.0, "event": "given-check", "unchanged": True, "changed": []}]
+    assert events(setup)[-1]["event"] == "end"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("mode", ["644", "000"])
+def test_a_folder_the_model_closed_is_opened_before_it_is_compared_with_where_it_began(setup, given, earlier, mode):
+    model = Model([f"<run>chmod {mode} .</run>", "<done/>"])
+    assert main(arguments(setup, "--given", str(given), "--start-from", str(earlier)), ask=model, clock=Clock(0.0), sleep=None) == 0
+    changes = [event for event in events(setup) if event["event"] == "changed-from-start"]
+    assert changes and "gone" not in changes[0]["files"].values()
+    assert events(setup)[-1]["event"] == "end"
