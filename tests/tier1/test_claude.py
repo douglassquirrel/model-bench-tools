@@ -85,3 +85,15 @@ def test_a_cache_count_that_is_missing_costs_nothing():
 def test_a_usage_without_what_was_read_or_written_is_refused_not_counted_as_nothing(usage):
     with pytest.raises(claude.ClaudeError, match="input_tokens and output_tokens"):
         claude.cost(usage, claude.PRICES["claude-opus-5-5"])
+
+
+# --- Request 147, second piece: all four counts of a usage -------------------------------------------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("missing", ["cache_read_input_tokens", "cache_creation_input_tokens"])
+def test_a_usage_without_a_cache_count_is_refused_not_counted_as_nothing(missing):
+    usage = {"input_tokens": 7, "output_tokens": 3, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+    del usage[missing]
+    with pytest.raises(claude.ClaudeError, match="cache_read_input_tokens and cache_creation_input_tokens"):
+        claude.cost(usage, claude.PRICES["claude-opus-5-5"])

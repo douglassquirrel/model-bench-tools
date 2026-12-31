@@ -41,6 +41,8 @@ case $verb in
     while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
     shift
     echo "card: job 7 starts"
+    # card-sleeps: the job takes that many seconds, this process's number in card-pid.
+    if [ -f "$stub/card-sleeps" ]; then echo "$$" > "$stub/card-pid"; exec sleep "$(cat "$stub/card-sleeps")"; fi
     "$(dirname "$(readlink -f "$0")")/attempt-stand-in" "$@"; code=$?
     [ "$code" = 0 ] || echo "card: job 7 ended with exit $code" >&2
     exit "$code" ;;

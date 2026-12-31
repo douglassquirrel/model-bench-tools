@@ -1214,3 +1214,34 @@ def test_with_run_as_an_attempt_is_set_apart_as_that_account(bench):
     assert run(bench) == 0
     assert [call for call in calls(bench) if call[0] == "server-run"] == [
         set_apart(RUN_AS, R, "alpha-7b"), set_apart(RUN_AS, R, "beta.q4")]
+
+
+# --- Request 147, second piece: a named settings file, and a round stopped while a card's model runs --------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_named_settings_file_that_is_not_there_is_refused_and_nothing_started(bench, capsys):
+    assert run(bench, "--settings", str(bench / "machin.conf")) == 2
+    assert f"no settings file at {bench / 'machin.conf'}" in capsys.readouterr().err
+    assert calls(bench) == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number, code", [(signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)])
+def test_a_round_asked_to_end_while_a_card_job_runs_says_the_job_goes_on_and_how_to_take_it_off(bench, number, code):
+    stub_says(bench, "card-sleeps", "30")
+    process = subprocess.Popen([sys.executable, os.path.join(CHECKOUT, "round"), *arguments(bench)], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.PIPE, text=True)
+    try:
+        wait_until(lambda: number_in(bench / "stub" / "card-pid"))
+        process.send_signal(number)
+        _, err = process.communicate(timeout=20)
+    finally:
+        process.kill()
+        process.communicate()
+    assert process.returncode == code
+    card = [tool(bench, "server-card"), "--settings", "/invented/servers.conf"]
+    assert err.endswith(f"round: stopped. alpha-7b's job may still stand in the card's queue or run there, and it goes on to its end: "
+                        f"`{shlex.join([*card, 'status'])}` shows it and `{shlex.join([*card, 'stop'])} JOB` takes it off. "
+                        "Run round again once it has ended or is off.\n")
+    assert is_gone(number_in(bench / "stub" / "card-pid"))

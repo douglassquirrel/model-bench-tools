@@ -62,7 +62,17 @@ def api(bench):
         def do_POST(self):
             got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             answer = replies.pop(0) if replies else reply("<done/>")
-            status, body = (answer, {"type": "error", "error": {
+            if isinstance(answer, (bytes, tuple)):
+                # Sent as it is; a tuple says a length that the body then falls short of.
+                raw, length = answer if isinstance(answer, tuple) else (answer, len(answer))
+                self.send_response(200)
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                self.wfile.write(raw)
+                self.close_connection = True
+                (steps.pop(0) if steps else ended)(bench)
+                return
+            status, body =(answer, {"type": "error", "error": {
                 "type": "overloaded_error", "message": "Overloaded"}}) if isinstance(answer, int) \
                 else (200, answer)
             data = json.dumps(body).encode()
@@ -611,3 +621,101 @@ def test_an_answer_whose_cost_cannot_be_known_stops_the_relay(bench, api, capsys
     said = capsys.readouterr().err
     assert "input_tokens and output_tokens" in said and json.dumps(usage, sort_keys=True) in said
     assert len(got) == 1
+
+
+# --- Request 147, second piece: a turn that was cut is in the sum, and a half line is no end of the log -------
+
+
+def cap_of(sent):
+    return round((sent["max_tokens"] * 20.0 + len(json.dumps(sent).encode()) * 5.0) / 1_000_000, 6)
+
+
+def unanswered(tmp_path, cap, request=1):
+    lines = [{"event": "start"}, {"event": "asked", "request": request, "cap_usd": cap}]
+    (tmp_path / "relay.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_line_with_the_most_a_turn_may_cost_is_written_before_claude_is_asked(bench, api):
+    address, got, _, _ = api
+    put(bench, 1)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    events = log(bench)
+    assert [e["event"] for e in events] == ["start", "asked", "turn", "ended"]
+    assert events[1] == {"event": "asked", "request": 1, "cap_usd": cap_of(got[0])}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_turn_asked_and_never_answered_counts_at_its_cap_and_is_said(bench, api, capsys):
+    address, got, _, _ = api
+    unanswered(bench, 1.5)
+    put(bench, 2)
+    assert main(arguments(bench, address, budget="1"), clock=ticks(), sleep=lambda s: None) == 0
+    assert got == []
+    assert ("claude-relay: 1 turn was asked and never answered: it is counted at the most it may cost, USD 1.50"
+            in capsys.readouterr().out)
+    assert answer(bench, 2) == {"stop": "the budget of USD 1 is reached (USD 1.50 spent)"}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_refusal_by_claudes_api_costs_nothing(bench, api, capsys):
+    address, _, replies, _ = api
+    put(bench, 1)
+    replies.append(529)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert "USD 0.00 spent in all" in capsys.readouterr().out
+    assert log(bench)[2]["not_billed"] is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("sent", [b"not json", (b'{"type": "message"', 500)], ids=["not-json", "cut-short"])
+def test_a_reply_that_cannot_be_read_is_an_error_that_counts_at_its_cap(bench, api, capsys, sent):
+    address, got, replies, _ = api
+    put(bench, 1)
+    replies.append(sent)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert "could not be read" in answer(bench, 1)["error"]
+    assert f"USD {cap_of(got[0]):.2f} spent in all" in capsys.readouterr().out
+    assert "not_billed" not in log(bench)[2]
+
+
+def test_an_api_that_cannot_be_reached_costs_nothing(bench, capsys):
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        address = f"http://127.0.0.1:{taken.getsockname()[1]}"
+    put(bench, 1)
+    looked = iter([None, None])
+
+    def sleep(_seconds):
+        next(looked)
+        ended(bench)
+
+    assert main(arguments(bench, address), clock=ticks(), sleep=sleep) == 0
+    assert "USD 0.00 spent in all" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_log_whose_last_line_was_cut_is_read_and_goes_on_from_the_last_whole_one(bench, api, capsys):
+    address, _, _, _ = api
+    (bench / "relay.jsonl").write_text('{"event": "turn", "cost_usd": 0.5}\n{"event": "tur', encoding="utf-8")
+    put(bench, 1)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert "USD 0.50 spent before" in capsys.readouterr().out
+    assert [e["event"] for e in log(bench)][:2] == ["turn", "start"]
+
+
+def test_a_file_of_one_unended_line_that_is_no_log_is_refused_and_left_alone(bench, api):
+    address, _, _, _ = api
+    (bench / "relay.jsonl").write_text("some notes of mine", encoding="utf-8")
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 4
+    assert (bench / "relay.jsonl").read_text() == "some notes of mine"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_named_settings_file_that_is_not_there_is_refused(bench, api, capsys):
+    address, got, _, _ = api
+    argv = arguments(bench, address)
+    argv[argv.index("--settings") + 1] = str(bench / "machin.conf")
+    assert main(argv, clock=ticks(), sleep=lambda s: None) == 2
+    assert f"no settings file at {bench / 'machin.conf'}" in capsys.readouterr().err
+    assert got == []

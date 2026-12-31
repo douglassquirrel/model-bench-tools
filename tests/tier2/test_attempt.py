@@ -912,3 +912,23 @@ def test_a_model_s_file_too_big_to_hold_is_not_edited_or_compared(setup, earlier
     assert main(arguments(setup, "--start-from", str(earlier)), ask=model, clock=Clock(0.0), sleep=None) == 0
     assert results(setup)[0].endswith("[edit of prog not done: it cannot be read: over 40 bytes, or closed to reading]")
     assert events(setup)[-2]["files"]["prog"] == "too big to compare, or closed to reading"
+
+
+# --- Request 147, second piece: a log that ends in half a line, and a settings file that is not text --------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_resume_goes_on_from_the_last_whole_line_of_a_log_that_was_cut(setup):
+    interrupted(setup)
+    with open(setup / "log.jsonl", "a", encoding="utf-8") as handle:
+        handle.write('{"t": 130.0, "event": "ans')
+    model = Model(["<done/>"])
+    assert main(arguments(setup, "--resume"), ask=model, clock=Clock(0.0), sleep=None) == 0
+    assert [event["event"] for event in events(setup)][:4] == ["start", "answer", "results", "resume"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_settings_file_that_is_not_utf8_text_is_said(setup, capsys):
+    (setup / "attempt.conf").write_bytes(b"BWRAP=\xff\n")
+    assert main(arguments(setup), ask=Model(["<done/>"]), clock=Clock(0.0), sleep=None) == 2
+    assert f"{setup / 'attempt.conf'}: the file is not UTF-8 text" in capsys.readouterr().err

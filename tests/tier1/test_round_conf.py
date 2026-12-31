@@ -164,3 +164,29 @@ def test_this_machines_settings_refuse_a_run_as_that_is_not_an_account_name(tmp_
     assert (refused.value.code, refused.value.message) == (
         2, (f"{path}: RUN_AS is {name!r}: give the name of an account on the server (lower-case "
            "letters, digits, - and _, beginning with a letter); fix the settings and run again."))
+
+
+# --- Request 147, second piece: a settings file that is named and is not there ------------------------------
+
+
+def test_the_default_settings_file_may_be_missing(tmp_path):
+    assert read_machine(str(tmp_path / ".model-bench-tools.conf"), str(tmp_path)).server == ""
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_any_other_settings_file_that_is_missing_is_refused(tmp_path):
+    path = str(tmp_path / "ning.conf")
+    with pytest.raises(RoundError) as refused:
+        read_machine(path, str(tmp_path))
+    assert refused.value.code == 2
+    assert refused.value.message == (f"no settings file at {path}: check the name given with --settings, or leave it out "
+                                     "for ~/.model-bench-tools.conf.")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("read", [read_round, lambda path: read_machine(path, "/home/invented")], ids=["round", "machine"])
+def test_a_settings_file_that_is_not_utf8_text_is_said(tmp_path, read):
+    path = tmp_path / "round.conf"
+    path.write_bytes(b"MODELS=\xff\n")
+    with pytest.raises(RoundError, match="the file is not UTF-8 text"):
+        read(str(path))
