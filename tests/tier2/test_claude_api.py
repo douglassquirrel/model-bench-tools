@@ -5,6 +5,7 @@ The key is invented."""
 
 import http.server
 import json
+import os
 import socket
 import threading
 
@@ -108,3 +109,51 @@ def test_the_key_comes_from_the_environment_and_its_absence_says_how_to_give_it(
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     with pytest.raises(claude.ClaudeError):
         claude.key_from_environment()
+
+
+# --- Request 147, second piece read by gardener: three money mends (31 December 2026) ---------------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("key", [KEY + "\r", KEY + "\n", KEY + " ", KEY[:8] + " " + KEY[8:], KEY + "\u00e9", KEY + "\x00"],
+                         ids=["cr", "lf", "trailing-space", "space-inside", "not-ascii", "nul"])
+def test_a_key_that_no_key_looks_like_is_refused_and_not_shown(monkeypatch, key):
+    monkeypatch.setattr(os, "environ", {"ANTHROPIC_API_KEY": key})
+    with pytest.raises(claude.ClaudeError) as raised:
+        claude.key_from_environment()
+    assert str(raised.value) == ("ANTHROPIC_API_KEY holds a space, a line end or another character that no key has, so nothing is "
+                                 "asked (the key is not shown here): put it in its secret set again.")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_header_that_cannot_be_sent_is_named_by_its_kind_and_never_shows_the_key():
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        address = f"http://127.0.0.1:{taken.getsockname()[1]}"
+        with pytest.raises(claude.ClaudeError) as raised:
+            claude.ask(address, SENT, KEY + "\r", timeout=5)
+    assert KEY not in str(raised.value)
+    assert str(raised.value) == (f"Claude's reply from {address} could not be read (ValueError), though the question may have been "
+                                 "answered and billed")
+
+
+@pytest.mark.parametrize("status", [400, 401, 413, 429, 499, 529])
+def test_a_status_that_says_the_question_was_not_taken_is_not_billed(api, status):
+    address, _, answer = api
+    answer.update(status=status, body="no")
+    with pytest.raises(claude.ClaudeError) as raised:
+        claude.ask(address, SENT, KEY)
+    assert raised.value.not_billed is True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("status", [500, 502, 504, 520, 524])
+def test_a_status_that_only_says_no_answer_came_is_not_taken_for_free(api, status):
+    address, _, answer = api
+    answer.update(status=status, body="gateway")
+    with pytest.raises(claude.ClaudeError) as raised:
+        claude.ask(address, SENT, KEY)
+    assert raised.value.not_billed is False
+    assert str(raised.value) == (f"Claude's API answered HTTP {status}: gateway. That does not say that the question was not "
+                                 "taken, so it may be billed")

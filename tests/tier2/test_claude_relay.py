@@ -94,6 +94,10 @@ def api(bench):
     stand_in.shutdown()
     stand_in.server_close()
 
+def give_up(_seconds):
+    raise AssertionError("the relay went on to wait for a request")
+
+
 def ended(tmp_path):
     (server(tmp_path) / "ended").write_text("", encoding="utf-8")
 
@@ -161,6 +165,7 @@ def test_the_log_keeps_the_settings_and_each_turns_cost(bench, api):
                       "seconds": 2.0, "cost_usd": 0.014, "spent_usd": 0.014}
     assert got[3] == {"event": "ended", "spent_usd": 0.014}
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_budget_counts_what_the_log_says_was_spent_before(bench, api, capsys):
     address, got, _, _ = api
     (bench / "relay.jsonl").write_text(json.dumps({"event": "turn", "request": 7,
@@ -169,13 +174,15 @@ def test_the_budget_counts_what_the_log_says_was_spent_before(bench, api, capsys
     assert main(arguments(bench, address, budget="1.5"), clock=ticks(),
                 sleep=lambda s: None) == 0
     assert got == []
-    assert answer(bench, 8) == {"stop": "the budget of USD 1.5 is reached (USD 1.50 spent)"}
+    why = "the budget of USD 1.5 would be passed (USD 1.50 spent, and this turn may cost up to USD 0.60)"
+    assert answer(bench, 8) == {"stop": why}
     out = capsys.readouterr().out.splitlines()
     assert out[-2:] == [
-        "request 8: the budget of USD 1.5 is reached (USD 1.50 spent): told the attempt to stop",
+        f"request 8: {why}: told the attempt to stop",
         ("claude-relay: the attempt was told to stop at the budget; run the relay again with a "
         "higher --budget before resuming it")]
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_budget_reached_during_the_attempt_stops_it_at_the_next_turn(bench, api):
     address, got, replies, steps = api
     put(bench, 1)
@@ -183,7 +190,7 @@ def test_the_budget_reached_during_the_attempt_stops_it_at_the_next_turn(bench, 
     steps += [then_put(2), ended]
     assert main(arguments(bench, address, budget="10"), clock=ticks(), sleep=lambda s: None) == 0
     assert len(got) == 1
-    assert answer(bench, 2) == {"stop": "the budget of USD 10 is reached (USD 12.00 spent)"}
+    assert answer(bench, 2) == {"stop": "the budget of USD 10 would be passed (USD 12.00 spent, and this turn may cost up to USD 0.60)"}
     assert log(bench)[-1] == {"event": "stop", "request": 2, "spent_usd": 12.0}
 
 def test_a_claude_error_is_handed_back_as_an_error_and_the_relay_goes_on(bench, api):
@@ -644,6 +651,7 @@ def test_a_line_with_the_most_a_turn_may_cost_is_written_before_claude_is_asked(
     assert events[1] == {"event": "asked", "request": 1, "cap_usd": cap_of(got[0])}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_turn_asked_and_never_answered_counts_at_its_cap_and_is_said(bench, api, capsys):
     address, got, _, _ = api
     unanswered(bench, 1.5)
@@ -652,7 +660,7 @@ def test_a_turn_asked_and_never_answered_counts_at_its_cap_and_is_said(bench, ap
     assert got == []
     assert ("claude-relay: 1 turn was asked and never answered: it is counted at the most it may cost, USD 1.50"
             in capsys.readouterr().out)
-    assert answer(bench, 2) == {"stop": "the budget of USD 1 is reached (USD 1.50 spent)"}
+    assert answer(bench, 2) == {"stop": "the budget of USD 1 would be passed (USD 1.50 spent, and this turn may cost up to USD 0.60)"}
 
 
 def test_a_refusal_by_claudes_api_costs_nothing(bench, api, capsys):
@@ -712,4 +720,64 @@ def test_a_named_settings_file_that_is_not_there_is_refused(bench, api, capsys):
     argv[argv.index("--settings") + 1] = str(bench / "machin.conf")
     assert main(argv, clock=ticks(), sleep=lambda s: None) == 2
     assert f"no settings file at {bench / 'machin.conf'}" in capsys.readouterr().err
+    assert got == []
+
+
+# --- Request 147, second piece read by gardener: three money mends (31 December 2026) ---------------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_turn_that_could_pass_the_budget_is_not_asked(bench, api):
+    address, got, _, _ = api
+    (bench / "relay.jsonl").write_text(json.dumps({"event": "turn", "request": 1, "cost_usd": 19.5, "spent_usd": 19.5}) + "\n")
+    put(bench, 2)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert got == []
+    assert answer(bench, 2) == {"stop": "the budget of USD 20 would be passed (USD 19.50 spent, and this turn may cost up to USD 0.60)"}
+
+
+def test_a_turn_that_fits_in_what_is_left_of_the_budget_is_asked(bench, api):
+    address, got, _, _ = api
+    put(bench, 1)
+    assert main(arguments(bench, address, budget="0.61"), clock=ticks(), sleep=lambda s: None) == 0
+    assert len(got) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_gateway_timeout_counts_at_the_turns_cap(bench, api, capsys):
+    address, got, replies, _ = api
+    put(bench, 1)
+    replies.append(504)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 0
+    assert f"USD {cap_of(got[0]):.2f} spent in all" in capsys.readouterr().out
+    assert "not_billed" not in log(bench)[2]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_key_with_a_line_end_stops_the_relay_before_anything_and_is_in_no_message(bench, api, monkeypatch, capsys):
+    address, got, _, _ = api
+    monkeypatch.setattr(os, "environ", {**os.environ, "ANTHROPIC_API_KEY": KEY + "\r"})
+    put(bench, 1)
+    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: ended(bench)) == 5
+    said = capsys.readouterr()
+    assert KEY not in said.out + said.err
+    assert got == []
+    assert not (bench / "relay.jsonl").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("word", ["nan", "inf"])
+def test_a_budget_that_is_no_limit_is_refused(bench, api, capsys, word):
+    address, got, _, _ = api
+    assert main(arguments(bench, address, budget=word), sleep=give_up) == 2
+    assert f"--budget {word}: give the most the attempt may cost" in capsys.readouterr().err
+    assert got == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("prices", ["nan,20,0.2,5", "4,inf,0.2,5"])
+def test_a_price_that_is_not_a_number_is_refused(bench, api, capsys, prices):
+    address, got, _, _ = api
+    assert main(arguments(bench, address, "--prices", prices), sleep=give_up) == 2
+    assert f"--prices {prices}: give four numbers" in capsys.readouterr().err
     assert got == []

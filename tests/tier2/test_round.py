@@ -1225,6 +1225,7 @@ def test_a_named_settings_file_that_is_not_there_is_refused_and_nothing_started(
     assert calls(bench) == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number, code", [(signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)])
 def test_a_round_asked_to_end_while_a_card_job_runs_says_the_job_goes_on_and_how_to_take_it_off(bench, number, code):
     stub_says(bench, "card-sleeps", "30")
@@ -1239,7 +1240,10 @@ def test_a_round_asked_to_end_while_a_card_job_runs_says_the_job_goes_on_and_how
         process.communicate()
     assert process.returncode == code
     card = [tool(bench, "server-card"), "--settings", "/invented/servers.conf"]
+    queued = [words for words in calls(bench) if "--name" in words][0]
+    job = queued[queued.index("--name") + 1]
+    assert job.startswith("round ") and job.endswith(" alpha-7b")
     assert err.endswith(f"round: stopped. alpha-7b's job may still stand in the card's queue or run there, and it goes on to its end: "
-                        f"`{shlex.join([*card, 'status'])}` shows it and `{shlex.join([*card, 'stop'])} JOB` takes it off. "
-                        "Run round again once it has ended or is off.\n")
+                        f"`{shlex.join([*card, 'status'])}` shows it and `{shlex.join([*card, 'stop'])} JOB` takes it off "
+                        f"(the job is named '{job}' there). Run round again once it has ended or is off.\n")
     assert is_gone(number_in(bench / "stub" / "card-pid"))
