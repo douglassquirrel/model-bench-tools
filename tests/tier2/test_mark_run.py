@@ -201,7 +201,7 @@ def is_gone(tmp_path, number=1):
 
 def test_a_claude_that_never_ends_is_stopped_and_no_marks_are_written(marker, capsys):
     (marker / "stub" / "hang-1").touch()
-    (marker / "stub" / "reply.json").write_text('{"type": "system", "subtype": "init", "tools": [], "plugins": []}\n', encoding="utf-8")
+    (marker / "stub" / "reply-1.json").write_text('{"type": "system", "subtype": "init", "tools": [], "plugins": []}\n', encoding="utf-8")
     line = ["run", "--brief", str(marker / "brief.md"), "--sheet", str(marker / "sheet.jsonl"), "--out", str(marker / "marks.jsonl")]
     assert main(line, call_seconds=0.5) == 6
     assert capsys.readouterr().err == ("mark: claude gave no answer in 0.5 seconds, and was stopped; no marks written. Its connection may have died: "
