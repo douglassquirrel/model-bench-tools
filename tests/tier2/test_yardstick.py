@@ -513,6 +513,7 @@ def test_each_question_gets_a_line_with_its_time_and_cost_to_four_places(yard, c
     (yard / "stub" / "reply-2.json").write_text(stream("4", cost=0.007876000000000001),
                                                 encoding="utf-8")
     (yard / "stub" / "exit-3").write_text("1")
+    (yard / "stub" / "reply-3.json").write_text('{"type": "system", "subtype": "init", "tools": [], "plugins": []}\n', encoding="utf-8")
     assert ask(yard) == 6
     assert capsys.readouterr().out.splitlines()[1:4] == [
         "q01: stop, 4 s, USD 0.0300", "q02: stop, 4 s, USD 0.0079",
@@ -522,6 +523,7 @@ def test_each_question_gets_a_line_with_its_time_and_cost_to_four_places(yard, c
 def test_a_question_that_claude_never_answers_is_an_error_and_the_next_is_asked(yard, capsys):
     write_jsonl(yard / "set" / "checks.jsonl", JOBS[:2])
     (yard / "stub" / "hang-1").touch()
+    (yard / "stub" / "reply-1.json").write_text('{"type": "system", "subtype": "init", "tools": [], "plugins": []}\n', encoding="utf-8")
     ticks = itertools.count(0.0, 4.0)
     line = [str(yard / "set" / "checks.jsonl"), "--out", str(yard / "answers")]
     assert main(line, clock=lambda: next(ticks), call_seconds=0.5) == 6
