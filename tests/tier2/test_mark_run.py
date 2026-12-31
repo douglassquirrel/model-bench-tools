@@ -33,6 +33,9 @@ RESULT = ("Here are the marks.\n```json\n"
           "```\n")
 
 
+NO_RESULT = '{"type": "system", "subtype": "init", "tools": [], "plugins": []}\n'
+
+
 @pytest.fixture
 def marker(tmp_path, monkeypatch):
     stub = tmp_path / "stub"
@@ -102,6 +105,7 @@ def test_run_says_plainly_when_claude_is_not_there(marker, capsys):
 
 
 def test_run_says_plainly_when_claude_fails_and_keeps_its_reply(marker, capsys):
+    (marker / "stub" / "reply.json").write_text(NO_RESULT, encoding="utf-8")
     (marker / "stub" / "exit").write_text("1\n", encoding="utf-8")
     assert run(marker) == 6
     assert capsys.readouterr().err == (
@@ -263,7 +267,8 @@ def test_a_marker_that_reached_its_cap_is_said_with_what_it_cost(marker, capsys)
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marker_cut_at_its_length_limit_is_said(marker, capsys):
     (marker / "stub" / "reply.json").write_text(claude_stream(RESULT, stop_reason="max_tokens"), encoding="utf-8")
-    assert run(marker) == 0
+    assert run(marker) == 6
+    assert (marker / "marks.jsonl").read_text(encoding="utf-8").strip()
     assert "mark: the marker was cut at its length limit; its marks are kept" in capsys.readouterr().err
 
 

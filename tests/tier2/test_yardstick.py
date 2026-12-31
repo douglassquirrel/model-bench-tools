@@ -246,6 +246,8 @@ def test_when_every_question_is_answered_it_says_so_and_starts_nothing(yard, cap
 
 def test_a_failed_claude_is_recorded_and_the_rest_are_still_asked(yard, capsys):
     (yard / "stub" / "exit-1").write_text("1")
+    (yard / "stub" / "reply-1.json").write_text('{"type": "system", "subtype": "init", "tools": [], "plugins": []}\n',
+                                                encoding="utf-8")
     assert ask(yard) == 6
     got = lines(yard / "answers" / "checks.jsonl")
     assert got[0]["finish"] == "error" and got[0]["answer"] is None
