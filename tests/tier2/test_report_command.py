@@ -118,3 +118,13 @@ def test_a_shortened_flag_is_refused_never_read_as_another(tmp_path, logs, capsy
     err = capsys.readouterr().err
     assert f"unrecognized arguments: {shortened}" in err or "required: --out" in err
     assert "Traceback" not in err and not out.exists()
+
+
+# --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_report_that_cannot_be_written_is_one_line(tmp_path, logs, capsys):
+    one, _ = logs
+    assert main([f"M={one}", "--out", str(tmp_path / "nowhere" / "report.md")]) == 2
+    assert capsys.readouterr().err.startswith("attempt-report: cannot write ")

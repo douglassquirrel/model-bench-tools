@@ -331,3 +331,14 @@ def test_an_asking_that_fails_before_it_is_handed_over_takes_no_earlier_wait_off
     finally:
         os.chmod(setup / "handover", 0o700)
     assert [(e["event"], e["unanswered"]) for e in events(setup) if "unanswered" in e] == [("answer", 480.0), *[("error", 0.0)] * 6]
+
+
+# --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_handover_folder_inside_the_attempts_folder_by_its_real_path_is_refused(setup, capsys):
+    (setup / "work").mkdir(exist_ok=True)
+    os.symlink(setup / "work", setup / "link")
+    assert main(arguments(setup, handover="link/handover"), clock=Clock(), sleep=None) == 2
+    assert "is inside --dir" in capsys.readouterr().err

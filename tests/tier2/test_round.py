@@ -1246,3 +1246,28 @@ def test_a_round_asked_to_end_while_a_card_job_runs_says_the_job_goes_on_and_how
                         f"`{shlex.join([*card, 'status'])}` shows it and `{shlex.join([*card, 'stop'])} JOB` takes it off "
                         f"(the job is named '{job}' there). Run round again once it has ended or is off.\n")
     assert is_gone(number_in(bench / "stub" / "card-pid"))
+
+
+# --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("flag, name", [("--key", "key.json"), ("--work", "work")])
+def test_a_key_or_work_folder_that_lies_in_out_by_its_real_path_is_refused(bench, capsys, flag, name):
+    os.symlink(bench / "out", bench / "link")
+    words = arguments(bench)
+    words[words.index(flag) + 1] = str(bench / "out" / name)
+    words[words.index("--out") + 1] = str(bench / "link")
+    assert main([*words, "--settings", str(bench / "machine.conf")] if "--settings" not in words else words,
+                now=lambda: NOW, rand=rand, shuffle=keep_order) == 2
+    assert "is inside --out" in capsys.readouterr().err
+    assert calls(bench) == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_work_folder_that_cannot_be_made_is_one_line(bench, capsys):
+    (bench / "a-file").write_text("", encoding="utf-8")
+    words = arguments(bench)
+    words[words.index("--work") + 1] = str(bench / "a-file" / "work")
+    assert main(words, now=lambda: NOW, rand=rand, shuffle=keep_order) == 2
+    assert capsys.readouterr().err.startswith("round: cannot write ")

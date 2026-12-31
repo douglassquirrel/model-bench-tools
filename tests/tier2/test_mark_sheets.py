@@ -155,3 +155,33 @@ def test_sheets_refuse_items_not_in_the_form_expected(made, capsys, items, messa
     write_jsonl(made / "items.jsonl", items)
     assert sheets(made) == 4
     assert refused(capsys, message.format(t=made))
+
+
+# --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_key_that_lies_in_out_by_its_real_path_is_refused(made, capsys):
+    os.symlink(made / "out", made / "link")
+    assert sheets(made, "--out", str(made / "link"), "--key", str(made / "out" / "key.json")) == 2
+    assert "is inside --out" in capsys.readouterr().err
+    assert os.listdir(made / "out") == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_key_whose_folder_is_not_there_leaves_no_sheet(made, capsys):
+    where = made / "nowhere"
+    assert sheets(made, "--out", str(made / "out"), "--key", str(where / "key.json")) == 2
+    assert capsys.readouterr().err == f"mark: no folder at {where}; make it, or give another.\n"
+    assert os.listdir(made / "out") == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_sheets_that_cannot_all_be_written_leave_neither_sheet_nor_key(made, capsys):
+    os.chmod(made / "out", 0o500)
+    try:
+        assert sheets(made) == 2
+    finally:
+        os.chmod(made / "out", 0o700)
+    assert os.listdir(made / "out") == [] and os.listdir(made / "keys") == []
+    assert capsys.readouterr().err.startswith("mark: cannot write ")

@@ -574,3 +574,73 @@ def test_an_answers_file_with_another_models_answers_is_refused_before_anything_
     assert capsys.readouterr().err == (f"yardstick: {path}, line 2, is an answer of {whose}, and this run asks {OURS}: one file holds one model's "
                                        "answers, so give another --out.\n")
     assert runs(yard / "stub") == 0 and path.read_bytes() == kept
+
+
+# --- Request 148, first piece: a paid answer is kept, and nothing blind lies where the marker reads ------------
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_with_an_exit_other_than_0_beside_it_is_kept_with_its_cost(yard):
+    (yard / "stub" / "exit").write_text("1\n", encoding="utf-8")
+    assert ask(yard) == 0
+    rows = lines(yard / "answers" / "checks.jsonl")
+    assert [(row["finish"], row["answer"], row["cost_usd"]) for row in rows] == [("stop", '{"colour": "red"}', 0.03)] * 3
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_call_that_reached_its_cap_keeps_its_cost_and_says_why(yard, capsys):
+    (yard / "stub" / "reply.json").write_text(stream("half", subtype="error_max_budget_usd", is_error=True, cost=1.02),
+                                              encoding="utf-8")
+    (yard / "stub" / "exit").write_text("1\n", encoding="utf-8")
+    assert ask(yard) == 6
+    rows = lines(yard / "answers" / "checks.jsonl")
+    assert [row["cost_usd"] for row in rows] == [1.02] * 3
+    assert rows[0]["error"] == "claude's result is an error: error_max_budget_usd"
+    assert "USD 1.0200" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_that_came_before_claude_hung_is_kept(yard):
+    (yard / "stub" / "hang-1").write_text("", encoding="utf-8")
+    assert ask(yard, call_seconds=2) == 0
+    assert lines(yard / "answers" / "checks.jsonl")[0]["finish"] == "stop"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_holding_a_line_separator_is_read(yard):
+    said = "one\u2028two\u0085three"
+    text = "".join(json.dumps(json.loads(line), ensure_ascii=False) + "\n" for line in stream(said).split("\n") if line)
+    (yard / "stub" / "reply.json").write_text(text, encoding="utf-8")
+    assert ask(yard) == 0
+    assert said in (yard / "answers" / "checks.jsonl").read_text(encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_second_bad_end_in_a_row_stops_the_asking_and_says_how_to_go_on(yard, capsys):
+    (yard / "stub" / "exit").write_text("1\n", encoding="utf-8")
+    (yard / "stub" / "reply.json").write_text("not json\n", encoding="utf-8")
+    assert ask(yard) == 6
+    assert runs(yard / "stub") == 2
+    assert len(lines(yard / "answers" / "checks.jsonl")) == 2
+    assert ("yardstick: two questions in a row ended badly, so no more were asked (a login or an allowance that has run out "
+            "ends every one): see the reasons above, then run the same command again.\n") in capsys.readouterr().err
+
+
+def test_calls_that_reached_their_cap_do_not_stop_the_asking(yard):
+    (yard / "stub" / "reply.json").write_text(stream("half", subtype="error_max_budget_usd", is_error=True), encoding="utf-8")
+    assert ask(yard) == 6
+    assert runs(yard / "stub") == 3
+
+
+def test_an_answer_between_two_bad_ends_starts_the_count_again(yard):
+    for number in (1, 3):
+        (yard / "stub" / f"reply-{number}.json").write_text("not json\n", encoding="utf-8")
+    assert ask(yard) == 6
+    assert runs(yard / "stub") == 3
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_out_that_cannot_be_made_is_one_line(yard, capsys):
+    (yard / "a-file").write_text("", encoding="utf-8")
+    assert ask(yard, "--out", str(yard / "a-file" / "answers")) == 2
+    assert capsys.readouterr().err.startswith("yardstick: cannot write ")
