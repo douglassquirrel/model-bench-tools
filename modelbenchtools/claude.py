@@ -100,14 +100,19 @@ def ask(api, body, key, timeout=3000):
             kind, said = f", {detail['type']}", detail["message"]
         except (ValueError, KeyError, TypeError):
             kind, said = "", said.strip().strip('"')[:300]
-        raise ClaudeError(f"Claude's API refused the turn (HTTP {error.code}{kind}): "
-                          f"{said}".replace(key, "[key]"), not_billed=True) from None
+        # Only these say that the question was not taken; after any other, Claude may have written for minutes.
+        not_taken = 400 <= error.code < 500 or error.code == 529
+        told = (f"Claude's API refused the turn (HTTP {error.code}{kind}): {said}" if not_taken else
+                f"Claude's API answered HTTP {error.code}{kind}: {said}. That does not say that the question was not taken, "
+                "so it may be billed")
+        raise ClaudeError(told.replace(key, "[key]"), not_billed=not_taken) from None
     except urllib.error.URLError as error:
         # urllib gives this where the question could not be sent.
         raise ClaudeError(f"Claude's API at {api} could not be reached ({error.reason})", not_billed=True) from None
     except (OSError, http.client.HTTPException, ValueError, TypeError) as error:
-        raise ClaudeError(f"Claude's reply from {api} could not be read ({error}), though the question may have been answered "
-                          "and billed") from None
+        # The kind alone: http.client's own words can hold the header it would not send, the key and all.
+        raise ClaudeError(f"Claude's reply from {api} could not be read ({type(error).__name__}), though the question may have "
+                          "been answered and billed") from None
 
 
 def key_from_environment():
@@ -116,4 +121,8 @@ def key_from_environment():
     if not key:
         raise ClaudeError("ANTHROPIC_API_KEY is not set: run the command through the key's secret "
                           "set, secrets run anthropic --need ANTHROPIC_API_KEY -- COMMAND ...")
+    # A line end from a secret file would stop the request with the key in the complaint.
+    if not all("!" <= letter <= "~" for letter in key):
+        raise ClaudeError("ANTHROPIC_API_KEY holds a space, a line end or another character that no key has, so nothing is "
+                          "asked (the key is not shown here): put it in its secret set again.")
     return key

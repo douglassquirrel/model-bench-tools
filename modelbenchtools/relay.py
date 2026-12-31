@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import math
 import os
 import shlex
 import subprocess
@@ -82,7 +83,7 @@ def _budget(text):
         value = float(text)
     except ValueError:
         value = 0
-    if value <= 0:
+    if not (math.isfinite(value) and value > 0):
         raise RelayError(f"--budget {text}: give the most the attempt may cost, in US dollars, "
                          "more than 0.", 2)
     return value
@@ -98,7 +99,7 @@ def _prices(a):
         figures = [float(word) for word in a.prices.split(",")]
     except ValueError:
         figures = []
-    if len(figures) != 4:
+    if len(figures) != 4 or not all(map(math.isfinite, figures)):
         raise RelayError(f"--prices {a.prices}: give four numbers, READ,WRITTEN,CACHE_READ,"
                          "CACHE_WRITE (USD a million tokens).", 2)
     return dict(zip(("input", "output", "cache_read", "cache_write"), figures))
@@ -312,7 +313,7 @@ def _ask(a, clock, prices, key, body, k, spent, kept):
 
 
 def _answer_turns(a, relay, budget, prices, key):
-    """Each request answered until the attempt ends, or the budget is reached."""
+    """Each request answered until the attempt ends, or the next turn could pass the budget."""
     found, log = _spent(a.log)
     spent, kept = found.total(), _Kept(a)
     if found.cut:
@@ -349,6 +350,7 @@ def _answer_turns(a, relay, budget, prices, key):
         k = head.split()[1]
         body, problem = _request(rest, k)
         paid_for = None if problem else kept.answer_to(body)
+        cap = 0 if problem or paid_for else claude.most(claude.request(body, a.model, a.effort), prices)
         if problem:
             answer = {"error": problem}
             _log(a.log, event="error", request=int(k), error=problem)
@@ -357,8 +359,9 @@ def _answer_turns(a, relay, budget, prices, key):
             answer = paid_for
             _log(a.log, event="kept answer", request=int(k))
             print(f"request {k}: answered with what Claude had said to the same question; nothing asked", flush=True)
-        elif spent >= budget:
-            why = f"the budget of USD {_shown(budget)} is reached (USD {spent:.2f} spent)"
+        elif spent + cap > budget:
+            why = (f"the budget of USD {_shown(budget)} would be passed (USD {spent:.2f} spent, and this turn may cost up to "
+                   f"USD {cap:.2f})")
             relay.hand_over(k, {"stop": why})
             _log(a.log, event="stop", request=int(k), spent_usd=round(spent, 6))
             print(f"request {k}: {why}: told the attempt to stop")

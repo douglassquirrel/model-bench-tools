@@ -114,7 +114,6 @@ def test_the_key_comes_from_the_environment_and_its_absence_says_how_to_give_it(
 # --- Request 147, second piece read by gardener: three money mends (31 December 2026) ---------------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("key", [KEY + "\r", KEY + "\n", KEY + " ", KEY[:8] + " " + KEY[8:], KEY + "\u00e9", KEY + "\x00"],
                          ids=["cr", "lf", "trailing-space", "space-inside", "not-ascii", "nul"])
 def test_a_key_that_no_key_looks_like_is_refused_and_not_shown(monkeypatch, key):
@@ -125,7 +124,6 @@ def test_a_key_that_no_key_looks_like_is_refused_and_not_shown(monkeypatch, key)
                                  "asked (the key is not shown here): put it in its secret set again.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_header_that_cannot_be_sent_is_named_by_its_kind_and_never_shows_the_key():
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
@@ -147,7 +145,6 @@ def test_a_status_that_says_the_question_was_not_taken_is_not_billed(api, status
     assert raised.value.not_billed is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("status", [500, 502, 504, 520, 524])
 def test_a_status_that_only_says_no_answer_came_is_not_taken_for_free(api, status):
     address, _, answer = api

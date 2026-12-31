@@ -193,7 +193,6 @@ def test_a_settings_file_that_is_not_utf8_text_is_said(tmp_path, read):
 # --- Request 147, second piece read by gardener: three money mends (31 December 2026) ---------------------
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("word", ["nan", "inf"])
 def test_a_round_whose_budget_is_no_limit_is_refused(tmp_path, word):
     text = ("MODELS=claude\nLETTERS=C\nFILES=greet\nTHINK=on\nMINUTES=0\nTURNS=0\nCOMMAND_SECONDS=300\nLIMIT=9h\n"

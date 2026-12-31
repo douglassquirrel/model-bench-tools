@@ -457,7 +457,8 @@ class _Round:
         except Stopped as stopped:
             status, stop = (shlex.join(self.tool("server-card", verb)) for verb in ("status", "stop"))
             raise RoundError(f"stopped. {model}'s job may still stand in the card's queue or run there, and it goes on to its end: "
-                             f"`{status}` shows it and `{stop} JOB` takes it off. Run round again once it has ended or is off.",
+                             f"`{status}` shows it and `{stop} JOB` takes it off (the job is named '{job_name(self.id, model)}' "
+                             "there). Run round again once it has ended or is off.",
                              stopped.code) from None
 
     def _call(self, program, *arguments, capture=False):

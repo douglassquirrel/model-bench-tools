@@ -891,9 +891,11 @@ same question comes again word for word (the attempt gave up waiting, or the ans
 by this relay or the next, and nothing is asked (`kept answer` in the log). Only the attempt's newest request is answered: an older one
 is one it gave up on. Before each question the log gets an `asked` line with the most the turn may cost (all it may write, and every byte sent
 read at the dearest input price), and after it the real cost. A question with no answer (cut, or a reply that could not be read) counts at that
-most, so the budget never comes out too low, and the relay says so; a refusal by Claude's API, and an API that could not be reached, cost nothing.
-A last line of the log that was cut as it was written does not count and is written over. At the budget the attempt is told to
-stop (it ends cleanly, to be resumed) and the relay ends; raise `--budget` and run both again. A
+most, so the budget never comes out too low, and the relay says so; a refusal by Claude's API (HTTP 4xx or 529), and an API that could not be reached, cost nothing; any other HTTP error (500, 502, 504
+and so on) does not say that the question was not taken, so it counts at that most too.
+A last line of the log that was cut as it was written does not count and is written over. A turn that could take the sum past the
+budget is not asked: the attempt is told to stop (it ends cleanly, to be resumed) and the relay ends; the most a turn may cost counts
+every byte sent as a token, so a long talk stops well before the budget is spent; raise `--budget` and run both again. A
 Claude error is handed back as an error (the attempt asks again); `server-run` is retried, and six
 failures in a row end the relay. It ends when the attempt does.
 
@@ -1462,9 +1464,9 @@ again with the same arguments: it carries on from where it got.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | the attempt ended, or was told to stop at the budget (or, with `--dry-run`, every check passed) | at the budget: raise `--budget`, then run the relay and resume the attempt |
-| 2 | bad arguments: `--budget` not more than 0, `--prices` not four numbers, no prices known for the model, `--log` a folder or one that cannot be written, the machine settings refused | fix what the message names |
+| 2 | bad arguments: `--budget` not more than 0 (`nan` and `inf` are refused), `--prices` not four numbers, no prices known for the model, `--log` a folder or one that cannot be written, the machine settings refused | fix what the message names |
 | 4 | `--log` holds a line that is not the relay's | give its own log, or a new file |
-| 5 | `ANTHROPIC_API_KEY` is not set | run it through the key's secret set (`secrets run anthropic --need ANTHROPIC_API_KEY -- ...`) |
+| 5 | `ANTHROPIC_API_KEY` is not set, or holds a space, a line end or another character no key has (it is not shown) | run it through the key's secret set (`secrets run anthropic --need ANTHROPIC_API_KEY -- ...`) |
 | 5 | an answer's `usage` does not give `input_tokens` and `output_tokens` as numbers and both cache counts (numbers or null), so its cost cannot be known | do not run it again until that is mended: the turn was paid for |
 | 22 | `server-run` refused (exit 120 to 125, or 223: its settings, key or log, or a private drive open on the server); waiting does not mend it | mend what it says, then run it again |
 | 20 | server-tools' `server-run` is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
@@ -1882,6 +1884,9 @@ server, and a Claude asked what it had said none. It names five plugins built in
   `claude-relay`'s budget now counts a turn that was cut at the most it may cost, and a `usage` must give both cache counts. A log whose last
   line was cut can be carried on. `round` stopped while a card's model runs says that the job goes on and how to take it off.
   And `attempt` opens its folder again before the end's checks: a model that had closed it (`chmod`) was logged as having changed the given files.
+- 31 December 2026, later (not in the shared checkout either), `claude-relay` and `round`: a key with a line end or a space is refused and
+  never shown; an HTTP 5xx counts at the turn's most; a turn that could pass the budget is not asked, so the budget is a ceiling; a budget
+  or a price of `nan` or `inf` is refused; the line `round` prints when it is stopped names its job on the card.
 
 ## Contributing
 

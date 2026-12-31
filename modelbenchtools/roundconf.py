@@ -1,6 +1,7 @@
 """Reading a round's round.conf and this machine's settings for round (PLAN.md, "round in detail").
 Both are KEY=value lines, read and never run."""
 
+import math
 import os
 import re
 import shlex
@@ -164,7 +165,7 @@ def _claude(values, models, refuse):
         budget = float(values["CLAUDE_BUDGET"])
     except ValueError:
         budget = 0
-    if budget <= 0:
+    if not (math.isfinite(budget) and budget > 0):
         refuse(f"CLAUDE_BUDGET is {values['CLAUDE_BUDGET']!r}: give the most the attempt may "
                "cost, in US dollars, more than 0")
     return {"model": values["CLAUDE_MODEL"], "effort": values["CLAUDE_EFFORT"],
