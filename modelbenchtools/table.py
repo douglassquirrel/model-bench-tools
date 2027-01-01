@@ -43,7 +43,8 @@ def _unsteady(run, _faults, _measure):
 def _faults(_run, faults, _measure):
     if faults.get("problem"):
         return "baseline hung" if "hung" in faults["problem"] else "baseline did not finish"
-    return f"{faults['caught']}/{faults['plantable']}"
+    hung = f" ({faults['hung']} hung)" if faults.get("hung") else ""
+    return f"{faults['caught']}/{faults['plantable']}{hung}"
 
 
 def _ruff(_run, _faults, measure):

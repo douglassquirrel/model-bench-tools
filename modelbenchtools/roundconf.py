@@ -50,6 +50,8 @@ class Round:
     checkers: bool
     options: dict
     claude: dict = None
+    # Every KEY=value of round.conf, as written.
+    values: dict = None
 
 
 @dataclass
@@ -145,7 +147,7 @@ def read_round(path):
                  minutes=int(values["MINUTES"]), turns=int(values["TURNS"]),
                  command_seconds=int(values["COMMAND_SECONDS"]), limit=values["LIMIT"],
                  checkers=values["CHECKERS"] == "yes", options=options,
-                 claude=_claude(values, models, refuse))
+                 claude=_claude(values, models, refuse), values=values)
 
 
 def _claude(values, models, refuse):

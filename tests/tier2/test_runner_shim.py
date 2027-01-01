@@ -59,7 +59,7 @@ def test_records_each_outcome_of_named_modules(tmp_path):
         "test_mixed.Mixed.test_fails": "failed",
         "test_mixed.Mixed.test_errors": "error",
         "test_mixed.Mixed.test_skipped": "skipped",
-        "test_mixed.Mixed.test_expected_failure": "passed",
+        "test_mixed.Mixed.test_expected_failure": "skipped",
         "test_mixed.Mixed.test_unexpected_success": "failed",
         "test_mixed.Mixed.test_subtest_fails": "failed",
     }

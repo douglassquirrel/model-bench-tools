@@ -45,7 +45,7 @@ class Recorder(unittest.TextTestResult):
 
     def addExpectedFailure(self, test, err):
         super().addExpectedFailure(test, err)
-        self._note(test, "passed")
+        self._note(test, "skipped")
 
     def addUnexpectedSuccess(self, test):
         super().addUnexpectedSuccess(test)

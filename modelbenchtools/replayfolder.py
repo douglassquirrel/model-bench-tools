@@ -7,6 +7,7 @@ import ast
 import hashlib
 import os
 import re
+import stat
 import sys
 from dataclasses import dataclass
 
@@ -155,6 +156,41 @@ def names_nothing(past):
     return not any(isinstance(node, named) for node in body)
 
 
+def _on_disk(tree):
+    """{path: (its mode's kind, its bytes or where it leads)} for all that is in the tree now."""
+    found = {}
+    for top, folders, names in os.walk(tree):
+        links = [name for name in folders if os.path.islink(os.path.join(top, name))]
+        for name in names + links:
+            path = os.path.join(top, name)
+            if os.path.islink(path):
+                held = "link", os.fsencode(os.readlink(path))
+            else:
+                with open(path, "rb") as handle:
+                    held = "program" if os.stat(path).st_mode & stat.S_IXUSR else "file", handle.read()
+            found[os.path.relpath(path, tree)] = held
+    return found
+
+
+def _check_links(tree, there):
+    top = os.path.realpath(tree)
+    for name, (kind, target) in sorted(there.items()):
+        if kind != "link":
+            continue
+        target = os.fsdecode(target)
+        reads = os.path.normpath(os.path.join(os.path.dirname(name), target))
+        leads = os.path.realpath(os.path.join(tree, name))
+        if os.path.isabs(target) or reads.split("/")[0] == ".." or os.path.commonpath([top, leads]) != top:
+            raise ExamError(f"{name} is a link that leads out of the tree, to {target}: a maker would see what is there.", 2)
+
+
+def _refuse_note(path):
+    """A task that begins with a note for its setter would send the note to the makers: lmt-code reads the file itself."""
+    with open(path, "rb") as handle:
+        if handle.read(4) == b"<!--":
+            raise ExamError(f"{path} begins with <!--, a note for whoever set the task, and the makers would be sent it: take it out.", 2)
+
+
 def _past_task(folder, name):
     if not os.path.isfile(os.path.join(folder, "task.conf")):
         raise ExamError(f"the task {name}: no task.conf in {folder}: each task is a folder as exam has it for a task on a "
@@ -163,6 +199,12 @@ def _past_task(folder, name):
         task = read_task(folder)
         find_proof(task)
         _check_tree(task)
+    except ExamError as error:
+        raise ExamError(f"the task {name}: {error.message}", error.code) from None
+    try:
+        if os.path.isfile(os.path.join(folder, "task.md")):
+            _refuse_note(os.path.join(folder, "task.md"))
+        _check_links(task.tree, _on_disk(task.tree))
     except ExamError as error:
         raise ExamError(f"the task {name}: {error.message}", error.code) from None
     text = _sent_text(os.path.join(folder, "task.md"), [task])

@@ -41,10 +41,17 @@ def rules_text(python_said, command_seconds, start_from, given, turns, minutes):
                    "needs, and stop only when it is done.")
 
 
+class NoteNotClosed(ValueError):
+    """The task begins with <!--, a note for its setter, that is never closed."""
+
+
 def task_for_model(text):
     """The task as the model sees it: a leading HTML comment, a note for us, is taken off."""
     if text.startswith("<!--"):
-        return text.split("-->", 1)[1].lstrip("\n")
+        _note, closed, rest = text.partition("-->")
+        if not closed:
+            raise NoteNotClosed(text[:40])
+        return rest.lstrip("\n")
     return text
 
 

@@ -287,6 +287,11 @@ def run_suite(suite, settings, test_folder, sandbox, results):
         raw_name = f"{suite.kind}-{number}.txt"
         status, outcomes, python = run_once(suite, settings, test_folder, sandbox,
                                             os.path.join(results, raw_name))
+        if status != "finished":
+            # A busy machine can cut off a run that would have come to its end: once more.
+            raw_name = f"{suite.kind}-{number}-again.txt"
+            status, outcomes, python = run_once(suite, settings, test_folder, sandbox,
+                                                os.path.join(results, raw_name))
         result.python = result.python or python
         result.runs.append(status)
         found.append(outcomes)

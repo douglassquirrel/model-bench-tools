@@ -64,10 +64,12 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
         plantable = sum(1 for o in found.values()
                         if o["result"] not in ("not plantable", "planted wrongly"))
         caught = sum(1 for o in found.values() if o["result"] == "caught")
-        print(f"{letter}: {caught} of {plantable} plantable faults caught")
+        hung = sum(1 for o in found.values() if o["result"] == "hung")
+        said = f"; {hung} hung twice, which says nothing of the tests" if hung else ""
+        print(f"{letter}: {caught} of {plantable} plantable faults caught{said}")
         warn_launcher(letter, results)
         summary.update({"passed_baseline": passed, "faults": found, "caught": caught,
-                        "plantable": plantable})
+                        "plantable": plantable, **({"hung": hung} if hung else {})})
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)
     return code

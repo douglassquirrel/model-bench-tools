@@ -5,6 +5,7 @@ server-tools' server-card, server-copy and, for Claude, server-job."""
 import argparse
 import contextlib
 import datetime
+import hashlib
 import json
 import os
 import posixpath
@@ -36,6 +37,8 @@ _UNREACHABLE = {"server-card": 143, "server-copy": 153, "server-job": 203, "serv
 _SOME_UNUSABLE = 129
 # server-job's own: no run of that name; wait: the run was ended by stop, its limit or a signal; the server restarted meanwhile.
 _NO_SUCH_JOB, _JOB_ENDED, _RESTARTED = 242, 124, 243
+# What of round.conf may change between two runs of a round: it changes no answer already made.
+_MAY_CHANGE = ("LIMIT", "CLAUDE_BUDGET")
 # The server-card verbs that touch the queue or a job: with RUN_AS they are run as that account (Request 11).
 _QUEUE_VERBS = ("run", "status")
 # How long round waits for claude-relay to end after Claude's job, before stopping it (seconds).
@@ -77,6 +80,19 @@ def _said(words):
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
+def _other_settings(before, now):
+    for key in sorted({*before, *now}):
+        then, today = before.get(key), now.get(key)
+        if then != today:
+            yield f"{key} was {'not given' if then is None else then} and is {'not given' if today is None else today}"
+
+
+def _other_files(before, now):
+    for name in sorted({*before, *now}):
+        if before.get(name) != now.get(name):
+            yield f"{name} is gone" if name not in now else f"{name} is new" if name not in before else f"{name} is not as it was"
+
+
 class _Round:
     """One round: its settings, its folders, and the server-tools command lines for it."""
 
@@ -91,6 +107,8 @@ class _Round:
         self.has_given = os.path.isdir(self.given)
         self.sums = os.path.join(a.out, f"SUMS-{'-'.join(self.settings.letters)}.txt")
         self._check_folders()
+        self.began = self._as_it_begins()
+        self._check_as_begun()
         self.id = self._round_id(now, rand)
         self.remote = f"{self.machine.server_folder}/rounds/{self.id}"
         self.project = posixpath.basename(self.machine.server_folder.rstrip("/"))
@@ -131,6 +149,34 @@ class _Round:
                 and not os.path.isfile(os.path.join(a.work, "round.json"))):
             raise RoundError(f"--work {a.work} holds other things and no round.json: give a new "
                              "folder, or the one an earlier run of this round used.", 2)
+
+    def _as_it_begins(self):
+        """What makes an answer: round.conf less what a run may raise, the task and the given files."""
+        given = sorted(os.listdir(self.given)) if self.has_given else []
+        files = {"task.md": os.path.join(self.folder, "task.md"), **{f"given/{name}": os.path.join(self.given, name) for name in given}}
+        sums = {}
+        for name, path in files.items():
+            with open(path, "rb") as handle:
+                sums[name] = hashlib.sha256(handle.read()).hexdigest()
+        return {"settings": {key: value for key, value in self.settings.values.items() if key not in _MAY_CHANGE}, "files": sums}
+
+    def _check_as_begun(self):
+        """Refuses (exit 30) a round gone on with under other terms than those its first answers had."""
+        record = os.path.join(self.a.work, "round.json")
+        if not os.path.isfile(record):
+            return
+        try:
+            with open(record, encoding="utf-8") as handle:
+                before = json.load(handle).get("began")
+            if before is None:
+                print("note: round.json does not say what this round began with, so a change of settings would not be seen", flush=True)
+                return
+            differences = [*_other_settings(before["settings"], self.began["settings"]), *_other_files(before["files"], self.began["files"])]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise RoundError(f"{record} cannot be read: put it back as it was, or begin again with a new --work.", 2) from None
+        if differences:
+            raise RoundError(f"this round began otherwise: {'; '.join(differences)}. All its answers must be made alike: put that back as it "
+                             f"was, or begin again with a new --work. ({' and '.join(_MAY_CHANGE)} may change.)", 30)
 
     def _round_id(self, now, rand):
         record = os.path.join(self.a.work, "round.json")
@@ -492,9 +538,12 @@ class _Round:
                              f"PYTHON_SAID={m.python_said}\n")
             self._copy("to", "put", local, f"{m.server_folder}/rounds")
         os.makedirs(self.a.work, exist_ok=True)
-        with open(record, "w", encoding="utf-8") as handle:
-            json.dump({"id": self.id, "server_folder": self.remote}, handle)
+        with open(record + ".new", "w", encoding="utf-8") as handle:
+            json.dump({"id": self.id, "server_folder": self.remote, "began": self.began}, handle)
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(record + ".new", record)
         parts = (f"task.md, {len(given)} given file{'' if len(given) == 1 else 's'} and "
                  "attempt.conf" if given else "task.md and attempt.conf")
         print(f"sent {parts} to {self.remote}", flush=True)

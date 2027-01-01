@@ -325,8 +325,8 @@ def test_a_round_runs_each_model_on_the_card_brings_it_home_and_letters_it(bench
         *model_calls("alpha-7b", ALPHA), *model_calls("beta.q4", BETA),
         ["server-copy", *S, "--who", "model-bench-tools", "rm", R]]
     work = bench / "work"
-    assert json.loads((work / "round.json").read_text(encoding="utf-8")) == {
-        "id": ID, "server_folder": R}
+    record = json.loads((work / "round.json").read_text(encoding="utf-8"))
+    assert (record["id"], record["server_folder"], sorted(record["began"])) == (ID, R, ["files", "settings"])
     assert sorted(os.listdir(work / "alpha-7b" / "attempt")) == ["README.md", "greet", "notes.txt"]
     assert '"event": "end"' in (work / "beta.q4" / "log.jsonl").read_text(encoding="utf-8")
     out = bench / "out"

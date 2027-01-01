@@ -7,14 +7,22 @@ import argparse
 import contextlib
 import os
 import re
-import stat
 import sys
 import tempfile
 from dataclasses import dataclass, field
 
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replaycut import cut
-from modelbenchtools.replayfolder import CODER_FORMAT, _check_tree, _sent_text, _shown, the_format
+from modelbenchtools.replayfolder import (
+    CODER_FORMAT,
+    _check_links,
+    _check_tree,
+    _on_disk,
+    _refuse_note,
+    _sent_text,
+    _shown,
+    the_format,
+)
 from modelbenchtools.replaygit import Repository
 from modelbenchtools.scratch import remove
 from modelbenchtools.settings import _parse, _unquote
@@ -206,22 +214,6 @@ def write_tree(tree, past):
                             "that differ only in capitals.", 2) from None
 
 
-def _on_disk(tree):
-    """{path: (its mode's kind, its bytes or where it leads)} for all that is in the tree now."""
-    found = {}
-    for top, folders, names in os.walk(tree):
-        links = [name for name in folders if os.path.islink(os.path.join(top, name))]
-        for name in names + links:
-            path = os.path.join(top, name)
-            if os.path.islink(path):
-                held = "link", os.fsencode(os.readlink(path))
-            else:
-                with open(path, "rb") as handle:
-                    held = "program" if os.stat(path).st_mode & stat.S_IXUSR else "file", handle.read()
-            found[os.path.relpath(path, tree)] = held
-    return found
-
-
 def _check_as_it_was(there, past):
     """Read back from the disk: no answer in it, and nothing but the files at ASKED_AT, with the cuts."""
     for name, data in past.answer.items():
@@ -231,18 +223,6 @@ def _check_as_it_was(there, past):
     for name in sorted({*wanted, *there}):
         if wanted.get(name) != there.get(name):
             raise ExamError(f"{name} in the tree is not as it is at ASKED_AT, the cuts apart: the tree cannot be trusted.", 2)
-
-
-def _check_links(tree, there):
-    top = os.path.realpath(tree)
-    for name, (kind, target) in sorted(there.items()):
-        if kind != "link":
-            continue
-        target = os.fsdecode(target)
-        reads = os.path.normpath(os.path.join(os.path.dirname(name), target))
-        leads = os.path.realpath(os.path.join(tree, name))
-        if os.path.isabs(target) or reads.split("/")[0] == ".." or os.path.commonpath([top, leads]) != top:
-            raise ExamError(f"{name} is a link that leads out of the tree, to {target}: a maker would see what is there.", 2)
 
 
 def _word(name):
@@ -294,6 +274,7 @@ def _check_as_replay_does(folder, described):
     try:
         task = read_task(folder)
         _check_tree(task)
+        _refuse_note(os.path.join(folder, "task.md"))
         _sent_text(os.path.join(folder, "task.md"), [task])
         _shown(shown, "".join(name + "\n" for name in described.lists["SHOWN"]), task)
     except ExamError as error:

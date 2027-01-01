@@ -208,9 +208,11 @@ def _check(a, settings):
         raise AttemptError(f"no task file at {a.task}; give the task to send.", 2)
     try:
         with open(a.task, encoding="utf-8") as handle:
-            handle.read()
+            talk.task_for_model(handle.read())
     except UnicodeDecodeError:
         raise AttemptError(f"{a.task} is not UTF-8 text; give the task as UTF-8.", 2) from None
+    except talk.NoteNotClosed:
+        raise AttemptError(f"{a.task} begins with <!--, a note that is never closed: close it with -->, or take it out.", 2) from None
     for option, folder in (("--given", a.given), ("--start-from", a.start_from)):
         if folder is None:
             continue

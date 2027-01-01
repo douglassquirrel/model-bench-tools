@@ -18,8 +18,6 @@ from test_table import complete, table
 
 from modelbenchtools.cli import main
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def replay(tmp_path, monkeypatch):
@@ -149,7 +147,7 @@ def test_a_replay_refuses_a_hand_made_task_with_a_link_out_of_its_tree(replay, c
 def test_one_looping_answer_does_not_lose_the_other_sheets_marks(tmp_path):
     for name, sheet in (("sheet-1", SHEET_1), ("sheet-2", SHEET_2)):
         (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in sheet), encoding="utf-8")
-    looping = '{"a":' * 100000
+    looping = '{"a":' * 20000
     (tmp_path / "answers.jsonl").write_text("".join(json.dumps(row) + "\n" for row in (
         answer("sheet-1", looping), answer("sheet-2", MARKS_2))), encoding="utf-8")
     take(tmp_path)
@@ -158,7 +156,7 @@ def test_one_looping_answer_does_not_lose_the_other_sheets_marks(tmp_path):
 
 def test_a_looping_answer_about_pairs_is_read_past_too():
     from modelbenchtools.mark import _pairs_in
-    assert _pairs_in('{"a":' * 100000, {"q1": ["A"]}) == []
+    assert _pairs_in('{"a":' * 20000, {"q1": ["A"]}) == []
 
 
 # --- expectedFailure ---

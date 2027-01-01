@@ -530,7 +530,7 @@ def _pairs_in(text, items):
             return found
         try:
             value, end = decoder.raw_decode(text, at)
-        except ValueError:
+        except (ValueError, RecursionError):
             at += 1
             continue
         at = end
@@ -704,7 +704,7 @@ def _marks_in(text):
             continue
         try:
             found = json.loads(line) if line.startswith("{") else None
-        except ValueError:
+        except (ValueError, RecursionError):
             found = None
         if isinstance(found, dict) and "item" in found and "letter" in found:
             marks.append(found)
