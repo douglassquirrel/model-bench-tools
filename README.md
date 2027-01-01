@@ -1918,12 +1918,12 @@ server, and a Claude asked what it had said none. It names five plugins built in
   `--earlier-key` without `--earlier-marks`; `mark sheets` says when an answer it letters was cut. Ctrl-\\ ends a run like Ctrl-C, and `exam`
   then says so in a line. A `receive`, `letter`, `round` or `on-server` cut half-way can be run again. A line given to be typed names the
   settings and the server. The marking code has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
+- 1 January 2027, later (not in the shared checkout yet). Three mends. `yardstick`: one run at a time for one `--out`; a second is refused (exit 32).
+  `exam run`, `faults` and `prove`: a run that did not come to its end and did at its second try is said in a line and kept in `summary.json`
+  (`run_again`, `baseline_run_again`). `round`: a model with no answer at home may be taken out with its letter, or one added. The marking code
+  has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
 
 ## Contributing
 
 Dev tools go in a `.venv/` here: `python3 -m venv .venv && .venv/bin/pip install -r
 requirements-dev.txt`. Every change starts with a failing test.
-- 1 January 2027, later (not in the shared checkout yet). Three mends. `yardstick`: one run at a time for one `--out`; a second is refused (exit 32).
-  `exam run`, `faults` and `prove`: a run that did not come to its end and did at its second try is said in a line and kept in `summary.json`
-  (`run_again`, `baseline_run_again`). `round`: a model with no answer at home may be taken out with its letter, or one added. The marking code
-  has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
