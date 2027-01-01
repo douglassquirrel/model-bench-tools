@@ -69,7 +69,6 @@ def refusal(tmp_path, capsys):
 
 # --- the second pass ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_model_has_a_second_pass_and_both_its_answers_are_lettered(mending):
     assert run(mending) == 0
     out = mending / "out"
@@ -82,7 +81,6 @@ def test_each_model_has_a_second_pass_and_both_its_answers_are_lettered(mending)
     assert (out / "D" / "README.md").read_text(encoding="utf-8") == "# alpha\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_second_pass_is_one_more_attempt_from_the_first_files_on_the_task_and_the_review(mending):
     assert run(mending) == 0
     jobs = run_lines(mending)
@@ -94,7 +92,6 @@ def test_the_second_pass_is_one_more_attempt_from_the_first_files_on_the_task_an
     assert (option(second, "--uses"), option(second, "--model"), option(second, "--given")) == ("alpha-7b", "invented/alpha", f"{R}/given")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_first_files_are_set_apart_afresh_before_the_second_pass_reads_them(mending):
     assert run(mending) == 0
     found = calls(mending)
@@ -107,7 +104,6 @@ def test_the_first_files_are_set_apart_afresh_before_the_second_pass_reads_them(
                                             ["server-copy", *S, "get", f"{R}/home/alpha-7b@mend", SCRATCH]]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_left_by_the_first_pass_is_not_there_for_the_second(mending, capsys):
     (mending / "stub" / "run-after-invented").mkdir()
     (mending / "stub" / "run-after-invented" / "alpha").write_text("[ -e secret ] || ln -s /etc/hosts secret\n", encoding="utf-8")
@@ -117,7 +113,6 @@ def test_a_link_left_by_the_first_pass_is_not_there_for_the_second(mending, caps
     assert sorted(os.listdir(second)) == ["README.md", "greet", "notes.txt"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_the_task_the_given_files_attempt_conf_and_the_task_with_the_review_are_sent(mending, capsys):
     fail_run(mending, "invented/alpha", 6)
     assert run(mending) == 27
@@ -128,7 +123,6 @@ def test_only_the_task_the_given_files_attempt_conf_and_the_task_with_the_review
     assert "sent task.md, task-mend.md, 1 given file and attempt.conf to " in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_pass_cut_short_carries_on_and_the_first_is_not_run_again(mending, capsys):
     stop = fail_run(mending, "mend-invented/alpha", 6)
     assert run(mending) == 27
@@ -144,7 +138,6 @@ def test_a_second_pass_cut_short_carries_on_and_the_first_is_not_run_again(mendi
     assert "alpha-7b ended already: skipped\n" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_pass_still_on_the_card_is_not_queued_again(mending, capsys):
     stop = fail_run(mending, "mend-invented/alpha", 6)
     assert run(mending) == 27
@@ -157,7 +150,6 @@ def test_a_second_pass_still_on_the_card_is_not_queued_again(mending, capsys):
     assert f"job 9 \"{LABEL} alpha-7b\" of this round is still on the card" in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_both_passes_and_sends_nothing(mending, capsys):
     assert run(mending, "--dry-run") == 0
     out = capsys.readouterr().out
@@ -175,7 +167,6 @@ def mending_claude(with_claude):  # noqa: F811
     return with_claude
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_claude_has_a_second_job_and_a_second_relay_on_one_log_so_one_budget(mending_claude):
     assert run(mending_claude) == 0
     starts = [call for call in job_calls(mending_claude) if call[0] == "start"]
@@ -194,7 +185,6 @@ def test_claude_has_a_second_job_and_a_second_relay_on_one_log_so_one_budget(men
 # --- what is refused ---
 
 @pytest.mark.parametrize("letters, many", [("C D", "2 letters"), ("C D E", "3 letters")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_a_review_every_model_needs_two_letters(mending, capsys, letters, many):
     (folder_of(mending) / "round.conf").write_text(ROUND.replace("LETTERS=C D", f"LETTERS={letters}"), encoding="utf-8")
     code, said = refusal(mending, capsys)
@@ -209,7 +199,6 @@ def test_with_a_review_every_model_needs_two_letters(mending, capsys, letters, m
     (lambda path: path.write_bytes(b"\xff\xfe\x00"), "is not UTF-8 text"),
     (lambda path: (path.unlink(), path.mkdir()), "is not a plain file"),
 ], ids=["blank", "not text", "a folder"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_review_that_cannot_be_given_is_refused_and_nothing_is_sent(mending, capsys, how, problem):
     path = folder_of(mending) / "review.md"
     how(path)
@@ -218,7 +207,6 @@ def test_a_review_that_cannot_be_given_is_refused_and_nothing_is_sent(mending, c
     assert calls(mending) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_round_may_not_go_on_with_another_review(mending, capsys):
     fail_run(mending, "invented/beta", 6)
     assert run(mending) == 27
@@ -228,7 +216,6 @@ def test_a_round_may_not_go_on_with_another_review(mending, capsys):
     assert code == 30 and "review.md is not as it was" in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_with_no_answer_is_taken_out_with_its_two_letters(mending):
     stop = fail_run(mending, "invented/beta", 6)
     assert run(mending) == 27

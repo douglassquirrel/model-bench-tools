@@ -22,6 +22,7 @@ from modelbenchtools.inside import inside
 from modelbenchtools.onlyone import only_one
 from modelbenchtools.roundconf import (
     CLAUDE,
+    REVIEW,
     RoundError,
     allowance,
     default_settings,
@@ -48,6 +49,11 @@ LOOK_EVERY = 1
 # claude-relay's own: it lost the server, and can be begun again.
 _RELAY_LOST_THE_SERVER = 23
 _SECONDS = {"s": 1, "m": 60, "h": 3600}
+# An answer is named for its model, and a model's second with this after it: a service's name cannot hold the @.
+_MEND = "@mend"
+# What a model is told between the task and the review, in its second pass.
+_BETWEEN = ("\n\n---\n\nThe files in your folder are your first answer to the task above. What follows is a review of this work. Change your "
+            "files as the review asks. There is one mend, and no further review.\n\n")
 
 
 def _parser():
@@ -104,7 +110,23 @@ def _of_one(settings, model):
 
 
 def _letters(settings):
-    return dict(zip(settings["MODELS"].split(), settings["LETTERS"].split()))
+    """Each model's letters as round.conf lists them: one, or two where it has a second pass. Which answer gets which is drawn."""
+    models, letters = settings["MODELS"].split(), settings["LETTERS"].split()
+    each = len(letters) // len(models)
+    return {model: " ".join(letters[number * each:(number + 1) * each]) for number, model in enumerate(models)}
+
+
+def _is_mend(answer):
+    return answer.endswith(_MEND)
+
+
+def _model(answer):
+    return answer[:-len(_MEND)] if _is_mend(answer) else answer
+
+
+def _part(answer):
+    """What a second pass adds to the names of Claude's job and of its handover folder."""
+    return "-mend" if _is_mend(answer) else ""
 
 
 class _Round:
@@ -139,6 +161,8 @@ class _Round:
         a = self.a
         if not os.path.isfile(os.path.join(self.folder, "task.md")):
             raise RoundError(f"no task.md in {self.folder}; write the task to send there.", 2)
+        if self.settings.mend:
+            self._review()
         for name in sorted(os.listdir(self.given)) if self.has_given else []:
             if not os.path.isfile(os.path.join(self.given, name)):
                 raise RoundError(f"{self.given} holds {name}, which is not a plain file; give the "
@@ -166,10 +190,36 @@ class _Round:
             raise RoundError(f"--work {a.work} holds other things and no round.json: give a new "
                              "folder, or the one an earlier run of this round used.", 2)
 
+    def _review(self):
+        """review.md's text, as bytes; refused where it could not be given to a model."""
+        path = os.path.join(self.folder, REVIEW)
+
+        def refuse(problem):
+            raise RoundError(f"{path} {problem}; write the review there as text, or take it away for one pass.", 2)
+
+        if not os.path.isfile(path):
+            refuse("is not a plain file")
+        with open(path, "rb") as handle:
+            data = handle.read()
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            refuse("is not UTF-8 text")
+        if not text.strip():
+            refuse("is empty")
+        return data
+
+    def answers(self):
+        """Every answer the round has: each model's, and with a review its second, straight after it so that the model is loaded once."""
+        passes = ("", _MEND) if self.settings.mend else ("",)
+        return [model + second for model in self.settings.models for second in passes]
+
     def _as_it_begins(self):
         """What makes an answer: round.conf less what a run may raise, the task and the given files."""
         given = sorted(os.listdir(self.given)) if self.has_given else []
         files = {"task.md": os.path.join(self.folder, "task.md"), **{f"given/{name}": os.path.join(self.given, name) for name in given}}
+        if self.settings.mend:
+            files[REVIEW] = os.path.join(self.folder, REVIEW)
         sums = {}
         for name, path in files.items():
             with open(path, "rb") as handle:
@@ -308,24 +358,32 @@ class _Round:
         return self.tool("server-copy", "put", f"TEMP/{self.id}",
                          f"{self.machine.server_folder}/rounds")
 
-    def job_line(self, verb, *more):
+    def job_line(self, answer, verb, *more):
         """A verb of server-job for Claude's job. Its --who is a name of its own: server-job gives that folder on the server to the account that runs the
         job, and the project's own holds the release that marks."""
-        return self.tool("server-job", verb, "--who", self.project + "-runs", "--name", f"round-{self.id[-6:]}-{CLAUDE}", *more)
+        return self.tool("server-job", verb, "--who", self.project + "-runs", "--name", f"round-{self.id[-6:]}-{CLAUDE}{_part(answer)}", *more)
 
-    def claude_line(self):
+    def _attempt_line(self, answer):
+        """The words of the server's attempt that a card job's and Claude's have alike. A second pass is asked the task with the review, and begins with
+        the first answer's files as they were set apart to be brought home: plain files only, as attempt would follow a link out of the sandbox."""
+        r = self.remote
+        line = ["python3", "-I", f"{self.machine.server_folder}/current/attempt",
+                "--settings", f"{r}/attempt.conf", "--task", f"{r}/task-mend.md" if _is_mend(answer) else f"{r}/task.md"]
+        if self.has_given:
+            line += ["--given", f"{r}/given"]
+        if _is_mend(answer):
+            line += ["--start-from", f"{r}/home/{_model(answer)}"]
+        return line + ["--dir", f"{r}/attempts/{answer}", "--log", f"{r}/logs/{answer}.jsonl"]
+
+    def claude_line(self, answer):
         """Claude's job: a run on the server that holds no card, since its model is not there, its
         attempt handed over to claude-relay on this Mac (PLAN.md, "The Claude reference
         attempt", step 3)."""
         s, r, c = self.settings, self.remote, self.settings.claude
         chosen = {"model": c["model"], "effort": c["effort"], "budget_usd": c["budget_usd"],
                   "relay": "claude-relay"}
-        line = ["python3", "-I", f"{self.machine.server_folder}/current/attempt",
-                "--settings", f"{r}/attempt.conf", "--task", f"{r}/task.md"]
-        if self.has_given:
-            line += ["--given", f"{r}/given"]
-        line += ["--dir", f"{r}/attempts/{CLAUDE}", "--log", f"{r}/logs/{CLAUDE}.jsonl",
-                 "--model", c["model"], "--handover", f"{r}/handover",
+        line = self._attempt_line(answer)
+        line += ["--model", c["model"], "--handover", f"{r}/handover{_part(answer)}",
                  "--model-settings", json.dumps(chosen), "--think", s.think,
                  "--minutes", str(s.minutes), "--turns", str(s.turns),
                  "--command-seconds", str(s.command_seconds)]
@@ -333,27 +391,29 @@ class _Round:
             line.append("--checkers")
         line += ["--max-context", "1000000", *s.options[CLAUDE], "--carry-on"]
         account = ["--run-as", self.machine.run_as] if self.machine.run_as else []
-        return self.job_line("start", "--limit", s.limit, *account, "--", *line)
+        return self.job_line(answer, "start", "--limit", s.limit, *account, "--", *line)
 
-    def relay_line(self):
+    def relay_line(self, answer):
+        """claude-relay for one of Claude's answers. Both passes share its log, so that CLAUDE_BUDGET is the most the two may cost."""
         c = self.settings.claude
-        return [self.machine.claude_relay, "--handover", f"{self.remote}/handover", "--log",
+        return [self.machine.claude_relay, "--handover", f"{self.remote}/handover{_part(answer)}", "--log",
                 os.path.join(self.a.work, "claude-relay.jsonl"), "--budget", c["budget"],
                 "--model", c["model"], "--effort", c["effort"], "--settings", self.machine_path]
 
     def check_relay(self):
         """claude-relay's own checks (the key, the prices, its log), made before any model runs: Claude's turn may come a day later."""
-        if CLAUDE not in self.settings.models or self.ended_at_home(CLAUDE):
+        left = [answer for answer in self.answers() if _model(answer) == CLAUDE and not self.ended_at_home(answer)]
+        if not left:
             return
-        done = subprocess.run([*self.relay_line(), "--dry-run"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        done = subprocess.run([*self.relay_line(left[0]), "--dry-run"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                               text=True, check=False)
         if done.returncode:
             raise RoundError(f"claude-relay cannot answer Claude's attempt (exit {done.returncode}): {_last_line(done.stderr)}. Nothing was sent or "
                              "started: mend that, then run round again.", 29)
 
-    def _claude_runs(self):
+    def _claude_runs(self, answer):
         """Whether Claude's job of an earlier run still runs on the server."""
-        done = subprocess.run(self.job_line("status", "--json"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
+        done = subprocess.run(self.job_line(answer, "status", "--json"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
         if done.returncode == _NO_SUCH_JOB:
             return False
         self.refused("server-job", done.returncode)
@@ -365,31 +425,32 @@ class _Round:
         raise RoundError(f"server-job could not say whether claude's job runs (exit {done.returncode}): see its message above. Nothing was "
                          "started.", 27)
 
-    def _claude(self):
+    def _claude(self, answer):
         """Claude's attempt run to its end on the server, or gone on with where its job still runs."""
         relayed = f"its turns answered by claude-relay (its log {os.path.join(self.a.work, 'claude-relay.jsonl')})"
-        if self._claude_runs():
-            print(f"claude: its job of an earlier run still runs on the server: going on with it, {relayed}", flush=True)
-        elif f"{CLAUDE}.jsonl" in self._server_logs() and self._ended_on_server(CLAUDE):
-            print("claude: its job ended while round was away", flush=True)
+        if self._claude_runs(answer):
+            print(f"{answer}: its job of an earlier run still runs on the server: going on with it, {relayed}", flush=True)
+        elif f"{answer}.jsonl" in self._server_logs() and self._ended_on_server(answer):
+            print(f"{answer}: its job ended while round was away", flush=True)
             return
         else:
-            print(f"claude: running on the server, holding no card, {relayed}", flush=True)
-            code = subprocess.run(self.claude_line(), stdin=subprocess.DEVNULL, check=False).returncode
+            self._begin_from_first(answer)
+            print(f"{answer}: running on the server, holding no card, {relayed}", flush=True)
+            code = subprocess.run(self.claude_line(answer), stdin=subprocess.DEVNULL, check=False).returncode
             if code:
                 raise RoundError(f"it is not known that claude's job was started (server-job exit {code}): see its message above. Nothing was asked of "
                                  "Claude; run round again.", 27)
-        code = self._wait_for_claude()
+        code = self._wait_for_claude(answer)
         if code:
-            self._claude_failed(code)
+            self._claude_failed(answer, code)
 
-    def _wait_for_claude(self):
+    def _wait_for_claude(self, answer):
         """claude-relay on this Mac for as long as Claude's job runs on the server; the job's exit code. Asked to end, round ends both of what it
         began here: a relay that lived on would answer beside the next one."""
         out = os.path.join(self.a.work, "claude-relay.out")
-        with stoppable(), open(out, "a", encoding="utf-8") as handle, running(self.job_line("wait"), stdin=subprocess.DEVNULL) as job:
+        with stoppable(), open(out, "a", encoding="utf-8") as handle, running(self.job_line(answer, "wait"), stdin=subprocess.DEVNULL) as job:
             while True:
-                with running(self.relay_line(), stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT) as relay:
+                with running(self.relay_line(answer), stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT) as relay:
                     if self._job_ends_first(job, relay):
                         self._let_the_relay_end(relay, out)
                         return job.returncode
@@ -435,7 +496,7 @@ class _Round:
         print(f"round: claude-relay lost the server while Claude's job runs there ({said}); it is begun again. Until it reaches the server, nobody "
               "answers Claude's attempt.", file=sys.stderr, flush=True)
 
-    def _claude_failed(self, code):
+    def _claude_failed(self, answer, code):
         if code == _JOB_ENDED:
             raise RoundError(f"claude's job was ended before its attempt was: at LIMIT ({self.settings.limit}), or by server-job stop. Give LIMIT more "
                              "room than MINUTES if that is why, then run round again to carry on.", 27)
@@ -446,16 +507,12 @@ class _Round:
                              "relay. When the server can be reached again, run round again: it goes on with the same job.", 23)
         self.refused("server-job", code)
         raise RoundError(f"claude's job did not end its attempt (exit {code}): see the messages above, and "
-                         f"{_quoted(self.job_line('output'))}; run round again to carry on from where it got.", 27)
+                         f"{_quoted(self.job_line(answer, 'output'))}; run round again to carry on from where it got.", 27)
 
-    def card_line(self, model, service, resume=False):
-        s, r = self.settings, self.remote
-        line = ["python3", "-I", f"{self.machine.server_folder}/current/attempt",
-                "--settings", f"{r}/attempt.conf", "--task", f"{r}/task.md"]
-        if self.has_given:
-            line += ["--given", f"{r}/given"]
-        line += ["--dir", f"{r}/attempts/{model}", "--log", f"{r}/logs/{model}.jsonl",
-                 "--model", service["model"], "--endpoint", service["endpoint"], "--think", s.think,
+    def card_line(self, answer, service, resume=False):
+        s, model = self.settings, _model(answer)
+        line = self._attempt_line(answer)
+        line += ["--model", service["model"], "--endpoint", service["endpoint"], "--think", s.think,
                  "--minutes", str(s.minutes), "--turns", str(s.turns),
                  "--command-seconds", str(s.command_seconds)]
         if s.checkers:
@@ -466,7 +523,7 @@ class _Round:
         if resume:
             line.append("--resume")
         return self.tool("server-card", "run", "--who", self.project,
-                         "--name", job_name(self.id, model), "--limit", s.limit,
+                         "--name", job_name(self.id, model, _is_mend(answer)), "--limit", s.limit,
                          "--uses", model, "--", *line)
 
     def ended_at_home(self, model):
@@ -489,28 +546,27 @@ class _Round:
         for model in self.removed:
             if model != CLAUDE:
                 self._not_on_card(model)
-            elif self._claude_runs():
+            elif self._claude_runs(CLAUDE):
                 raise RoundError("claude's job of this round still runs on the server: stop it or keep claude in MODELS, then run round "
                                  "again.", 26)
 
     def dry_run(self, services):
         self._say_who_changed()
         given = len(os.listdir(self.given)) if self.has_given else 0
-        parts = (f"task.md, {given} given file{'' if given == 1 else 's'} and attempt.conf"
-                 if given else "task.md and attempt.conf")
-        print(f"would send {parts} to {self.remote}:")
+        print(f"would send {self._sent(given)} to {self.remote}:")
         print("  " + _quoted(self.put_line()))
-        for model in self.settings.models:
-            if self.ended_at_home(model):
-                print(f"{model} ended already: skipped")
+        for answer in self.answers():
+            model = _model(answer)
+            if self.ended_at_home(answer):
+                print(f"{answer} ended already: skipped")
                 continue
             if model == CLAUDE:
-                print(f"would run {model} on the server, holding no card, its turns answered by claude-relay on this Mac:")
-                for line in (self.claude_line(), self.relay_line(), self.job_line("wait")):
+                print(f"would run {answer} on the server, holding no card, its turns answered by claude-relay on this Mac:")
+                for line in (self.claude_line(answer), self.relay_line(answer), self.job_line(answer, "wait")):
                     print("  " + _quoted(line))
                 continue
-            print(f"would run {model} on the card:")
-            print("  " + _quoted(self.card_line(model, services[model])))
+            print(f"would run {answer} on the card:")
+            print("  " + _quoted(self.card_line(answer, services[model])))
         print(f"would then fetch each attempt into {self.a.work}, letter "
               f"{_said(self.settings.letters)} into {self.a.out} (sums to {self.sums}, key to "
               f"{self.a.key}), and remove {self.remote} from the server")
@@ -522,43 +578,50 @@ class _Round:
         self._check_taken_out_are_idle()
         self._say_who_changed()
         self._send_once()
-        for model in self.settings.models:
-            home = os.path.join(self.a.work, model)
-            if self.ended_at_home(model):
-                print(f"{model} ended already: skipped", flush=True)
+        for answer in self.answers():
+            home, model = os.path.join(self.a.work, answer), _model(answer)
+            if self.ended_at_home(answer):
+                print(f"{answer} ended already: skipped", flush=True)
                 continue
             if model == CLAUDE:
-                self._claude()
-                self._fetch(model)
-                print(f"{model}: brought home into {home}", flush=True)
+                self._claude(answer)
+                self._fetch(answer)
+                print(f"{answer}: brought home into {home}", flush=True)
                 continue
-            self._not_on_card(model)
+            self._not_on_card(answer)
             resume = False
-            if f"{model}.jsonl" in self._server_logs():
-                if self._ended_on_server(model):
-                    self._fetch(model)
-                    print(f"{model}: its job ended while round was away: brought home",
+            if f"{answer}.jsonl" in self._server_logs():
+                if self._ended_on_server(answer):
+                    self._fetch(answer)
+                    print(f"{answer}: its job ended while round was away: brought home",
                           flush=True)
                     continue
                 resume = True
-            print(f"{model}: carrying on on the card from where it got (--resume)" if resume
-                  else f"{model}: running on the card", flush=True)
-            code = self._card_job(model, self.card_line(model, services[model], resume))
+            self._begin_from_first(answer)
+            print(f"{answer}: carrying on on the card from where it got (--resume)" if resume
+                  else f"{answer}: running on the card", flush=True)
+            code = self._card_job(answer, self.card_line(answer, services[model], resume))
             if code:
-                self._job_failed(model, code)
-            self._fetch(model)
-            print(f"{model}: brought home into {home}", flush=True)
+                self._job_failed(answer, code)
+            self._fetch(answer)
+            print(f"{answer}: brought home into {home}", flush=True)
         return self._letter(shuffle)
 
-    def _card_job(self, model, line):
+    def _begin_from_first(self, answer):
+        """Before a second pass starts or carries on, the first answer's files are set apart again: a run cut half-way through that leaves no half."""
+        if _is_mend(answer):
+            self._set_apart(_model(answer), say=False)
+
+    def _card_job(self, answer, line):
         """The card job's exit code. A run ended here is not stopped on the server, so a stop says what takes the job off."""
         try:
             with stoppable(), running(line, its_children_too=False, stdin=subprocess.DEVNULL) as job:
                 return job.wait()
         except Stopped as stopped:
             status, stop = (shlex.join(self.tool("server-card", verb)) for verb in ("status", "stop"))
-            raise RoundError(f"stopped. {model}'s job may still stand in the card's queue or run there, and it goes on to its end: "
-                             f"`{status}` shows it and `{stop} JOB` takes it off (the job is named '{job_name(self.id, model)}' "
+            name = job_name(self.id, _model(answer), _is_mend(answer))
+            raise RoundError(f"stopped. {answer}'s job may still stand in the card's queue or run there, and it goes on to its end: "
+                             f"`{status}` shows it and `{stop} JOB` takes it off (the job is named '{name}' "
                              "there). Run round again once it has ended or is off.",
                              stopped.code) from None
 
@@ -587,6 +650,11 @@ class _Round:
             os.makedirs(os.path.join(local, "attempts"))
             os.makedirs(os.path.join(local, "logs"))
             shutil.copyfile(os.path.join(self.folder, "task.md"), os.path.join(local, "task.md"))
+            if self.settings.mend:
+                with open(os.path.join(local, "task.md"), "rb") as handle:
+                    task = handle.read()
+                with open(os.path.join(local, "task-mend.md"), "wb") as handle:
+                    handle.write(task + _BETWEEN.encode() + self._review())
             given = sorted(os.listdir(self.given)) if self.has_given else []
             if self.has_given:
                 os.makedirs(os.path.join(local, "given"))
@@ -599,9 +667,12 @@ class _Round:
             self._copy("to", "put", local, f"{m.server_folder}/rounds")
         os.makedirs(self.a.work, exist_ok=True)
         self._write_record()
-        parts = (f"task.md, {len(given)} given file{'' if len(given) == 1 else 's'} and "
-                 "attempt.conf" if given else "task.md and attempt.conf")
-        print(f"sent {parts} to {self.remote}", flush=True)
+        print(f"sent {self._sent(len(given))} to {self.remote}", flush=True)
+
+    def _sent(self, given):
+        """What is put in the round's folder, as it is said."""
+        files = [f"{given} given file{'' if given == 1 else 's'}"] if given else []
+        return _said(["task.md", *(["task-mend.md"] if self.settings.mend else []), *files, "attempt.conf"])
 
     def _write_record(self):
         record = os.path.join(self.a.work, "round.json")
@@ -612,14 +683,14 @@ class _Round:
             os.fsync(handle.fileno())
         os.replace(record + ".new", record)
 
-    def _not_on_card(self, model):
+    def _not_on_card(self, answer):
         code, out = self._call("server-card", "status", "--json", capture=True)
         if code:
             self.refused("server-card", code)
             raise RoundError(f"server-card status --json failed (exit {code}): see its message "
                              "above.", 22)
         status = json.loads(out)
-        name = job_name(self.id, model)
+        name = job_name(self.id, _model(answer), _is_mend(answer))
         # running_beside: the others, when several jobs share the card.
         for job in [status.get("running"), *status.get("running_beside", []), *(status.get("waiting") or [])]:
             if job and job.get("name") == name:
@@ -646,7 +717,7 @@ class _Round:
                              f"{self.remote}/logs. Nothing was brought home.", 27)
         if why in CUT_SHORT:
             said, again = the_stop(events), "Run round again: it carries on from where it got."
-            if model == CLAUDE:
+            if _model(model) == CLAUDE:
                 again = "Raise CLAUDE_BUDGET if that is why, then run round again: it carries on from where it got."
             raise RoundError(f"{model}'s attempt was cut short ({why}{': ' + said if said else ''}), so it is not lettered; it is still on the "
                              f"server. {again}", 27)
@@ -668,8 +739,8 @@ class _Round:
             shutil.move(os.path.join(scratch, f"{model}.jsonl"), os.path.join(making, "log.jsonl"))
             os.rename(making, home)
 
-    def _set_apart(self, model):
-        """A copy of the attempt's folder on the server that server-copy can bring home, and its path; what was left is said."""
+    def _set_apart(self, model, say=True):
+        """A copy of the attempt's folder on the server that server-copy can bring home, and its path; what was left is said, with say."""
         apart = f"{self.remote}/home/{model}"
         with open(bringhome.__file__, encoding="utf-8") as handle:
             script = handle.read()
@@ -683,7 +754,7 @@ class _Round:
             left = [(str(name), str(why)) for name, why in json.loads(out)["left"]]
         except (ValueError, KeyError, TypeError):
             raise RoundError(f"the server did not say what of {model}'s attempt it set apart; the attempt is still on the server.", 24) from None
-        if left:
+        if left and say:
             named = ", ".join(f"{name!r} ({why})" for name, why in left)
             print(f"{model}: not brought home, and removed with the round's folder: {named}", flush=True)
         return apart
@@ -716,7 +787,7 @@ class _Round:
 
     def _letter(self, shuffle):
         s = self.settings
-        line = [os.path.join(self.a.work, model, "attempt") for model in s.models]
+        line = [os.path.join(self.a.work, answer, "attempt") for answer in self.answers()]
         line += ["--letters", *s.letters, "--files", *s.files, "--out", self.a.out,
                  "--sums", self.sums, "--key", self.a.key]
         code = letter.main(line, shuffle=shuffle) if shuffle else letter.main(line)

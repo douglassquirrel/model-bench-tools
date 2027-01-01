@@ -792,14 +792,14 @@ installed there by `server-card install` (`SERVER_FOLDER/current/attempt`). **Ru
 same arguments to carry on:** a model that has ended is skipped, a job cut short is carried on with
 `attempt --resume`, and one that ended while round was away is brought home without running again.
 
-- **ROUND-FOLDER** (read only): `round.conf`, `task.md`, and `given/` if files are given (plain files
-  only, read-only to the model). Only `task.md` and `given/` are sent to virtual Miao; nothing else in
-  the folder is read.
+- **ROUND-FOLDER** (read only): `round.conf`, `task.md`, `given/` if files are given (plain files
+  only, read-only to the model), and `review.md` for a second pass (below). Only `task.md`, `given/` and the
+  task with the review are sent to virtual Miao; nothing else in the folder is read.
 - **`round.conf`**, KEY=value lines, `#` comments, optional quotes; every key but the options is needed:
 
   ```
   MODELS=q27-fp8 qwen4-fp8          # card services, in order (server-card services)
-  LETTERS=K L                       # one for each model, as letter's
+  LETTERS=K L                       # one for each model (two with a review.md), as letter's
   FILES=server-run README.md        # the files lettered from each attempt
   THINK=on                          # on or off
   MINUTES=480                       # attempt's limits; 0 for none
@@ -844,6 +844,27 @@ that has its answer keeps its place and its letter (exit 30), and one that is pu
 of the round may change. A model whose job is still on the card, or runs on the server, is not taken out (exit 26). What a model
 that is taken out left on the server, **a finished attempt that was not brought home among it**, is removed with the round's folder
 at the end, and `round` says so.
+
+**A review given once, then one mend.** Put `review.md` in the round folder (a review written beforehand, the same for every
+model) and two letters in LETTERS for each model. Each model then has a second pass straight after its first: one more `attempt`,
+with the same limits, that begins with its first answer's files and is asked `task.md`, a line that the files there are its first
+answer and that there is one mend, and `review.md`. **Both answers are kept and lettered**, and which got which letter is drawn
+among all of them; the key's paths say which is which (`MODEL/attempt` the first, `MODEL@mend/attempt` the second). `round.conf` needs
+nothing else.
+
+```
+MODELS=q27-fp8 claude
+LETTERS=K L M N                   # two for each model
+```
+
+- The second pass begins with the **plain files at the top of the first answer's folder**, as they were set apart to be brought
+  home: no link, no folder inside it and no file whose name begins with a dot. The given files are there as before.
+- Its job is `mend <6 figures> <service>` on the card, its log `MODEL@mend/log.jsonl` in WORK. Cut short, it is carried on by the
+  next run like the first, which is not run again. With no first answer there is no second.
+- For `claude` it is a second `server-job` and a second run of `claude-relay` on the same log, so **`CLAUDE_BUDGET` is the most
+  the two passes may cost together**.
+- It needs no new install on the server: `attempt` there has had `--start-from` all along. A round begun without `review.md`,
+  or with another one, is not gone on with (exit 30): begin a new `--work`.
 
 **Claude as one more model** (the reference): put `claude` in MODELS, with a letter as for the others,
 and three more keys:
@@ -1460,7 +1481,7 @@ again with the same arguments: it carries on from where it got.
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | lettered (or, with `--dry-run`, every check passed) | send OUT to the marking; keep WORK and the key from it |
-| 2 | bad arguments; `round.conf` or the settings file missing a key, holding an unknown one or a bad value; no `task.md`; `given/` holding a folder; OUT not a folder; the key or WORK inside OUT; WORK holding other things; a model's window too small for a turn's allowance; a `LIMIT` over 24 hours with `claude` in MODELS | fix what the message names |
+| 2 | bad arguments; `round.conf` or the settings file missing a key, holding an unknown one or a bad value; no `task.md`; `given/` holding a folder; a `review.md` that is empty, not UTF-8 or not a plain file, or LETTERS not giving two for each model with it; OUT not a folder; the key or WORK inside OUT; WORK holding other things; a model's window too small for a turn's allowance; a `LIMIT` over 24 hours with `claude` in MODELS | fix what the message names |
 | 3 | the key, a letter's folder in OUT or the sums file is there already | give new names, or a new OUT |
 | 20 | server-tools' `server-card` or `server-copy` (with `claude`, `server-job` too) is not in `SERVER_TOOLS` | clone server-tools, or set `SERVER_TOOLS` |
 | 22 | server-tools refused the server or its settings; the card's status could not be read | read server-tools' message; check `SERVER_SETTINGS` |
@@ -1922,6 +1943,8 @@ server, and a Claude asked what it had said none. It names five plugins built in
   `exam run`, `faults` and `prove`: a run that did not come to its end and did at its second try is said in a line and kept in `summary.json`
   (`run_again`, `baseline_run_again`). `round`: a model with no answer at home may be taken out with its letter, or one added. The marking code
   has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
+- 1 January 2027, afternoon. `round`: with `review.md` in the round folder each model has a second pass, from its first answer's files, on the
+  task and the review, and both answers are lettered (LETTERS then gives two for each model). No new install on the server.
 
 ## Contributing
 

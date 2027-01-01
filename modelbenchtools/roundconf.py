@@ -26,6 +26,8 @@ _RELAY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 
 CHECKERS = ("ruff", "pylint", "vulture", "radon", "coverage")
+# With this file in the round folder each model has a second pass, on the task and what the file says.
+REVIEW = "review.md"
 
 
 class RoundError(Exception):
@@ -52,6 +54,8 @@ class Round:
     claude: dict = None
     # Every KEY=value of round.conf, as written.
     values: dict = None
+    # Whether each model has a second pass: review.md is in the round folder.
+    mend: bool = False
 
 
 @dataclass
@@ -116,9 +120,10 @@ def read_round(path):
     for letter in letters:
         if not _LETTER.fullmatch(letter):
             refuse(f"LETTERS: {letter} is not one or two capitals")
-    if len(letters) != len(models):
-        refuse(f"LETTERS gives {len(letters)} letter{'' if len(letters) == 1 else 's'} for "
-               f"{len(models)} models; give one for each")
+    mend = os.path.lexists(os.path.join(os.path.dirname(path), REVIEW))
+    if len(letters) != len(models) * (2 if mend else 1):
+        given = f"LETTERS gives {len(letters)} letter{'' if len(letters) == 1 else 's'} for {len(models)} models"
+        refuse(f"{given}, and with {REVIEW} each model answers twice: give two for each" if mend else f"{given}; give one for each")
     files = _names(values["FILES"], "FILES", refuse)
     for name in files:
         if "/" in name or name in (".", ".."):
@@ -147,7 +152,7 @@ def read_round(path):
                  minutes=int(values["MINUTES"]), turns=int(values["TURNS"]),
                  command_seconds=int(values["COMMAND_SECONDS"]), limit=values["LIMIT"],
                  checkers=values["CHECKERS"] == "yes", options=options,
-                 claude=_claude(values, models, refuse), values=values)
+                 claude=_claude(values, models, refuse), values=values, mend=mend)
 
 
 def _claude(values, models, refuse):
@@ -267,9 +272,9 @@ def read_machine(path, home):
     return found
 
 
-def job_name(round_id, service):
-    """The card's name for one model's job in this round: at most 40 characters, as card takes."""
-    return f"round {round_id[-6:]} {service}"[:40]
+def job_name(round_id, service, mend=False):
+    """The card's name for one model's job in this round, or for its second pass: at most 40 characters, as card takes."""
+    return f"{'mend' if mend else 'round'} {round_id[-6:]} {service}"[:40]
 
 
 def allowance(words, think):
