@@ -6,7 +6,7 @@ import json
 import os
 
 import pytest
-from conftest import HANG_ONCE, receive_attempt, set_setting
+from conftest import HANG_ONCE, fixed_now, receive_attempt, set_setting
 from replays import make_bench, prove
 from test_faults_verb import CAUGHT, faults, received, write_faults
 from test_mark_take import MARKS_2, SHEET_1, SHEET_2, answer, take
@@ -165,3 +165,59 @@ def test_a_test_that_is_expected_to_fail_is_not_said_to_have_passed(tmp_path):
     (tmp_path / "test_mixed.py").write_text(MIXED)
     outcomes, _done = run_shim(tmp_path, "--modules", "test_mixed")
     assert outcomes["test_mixed.Mixed.test_expected_failure"] == "skipped"
+
+
+# --- a hang that passes on the second try leaves a word (gardener, 1 January, mend 1) ---
+
+HANGS_ONCE_GREET = "#!/bin/sh\n" + HANG_ONCE + 'echo "hello, ${1:-world}"\n'
+
+
+def again(number, name):
+    return f"run {number} hung (over 30 seconds; see {name}.txt); run once more, it came to its end"
+
+
+def summary_of(set_test, pattern):
+    return json.loads(next((set_test / "results").glob(pattern)).read_text(encoding="utf-8"))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_run_that_hung_and_passed_on_its_second_try_is_said_and_recorded(set_test, sandbox, tmp_path, capsys, hangs_at_once):
+    set_setting(set_test, "TIME_LIMIT", "30")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": HANGS_ONCE_GREET, "test_own.py": OWN_HELLO})
+    capsys.readouterr()
+    assert main(["run", str(set_test), "A"], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    assert f"A kept-back: {again(1, 'kept-back-1')}\n" in capsys.readouterr().out
+    summary = summary_of(set_test, "A/*/summary.json")
+    assert summary["kept-back"]["run_again"] == [again(1, "kept-back-1"), again(2, "kept-back-2")]
+    assert summary["own"]["run_again"] == [again(1, "own-1"), again(2, "own-2")]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_faults_says_and_records_a_hang_that_passed_on_its_second_try(set_test, sandbox, tmp_path, capsys, hangs_at_once):
+    set_setting(set_test, "TIME_LIMIT", "30")
+    receive_attempt(main, set_test, tmp_path, "A", {"greet": HANGS_ONCE_GREET, "test_own.py": OWN_HELLO})
+    write_faults(set_test, "A", CAUGHT)
+    capsys.readouterr()
+    assert faults(set_test, sandbox, "A") == 0
+    out = capsys.readouterr().out
+    assert f"A baseline: {again(1, 'baseline-1')}\n" in out
+    assert f"A fault 1: {again(1, 'fault-1-1')}\n" in out
+    summary = summary_of(set_test, "A/faults-*/summary.json")
+    assert summary["baseline_run_again"] == [again(1, "baseline-1"), again(2, "baseline-2")]
+    assert summary["faults"]["1"]["run_again"] == [again(1, "fault-1-1"), again(2, "fault-1-2")]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_prove_says_and_records_a_hang_that_passed_on_its_second_try(set_test, sandbox, capsys, hangs_at_once):
+    set_setting(set_test, "TIME_LIMIT", "30")
+    (set_test / "throwaway" / "greet").write_text(HANGS_ONCE_GREET, encoding="utf-8")
+    (set_test / "faults").mkdir()
+    (set_test / "faults" / "throwaway.json").write_text(json.dumps({"faults": [CAUGHT]}), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["prove", str(set_test)], now=fixed_now, sandbox_exec=str(sandbox)) == 0
+    out = capsys.readouterr().out
+    assert f"throwaway program: {again(1, 'throwaway-1')}\n" in out
+    assert f"fault 1: {again(1, 'fault-1-1')}\n" in out
+    summary = summary_of(set_test, "prove/*/summary.json")
+    assert summary["run_again"] == [f"throwaway program: {again(1, 'throwaway-1')}", f"throwaway program: {again(2, 'throwaway-2')}"]
+    assert summary["faults"]["1"]["run_again"] == [again(1, "fault-1-1"), again(2, "fault-1-2")]
