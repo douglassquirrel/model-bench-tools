@@ -98,6 +98,10 @@ def give_up(_seconds):
     raise AssertionError("the relay went on to wait for a request")
 
 
+def must_not_wait(seconds):
+    raise AssertionError(f"the relay went on to wait ({seconds} s) where it should have refused")
+
+
 def ended(tmp_path):
     (server(tmp_path) / "ended").write_text("", encoding="utf-8")
 
@@ -288,7 +292,7 @@ def test_without_the_key_nothing_is_run(bench, api, monkeypatch, capsys):
 def test_server_tools_not_there_is_a_plain_message(bench, api, capsys):
     address, _, _, _ = api
     os.remove(bench / "server tools" / "server-run")
-    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 20
+    assert main(arguments(bench, address), clock=ticks(), sleep=must_not_wait) == 20
     assert capsys.readouterr().err == (
         f"claude-relay: server-tools' server-run is not in {bench / 'server tools'}; clone "
         f"server-tools there, or set SERVER_TOOLS in {bench / 'machine.conf'} to the folder it is "
@@ -304,13 +308,13 @@ def test_server_tools_not_there_is_a_plain_message(bench, api, capsys):
 ])
 def test_refusals(bench, api, capsys, more, message):
     address, _, _, _ = api
-    assert main(arguments(bench, address, *more), clock=ticks(), sleep=lambda s: None) == 2
+    assert main(arguments(bench, address, *more), clock=ticks(), sleep=must_not_wait) == 2
     assert capsys.readouterr().err == "claude-relay: " + message
 
 def test_a_log_that_is_not_the_relays_is_refused(bench, api, capsys):
     address, _, _, _ = api
     (bench / "relay.jsonl").write_text("not json\n")
-    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 4
+    assert main(arguments(bench, address), clock=ticks(), sleep=must_not_wait) == 4
     assert capsys.readouterr().err == (
         f"claude-relay: {bench / 'relay.jsonl'}, line 1, is not a line of the relay's log; give "
         "its own log, or a new file.\n")
@@ -385,14 +389,14 @@ def test_claude_relay_runs_as_a_program():
 ])
 def test_refusals_of_words_that_are_not_numbers(bench, api, capsys, more, message):
     address, _, _, _ = api
-    assert main(arguments(bench, address, *more), clock=ticks(), sleep=lambda s: None) == 2
+    assert main(arguments(bench, address, *more), clock=ticks(), sleep=must_not_wait) == 2
     assert capsys.readouterr().err == "claude-relay: " + message
 
 
 def test_a_log_that_is_a_folder_is_refused(bench, api, capsys):
     address, _, _, _ = api
     (bench / "relay.jsonl").mkdir()
-    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 2
+    assert main(arguments(bench, address), clock=ticks(), sleep=must_not_wait) == 2
     assert capsys.readouterr().err == (
         f"claude-relay: --log {bench / 'relay.jsonl'} is a folder; give a file for the relay's log "
         "(JSON lines, only added).\n")
@@ -410,7 +414,7 @@ def test_blank_lines_and_lines_without_a_cost_are_passed_over_in_the_log(bench, 
 def test_this_machines_settings_refused_by_round_are_refused_here(bench, api, capsys):
     address, _, _, _ = api
     (bench / "machine.conf").write_text("SERVER_FOLDER=data/work\n", encoding="utf-8")
-    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 2
+    assert main(arguments(bench, address), clock=ticks(), sleep=must_not_wait) == 2
     assert "SERVER_FOLDER is 'data/work': give the folder's whole path on the server" in \
         capsys.readouterr().err
 
@@ -580,7 +584,7 @@ def test_a_log_in_a_folder_that_is_not_there_is_a_plain_message(bench, api, caps
     address, got, _, _ = api
     argv = arguments(bench, address)
     argv[argv.index("--log") + 1] = str(bench / "none" / "relay.jsonl")
-    assert main(argv, clock=ticks(), sleep=lambda s: None) == 2
+    assert main(argv, clock=ticks(), sleep=must_not_wait) == 2
     assert capsys.readouterr().err == (f"claude-relay: --log {bench / 'none' / 'relay.jsonl'} cannot be written (No such file or directory): name a file "
                                        "in a folder that is there.\n")
     assert got == []
@@ -707,7 +711,7 @@ def test_a_log_whose_last_line_was_cut_is_read_and_goes_on_from_the_last_whole_o
 def test_a_file_of_one_unended_line_that_is_no_log_is_refused_and_left_alone(bench, api):
     address, _, _, _ = api
     (bench / "relay.jsonl").write_text("some notes of mine", encoding="utf-8")
-    assert main(arguments(bench, address), clock=ticks(), sleep=lambda s: None) == 4
+    assert main(arguments(bench, address), clock=ticks(), sleep=must_not_wait) == 4
     assert (bench / "relay.jsonl").read_text() == "some notes of mine"
 
 
@@ -715,7 +719,7 @@ def test_a_named_settings_file_that_is_not_there_is_refused(bench, api, capsys):
     address, got, _, _ = api
     argv = arguments(bench, address)
     argv[argv.index("--settings") + 1] = str(bench / "machin.conf")
-    assert main(argv, clock=ticks(), sleep=lambda s: None) == 2
+    assert main(argv, clock=ticks(), sleep=must_not_wait) == 2
     assert f"no settings file at {bench / 'machin.conf'}" in capsys.readouterr().err
     assert got == []
 

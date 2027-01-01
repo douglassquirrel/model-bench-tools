@@ -87,6 +87,22 @@ def sha256(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 
+# No test takes a tenth of this. One that waits for what never comes ends here, and the suite's turn is free again.
+TEST_LIMIT = 120
+
+
+@pytest.fixture(autouse=True)
+def a_test_that_waits_too_long_fails():
+    def over(_number, _frame):
+        raise AssertionError(f"this test ran for more than {TEST_LIMIT} seconds, and was ended")
+
+    earlier = signal.signal(signal.SIGALRM, over)
+    signal.setitimer(signal.ITIMER_REAL, TEST_LIMIT)
+    yield
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, earlier)
+
+
 @pytest.fixture(autouse=True)
 def a_hang_up_nobody_heeds_fails_the_test():
     """Left alone, SIGHUP would end pytest; or, where pytest was started with it ignored, do nothing."""
