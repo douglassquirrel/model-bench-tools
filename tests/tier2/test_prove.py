@@ -3,7 +3,7 @@
 import json
 import os
 
-from conftest import HANG_ONCE, fixed_now, sandbox_calls, set_setting
+from conftest import fixed_now, sandbox_calls, set_setting
 
 from modelbenchtools.cli import main
 
@@ -16,7 +16,9 @@ CAUGHT_BY_ONE = {"number": 2, "replacements": [{"find": ":-world", "replace": ":
 MISSED = {"number": 3, "replacements": [{"find": SHEBANG, "replace": SHEBANG + "# the same\n"}]}
 WRONG = {"number": 4, "replacements": [{"find": "zzz", "replace": "y"}]}
 NOT_PLANTABLE = {"number": 5, "not_plantable": "the throwaway has no such branch"}
-HANGS = {"number": 6, "replacements": [{"find": SHEBANG, "replace": SHEBANG + HANG_ONCE}]}
+# Hangs in every run: a run that hangs once is run again (test_marks_that_are_not_so.py).
+HANG = ': > "$EXAM_STUB_HANGS"; exec /bin/sleep 30\n'
+HANGS = {"number": 6, "replacements": [{"find": SHEBANG, "replace": SHEBANG + HANG}]}
 
 
 def write_faults(test_folder, *faults):
@@ -126,7 +128,7 @@ def test_writes_nothing_in_the_test_folder_but_its_results(set_test, sandbox):
 def test_gives_up_when_the_throwaway_program_hangs(set_test, sandbox, capsys, hangs_at_once):
     set_setting(set_test, "TIME_LIMIT", "30")
     program = set_test / "throwaway" / "greet"
-    program.write_text(program.read_text().replace(SHEBANG, SHEBANG + HANG_ONCE))
+    program.write_text(program.read_text().replace(SHEBANG, SHEBANG + HANG))
     write_faults(set_test, CAUGHT_BY_BOTH)
     assert prove(set_test, sandbox) == 5
     assert ("the throwaway program's run hung in run 1 (over 30 seconds); nothing is proven"
