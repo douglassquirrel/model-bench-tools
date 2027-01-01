@@ -4,6 +4,8 @@ words and pictures, and its system message as the system prompt). Jobs, pictures
 invented; the pictures are invented bytes with a picture's first bytes."""
 
 import base64
+import contextlib
+import fcntl
 import itertools
 import json
 import os
@@ -22,6 +24,7 @@ from conftest import (
     set_the_accounts_variables,
 )
 
+from modelbenchtools import yardstick
 from modelbenchtools.mark import main as mark_main
 from modelbenchtools.yardstick import main
 
@@ -642,3 +645,37 @@ def test_an_out_that_cannot_be_made_is_one_line(yard, capsys):
     (yard / "a-file").write_text("", encoding="utf-8")
     assert ask(yard, "--out", str(yard / "a-file" / "answers")) == 2
     assert capsys.readouterr().err.startswith("yardstick: cannot write ")
+
+
+# --- one run at a time for one --out (gardener, 1 January, mend 3) ---
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_second_run_on_the_same_out_is_refused_and_asks_nothing(yard, capsys):
+    out = yard / "answers"
+    out.mkdir()
+    held = os.open(out, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert ask(yard) == 32
+    finally:
+        os.close(held)
+    assert runs(yard / "stub") == 0
+    assert os.listdir(out) == []
+    assert capsys.readouterr().err == (
+        f"yardstick: another run of yardstick is at work in {out}: wait until it ends, or stop it. Nothing was asked.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_another_run_answered_before_this_one_got_its_turn_is_not_asked_again(yard, monkeypatch):
+    real = yardstick.only_one
+
+    @contextlib.contextmanager
+    def after_another(path, busy):
+        write_jsonl(yard / "answers" / "checks.jsonl", [{"id": "q01", "model": OURS, "finish": "stop", "answer": "red"}])
+        with real(path, busy):
+            yield
+
+    monkeypatch.setattr(yardstick, "only_one", after_another)
+    assert ask(yard) == 0
+    assert runs(yard / "stub") == 2
+    assert [line["id"] for line in lines(yard / "answers" / "checks.jsonl")] == ["q01", "q02", 3]
