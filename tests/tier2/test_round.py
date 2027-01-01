@@ -407,7 +407,7 @@ def test_refuses_while_a_job_of_the_round_is_still_on_the_card(bench, capsys, wh
     assert run(bench) == 26
     assert capsys.readouterr().err == (
         "round: job 9 \"round a1b2c3 alpha-7b\" of this round is still on the card: wait for it "
-        "(server-card wait 9), then run round again.\n")
+        f"({shlex.join([tool(bench, 'server-card'), *S, 'wait', '9'])}), then run round again.\n")
     assert not [call for call in calls(bench) if "run" in call]
 
 
@@ -462,7 +462,7 @@ def test_a_round_folder_left_on_the_server_is_a_note_not_a_failure(bench, capsys
     assert run(bench) == 0
     assert capsys.readouterr().out.endswith(
         f"note: the round's folder could not be removed from the server (server-copy exit 159): "
-        f"remove it with server-copy --who model-bench-tools rm {R}\n")
+        f"remove it with {shlex.join([tool(bench, 'server-copy'), *S, '--who', 'model-bench-tools', 'rm', R])}\n")
 
 
 def test_round_never_writes_in_the_round_folder(bench):
@@ -743,14 +743,14 @@ def test_a_job_of_claudes_that_has_ended_meanwhile_is_brought_home_with_nothing_
     (124, ("claude's job was ended before its attempt was: at LIMIT (9h), or by server-job stop. Give LIMIT more room than MINUTES if that is why, "
           "then run round again to carry on.")),
     (243, "the server restarted while claude ran: nothing is lost; run round again to carry on."),
-    (6, ("claude's job did not end its attempt (exit 6): see the messages above, and server-job output --who model-bench-tools-runs --name "
-        "round-a1b2c3-claude; run round again to carry on from where it got.")),
+    (6, "claude's job did not end its attempt (exit 6): see the messages above, and {output}; run round again to carry on from where it got."),
 ])
 def test_a_job_of_claudes_that_ends_early_is_said_and_carried_on(with_claude, capsys, code, said):
     exits = with_claude / "stub" / "run-exit-claude-opus-5-5"
     exits.write_text(str(code))
     assert run(with_claude) == 27
-    assert capsys.readouterr().err.endswith(f"round: {said}\n")
+    output = shlex.join([tool(with_claude, "server-job"), *S, "output", "--who", "model-bench-tools-runs", "--name", "round-a1b2c3-claude"])
+    assert capsys.readouterr().err.endswith(f"round: {said.replace('{output}', output)}\n")
     assert not (with_claude / "work" / "claude").exists()
     exits.unlink()
     assert run(with_claude) == 0

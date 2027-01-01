@@ -267,7 +267,7 @@ Lists are separated by spaces.
   left out. A checker's or linter's output that was cut so is reported as unreadable, never counted.
 - The scratch folder is removed after each run, also when the program closed folders in it. A link it left there is removed,
   and what the link leads to is not touched.
-- A run over `TIME_LIMIT` is killed and reported **hung**. A run that records no outcomes did not
+- A run over `TIME_LIMIT` is killed. A run that did not come to its end is run once more, and only what happens twice is reported: **hung**. A run that records no outcomes did not
   finish.
 
 ### `exam prove TEST-FOLDER`
@@ -1456,6 +1456,7 @@ again with the same arguments: it carries on from where it got.
 | 27 | a model's job did not end its attempt: the card could not start its service, the job was taken off with `card stop`, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end; or Claude's job could not be looked for, started or waited for to its end | read the messages above; run again to carry on |
 | 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
 | 29 | `claude-relay` cannot answer Claude's attempt: refused before anything was started, or ended while the job runs | mend what the message says (often the key: run round through its secret set); run again: it goes on with the same job |
+| 30 | the round in WORK began with other settings, another task or other given files (only `LIMIT` and `CLAUDE_BUDGET` may change) | put it back as it was, or begin again with a new `--work` |
 | 32 | another run of round is at work in WORK | wait until it ends, or stop it |
 | 129, 130, 143 | asked to end during Claude's attempt (its terminal closed, Ctrl-C, a TERM): the relay is ended too | run again: it goes on with the same job |
 
@@ -1892,6 +1893,15 @@ server, and a Claude asked what it had said none. It names five plugins built in
   failure in a row. `mark run` looks for `--out`'s folder before it asks. `mark sheets` writes the key first and leaves nothing if it cannot
   write all. A key or a `--work` folder that lies inside `--out` through a link is refused (`round`, `mark sheets`; `attempt --handover` in
   `--dir` too). A file that cannot be written is one line, exit 2, in `mark`, `yardstick`, `round` and `attempt-report`.
+- 1 January 2027 (not in the shared checkout until gardener has read it). **What a mark says has changed in places.** `exam`: a run that
+  hangs or records nothing is run once more before it counts; a fault that hangs twice is said apart (`1 hung`, in the table too); a test
+  marked `expectedFailure` counts as skipped, not passed. `round` refuses (exit 30) to go on under other settings, task or given files.
+  `replay` refuses a task that begins with a note (`<!--`) and a hand-made tree with a link that leads out. One looping marker answer no
+  longer loses the other sheets' marks. `yardstick` goes on after a cut answers file. `exam faults` takes a program that is not UTF-8 and passes
+  over an attempt with none. Diffs (`letter --diff`, `replay diffs`, form fixes) say when a last line has no line end. `mark tally` refuses
+  `--earlier-key` without `--earlier-marks`; `mark sheets` says when an answer it letters was cut. Ctrl-\\ ends a run like Ctrl-C, and `exam`
+  then says so in a line. A `receive`, `letter`, `round` or `on-server` cut half-way can be run again. A line given to be typed names the
+  settings and the server. The marking code has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
 
 ## Contributing
 

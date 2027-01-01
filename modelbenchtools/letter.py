@@ -1,7 +1,6 @@
 """letter: letter finished attempts at random for blind marking (PLAN.md, "letter")."""
 
 import argparse
-import difflib
 import json
 import os
 import random
@@ -9,6 +8,7 @@ import re
 import shutil
 import sys
 
+from modelbenchtools.diffs import read, unified
 from modelbenchtools.errors import ExamError as LetterError
 from modelbenchtools.inside import inside
 from modelbenchtools.sums import read_sums, sum_of
@@ -237,18 +237,12 @@ def _write(arguments, key, written):
     return lines
 
 
-def _lines(path):
-    with open(path, encoding="utf-8", errors="surrogateescape", newline="") as handle:
-        return handle.read().splitlines(keepends=True)
-
-
 def _write_diff(arguments, old, letter, name):
-    diff = difflib.unified_diff(_lines(os.path.join(arguments.out, old, name)),
-                                _lines(os.path.join(arguments.out, letter, name)),
-                                f"{old}/{name}", f"{letter}/{name}")
+    diff = unified(read(os.path.join(arguments.out, old, name)), read(os.path.join(arguments.out, letter, name)), f"{old}/{name}",
+                   f"{letter}/{name}")
     with open(os.path.join(arguments.diffs, f"{old}-to-{letter}-{name}.diff"), "x",
               encoding="utf-8", errors="surrogateescape", newline="") as handle:
-        handle.write("".join(diff))
+        handle.write(diff)
 
 
 def _remove(written):
@@ -278,8 +272,10 @@ def _letter(arguments, shuffle):
     written = []
     try:
         lines = _write(arguments, key, written)
-    except OSError as error:
+    except BaseException as error:
         _remove(written)
+        if not isinstance(error, OSError):
+            raise
         raise LetterError(f"could not write the lettered attempts ({error.strerror or error}); "
                           "what this run wrote is removed. Fix the cause and run again.",
                           5) from None

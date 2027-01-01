@@ -81,28 +81,37 @@ def _receive_letter(test_folder, letter, source, sums_path, sums, now, dry_run):
     attempts = os.path.join(test_folder, "attempts")
     final = os.path.join(attempts, letter)
     record = os.path.join(attempts, letter + ".received.txt")
-    if os.path.lexists(final) or os.path.lexists(record):
+    if os.path.lexists(record):
         raise Refused(f"{letter} was received already")
     origin = os.path.join(source, letter)
     if not os.path.isdir(origin) or os.path.islink(origin):
         raise Refused(f"no folder {letter} in {source}")
     wanted = _check_against_list(letter, origin, _files_under(letter, origin), sums)
+    # In place with no record: a run was cut between the two. Only what is still as the list has it is recorded.
+    unrecorded = os.path.lexists(final)
+    if unrecorded:
+        try:
+            _check_against_list(letter, final, _files_under(letter, final), sums)
+        except Refused:
+            raise Refused(f"{letter} was received already, and attempts/{letter} is not as the list has it") from None
     if dry_run:
         return len(wanted)
     os.makedirs(attempts, exist_ok=True)
     incoming = os.path.join(attempts, "." + letter + ".incoming")
-    if os.path.lexists(incoming):
-        raise Refused(f"{incoming} is left from an earlier run; look at it, remove it, run again")
-    _copy_in(letter, origin, incoming, wanted)
-    os.rename(incoming, final)
+    if not unrecorded:
+        if os.path.lexists(incoming):
+            raise Refused(f"{incoming} is left from an earlier run; look at it, remove it, run again")
+        _copy_in(letter, origin, incoming, wanted)
+        os.rename(incoming, final)
     lines = [
         "received: " + now().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "from: " + source,
         "sums: " + sums_path,
     ]
     lines += [f"{digest}  {letter}/{name}" for name, digest in sorted(wanted.items())]
-    with open(record, "x", encoding="utf-8") as handle:
+    with open(record + ".new", "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
+    os.replace(record + ".new", record)
     return len(wanted)
 
 

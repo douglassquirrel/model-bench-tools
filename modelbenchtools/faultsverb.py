@@ -25,8 +25,11 @@ def _baseline_line(letter, result, passed):
 def _letter(test_folder, letter, faults, settings, now, sandbox):
     """Exit code for this letter: 0, 4 (planted wrongly) or 5 (baseline did not finish)."""
     attempt = verify_received(test_folder, letter)
-    results = new_results_folder(test_folder, letter, now, prefix="faults-")
     program = os.path.join(attempt, settings.program)
+    if not os.path.isfile(program):
+        print(f"{letter}: no {settings.program} in attempts/{letter}; nothing to plant a fault in")
+        return 0
+    results = new_results_folder(test_folder, letter, now, prefix="faults-")
     baseline = run_suite(Suite("baseline", attempt, program, program_inside=True), settings,
                          test_folder, sandbox, results)
     summary = {"kind": "faults", "letter": letter,
@@ -39,7 +42,7 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
     else:
         passed = sorted(t for t, outcome in baseline.outcomes.items() if outcome == "passed")
         print(_baseline_line(letter, baseline, passed))
-        with open(program, encoding="utf-8") as handle:
+        with open(program, encoding="utf-8", errors="surrogateescape") as handle:
             text = handle.read()
         found, code = {}, 0
         scratch = tempfile.mkdtemp(prefix="exam-faults-")
@@ -49,7 +52,7 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
                     copy = os.path.join(scratch, f"fault-{number}")
                     copy_folder(attempt, copy)
                     os.chmod(os.path.join(copy, settings.program), 0o644)
-                    with open(os.path.join(copy, settings.program), "w", encoding="utf-8") as out:
+                    with open(os.path.join(copy, settings.program), "w", encoding="utf-8", errors="surrogateescape") as out:
                         out.write(planted)
                     return run_suite(Suite(f"fault-{number}", copy, program, program_inside=True),
                                      settings, test_folder, sandbox, results)

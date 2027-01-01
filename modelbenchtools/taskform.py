@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import ast
 import contextlib
-import difflib
 import os
 import re
 
+from modelbenchtools.diffs import unified
 from modelbenchtools.scratch import sandboxed, scratch_folder, was_cut
 from modelbenchtools.settings import _refuse
 from modelbenchtools.treerun import places, tree_with
@@ -143,10 +143,6 @@ def _version(task, tree, sandbox, results):
     return said.splitlines()[0].strip() if code == 0 and said.strip() else None
 
 
-def _lined(text):
-    return [line + "\n" for line in (text or "").splitlines()]
-
-
 def _fixes(task, attempt, names, changed, sandbox, results):
     with tree_with(task, (attempt, names)) as tree:
         code, _said = _start(task, [*task.fix, *changed], tree, sandbox, os.path.join(results, "form-fix.txt"),
@@ -157,8 +153,7 @@ def _fixes(task, attempt, names, changed, sandbox, results):
         fixed = {name: _read(os.path.join(tree, name)) for name in changed}
         answer = {name: _read(os.path.join(attempt, name)) for name in changed}
         with open(os.path.join(results, "form-fixes.diff"), "x", encoding="utf-8") as handle:
-            for name in changed:
-                handle.writelines(difflib.unified_diff(_lined(answer[name]), _lined(fixed[name]), name, name + " fixed"))
+            handle.writelines(unified(answer[name] or "", fixed[name] or "", name, name + " fixed") for name in changed)
         left, problem = _lint(task, changed, tree, sandbox, results, "form-lint-left.txt")
     return {"problem": problem, "changes": [name for name in changed if fixed[name] != answer[name]], "left": left}
 

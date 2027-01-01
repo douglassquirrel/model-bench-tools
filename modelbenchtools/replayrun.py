@@ -336,5 +336,5 @@ def run(replay, server, work, home, now, past_half, call_seconds):
         said = "stopped; what was done is kept, and a call that was cut counts at its cap: run the same command again to carry on."
         if going.on_card:
             said += (f" {going.on_card} of the coder's jobs that were begun may still stand in the card's queue or run there: "
-                     "server-tools' `server-card status` shows them and `server-card stop JOB` takes one off.")
+                     f"`{server.typed('server-card', 'status')}` shows them and `{server.typed('server-card', 'stop')} JOB` takes one off.")
         raise ExamError(said, stopped.code) from None

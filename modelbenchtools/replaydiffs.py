@@ -2,22 +2,13 @@
 
 from __future__ import annotations
 
-import difflib
 import os
 
+from modelbenchtools.diffs import read, unified
 from modelbenchtools.replaytable import Work, same_lines
 from modelbenchtools.scratch import remove
 
 DIFF = "answer.diff"
-
-
-def _lines(path):
-    """A file's lines, ended by a newline alone, as patch sees them; none if it is not there."""
-    if not os.path.isfile(path):
-        return []
-    with open(path, encoding="utf-8", errors="surrogateescape", newline="") as handle:
-        *whole, last = handle.read().split("\n")
-    return [line + "\n" for line in whole] + ([last] if last else [])
 
 
 def answer_diff(tree, answer, names):
@@ -25,9 +16,7 @@ def answer_diff(tree, answer, names):
     parts = []
     for name in names:
         old = os.path.join(tree, name)
-        found = difflib.unified_diff(_lines(old), _lines(os.path.join(answer, name)),
-                                     f"a/{name}" if os.path.isfile(old) else os.devnull, f"b/{name}")
-        parts += [line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in found]
+        parts.append(unified(read(old), read(os.path.join(answer, name)), f"a/{name}" if os.path.isfile(old) else os.devnull, f"b/{name}"))
     return "".join(parts)
 
 

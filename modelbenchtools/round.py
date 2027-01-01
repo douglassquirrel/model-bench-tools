@@ -404,8 +404,8 @@ class _Round:
             raise RoundError(f"the connection to the server was lost while claude ran (server-job exit {code}): its job goes on there, waiting for its "
                              "relay. When the server can be reached again, run round again: it goes on with the same job.", 23)
         self.refused("server-job", code)
-        raise RoundError(f"claude's job did not end its attempt (exit {code}): see the messages above, and server-job output --who "
-                         f"{self.project}-runs --name round-{self.id[-6:]}-{CLAUDE}; run round again to carry on from where it got.", 27)
+        raise RoundError(f"claude's job did not end its attempt (exit {code}): see the messages above, and "
+                         f"{_quoted(self.job_line('output'))}; run round again to carry on from where it got.", 27)
 
     def card_line(self, model, service, resume=False):
         s, r = self.settings, self.remote
@@ -560,7 +560,7 @@ class _Round:
         for job in [status.get("running"), *status.get("running_beside", []), *(status.get("waiting") or [])]:
             if job and job.get("name") == name:
                 raise RoundError(f"job {job['id']} \"{name}\" of this round is still on the card: "
-                                 f"wait for it (server-card wait {job['id']}), then run round "
+                                 f"wait for it ({_quoted(self.tool('server-card', 'wait', str(job['id'])))}), then run round "
                                  "again.", 26)
 
     def _server_logs(self):
@@ -589,13 +589,20 @@ class _Round:
 
     def _fetch(self, model):
         home = os.path.join(self.a.work, model)
+        if os.path.lexists(home):
+            raise RoundError(f"{home} is there with no end to its log: a run was cut as it was brought home. Move that folder away and run "
+                             "round again.", 27)
+        # Made beside and renamed last, so that a cut leaves no half of it.
+        making = home + ".new"
+        shutil.rmtree(making, ignore_errors=True)
         with tempfile.TemporaryDirectory() as scratch:
             self._copy("from", "get", f"{self.remote}/logs/{model}.jsonl", scratch)
             self._refuse_if_cut_short(model, os.path.join(scratch, f"{model}.jsonl"))
             self._copy("from", "get", self._set_apart(model), scratch)
-            os.makedirs(home)
-            shutil.move(os.path.join(scratch, model), os.path.join(home, "attempt"))
-            shutil.move(os.path.join(scratch, f"{model}.jsonl"), os.path.join(home, "log.jsonl"))
+            os.makedirs(making)
+            shutil.move(os.path.join(scratch, model), os.path.join(making, "attempt"))
+            shutil.move(os.path.join(scratch, f"{model}.jsonl"), os.path.join(making, "log.jsonl"))
+            os.rename(making, home)
 
     def _set_apart(self, model):
         """A copy of the attempt's folder on the server that server-copy can bring home, and its path; what was left is said."""
@@ -656,8 +663,7 @@ class _Round:
         code, _ = self._call("server-copy", "--who", self.project, "rm", self.remote)
         if code:
             print(f"note: the round's folder could not be removed from the server (server-copy "
-                  f"exit {code}): remove it with server-copy --who {self.project} rm "
-                  f"{self.remote}", flush=True)
+                  f"exit {code}): remove it with {_quoted(self.tool('server-copy', '--who', self.project, 'rm', self.remote))}", flush=True)
         return 0
 
 

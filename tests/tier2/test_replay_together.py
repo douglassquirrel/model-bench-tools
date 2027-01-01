@@ -3,10 +3,12 @@ a coder's answers together"), against stand-ins for lmt-code, git and server-too
 
 import json
 import os
+import shlex
 
 import pytest
 from conftest import fixed_now
 from replays import (
+    STUBS,
     WRONG,
     coder_runs,
     coder_will,
@@ -280,8 +282,10 @@ def test_a_stop_says_how_many_jobs_may_still_stand_on_the_card_and_how_to_take_t
     bench.steer("coder-waits-1", "9\n")
     bench.steer("coder-stop-me-2", f"{os.getpid()} INT\n")
     assert go(bench) == 130
-    assert ("2 of the coder's jobs that were begun may still stand in the card's queue or run there: server-tools' "
-            "`server-card status` shows them and `server-card stop JOB` takes one off.") in capsys.readouterr().err
+    card = [os.path.join(STUBS, "server-tools", "server-card"), "--settings", str(bench.home / "projects/servers/servers.conf"), "--server",
+            "invented", "--run-as", "miao"]
+    assert (f"2 of the coder's jobs that were begun may still stand in the card's queue or run there: `{shlex.join([*card, 'status'])}` "
+            f"shows them and `{shlex.join([*card, 'stop'])} JOB` takes one off.") in capsys.readouterr().err
 
 
 def test_a_dry_run_says_how_far_the_ceiling_can_be_passed(bench, capsys):

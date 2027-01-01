@@ -10,7 +10,7 @@ import subprocess
 import sys
 import threading
 
-ASKED = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+ASKED = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 # How long a program that is asked to end has for it, in seconds, before it is killed.
 GRACE = 10
 

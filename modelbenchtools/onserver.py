@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -178,6 +179,10 @@ class _Server:
             line += ["--run-as", machine.run_as]
         return [*line, *arguments]
 
+    def typed(self, program, *arguments):
+        """The line as a person would type it, with these settings, this server and its account."""
+        return shlex.join(self._line(program, arguments))
+
     def call(self, program, *arguments, each_line=None, run_as=True):
         """(exit code, standard output). Its own session, so that Ctrl-C here reaches it only as we say."""
         said = []
@@ -326,7 +331,17 @@ def _clear_earlier(server, test_folder):
     gone = 0
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         with open(os.path.join(folder, name), encoding="utf-8") as handle:
-            left, in_use = json.load(handle), _in_use(handle)
+            in_use = _in_use(handle)
+            try:
+                left = json.load(handle)
+            except ValueError:
+                left = None
+        if left is None:
+            # Cut as it was written, which is before anything was made on the server.
+            if not in_use:
+                os.remove(os.path.join(folder, name))
+                print(f"removed the record of a run that was cut before it sent anything ({name})", flush=True)
+            continue
         if in_use:
             print(f"another run is still using {left['copy']}: left alone", flush=True)
             continue

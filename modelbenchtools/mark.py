@@ -322,6 +322,8 @@ def _tally(a):
     for path in (a.out, a.again):
         if path and os.path.lexists(path):
             raise MarkError(f"{path} is there already; give a new file.", 3)
+    if bool(a.earlier_key) != bool(a.earlier_marks):
+        raise MarkError("--earlier-key and --earlier-marks go together.", 2)
     if a.pairs:
         return _tally_pairs(a)
     tally = _Tally(_key(a.key), _scheme(a.scheme), a.item_prefix)
@@ -482,8 +484,6 @@ def _pairs_agreement(tally, a):
 
 
 def _tally_pairs(a):
-    if bool(a.earlier_key) != bool(a.earlier_marks):
-        raise MarkError("--earlier-key and --earlier-marks go together.", 2)
     tally = _PairTally(_key(a.key), _pairs_scheme(a.scheme), a.item_prefix)
     if a.earlier_key and not tally.scheme.get("preferred"):
         raise MarkError("--earlier-key with --pairs compares what was preferred: give a "
@@ -596,9 +596,14 @@ def _sheets(a, shuffle):
     if there:
         raise MarkError(f"{os.path.join(a.out, there[0])} is there already; give an OUT folder "
                         "with no sheets in it.", 3)
-    answers = {name: {str(line[a.id]): line.get(a.answer) for _, line in read_jsonl(path)
-                      if isinstance(line, dict) and a.id in line}
-               for name, path in sets.items()}
+    answers, cut = {}, set()
+    for name, path in sets.items():
+        answers[name] = {}
+        for _, line in read_jsonl(path):
+            if isinstance(line, dict) and a.id in line:
+                answers[name][str(line[a.id])] = line.get(a.answer)
+                if line.get("finish") == "length":
+                    cut.add((name, str(line[a.id])))
     items = dict(_items(a))
     names = list(items)
     shuffle(names)
@@ -615,6 +620,8 @@ def _sheets(a, shuffle):
             if text is None:
                 print(f"no answer from {maker} for {name}: \"(no answer)\" put in its place")
                 text = "(no answer)"
+            if (maker, name) in cut:
+                print(f"the answer of {maker} for {name} was cut at its length limit; it is lettered as it is")
             given[letter] = text
         lines.append({"item": name, **{field: item[field] for field in a.context},
                       "answers": given})
@@ -698,7 +705,7 @@ def _expected(path):
 def _marks_in(text):
     """The reply's lines that are JSON objects with an item and a letter, and how many others."""
     marks, others = [], 0
-    for line in text.splitlines():
+    for line in text.split("\n"):
         line = line.strip().rstrip(",")
         if not line:
             continue

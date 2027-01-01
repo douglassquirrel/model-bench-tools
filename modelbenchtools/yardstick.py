@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from modelbenchtools import pictures
+from modelbenchtools import linelog, pictures
 from modelbenchtools.headless import (
     CALL_SECONDS,
     NotHeld,
@@ -63,7 +63,7 @@ def _jsonl(path, what):
     except (OSError, UnicodeDecodeError) as error:
         raise YardstickError(f"cannot read {path} ({error}); give {what}.", 2) from None
     found = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -157,20 +157,32 @@ def _jobs(path):
     return questions
 
 
+def _answers(path, read):
+    return linelog.Lines(path, read, lambda number: YardstickError(f"{path}, line {number}, is not a JSON object.", 4))
+
+
 def _done(path, model):
     """The ids whose last line in an answers file already there is answered (stop or length). Every line must be of this model: the questions that one
     left open would be answered by another, and the file lettered as one maker's."""
     if not os.path.lexists(path):
         return set()
-    last = {}
-    for number, line in _jsonl(path, "an answers file"):
+    last, count = {}, 0
+
+    def read(line):
+        nonlocal count
+        count += 1
+        if not isinstance(line, dict):
+            raise TypeError(line)
         if "id" not in line:
-            raise YardstickError(f"{path}, line {number}, is not an answer with an id; it was not "
+            raise YardstickError(f"{path}, line {count}, is not an answer with an id; it was not "
                                  "written by yardstick or lmt-batch: give another --out.", 4)
         if line.get("model") != model:
-            raise YardstickError(f"{path}, line {number}, is an answer of {line.get('model') or 'a model it does not name'}, and this run asks {model}: "
-                                 "one file holds one model's answers, so give another --out.", 4)
+            raise YardstickError(f"{path}, line {count}, is an answer of {line.get('model') or 'a model it does not name'}, and this run asks "
+                                 f"{model}: one file holds one model's answers, so give another --out.", 4)
         last[str(line["id"])] = line.get("finish")
+
+    # What follows the last line's end was cut as it was written: asked again, and written over.
+    _answers(path, read)
     return {name for name, finish in last.items() if finish in ANSWERED}
 
 
@@ -272,6 +284,7 @@ def _run(a, clock, call_seconds):
     # Calls that ended badly one after another; one that reached its cap says nothing about the next.
     in_a_row = 0
     for answers, questions, _ in work:
+        log = _answers(answers, lambda _line: None)
         for name, system, blocks, _, tokens in questions:
             if in_a_row == 2:
                 break
@@ -288,8 +301,7 @@ def _run(a, clock, call_seconds):
             if error:
                 row["error"] = error
                 failed.append(str(name))
-            with open(answers, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            log.add(row)
             counts[finish] += 1
             in_a_row = in_a_row + 1 if error and not at_cap else 0
             spent = f"{cost:.4f}" if isinstance(cost, (int, float)) else "?"

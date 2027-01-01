@@ -19,7 +19,7 @@ from modelbenchtools.receive import receive
 from modelbenchtools.run import run
 from modelbenchtools.sandboxes import choose
 from modelbenchtools.settings import read_settings
-from modelbenchtools.stopping import to_nowhere
+from modelbenchtools.stopping import Stopped, stoppable, to_nowhere
 from modelbenchtools.table import table
 from modelbenchtools.task import is_task, read_task, receive_task
 from modelbenchtools.taskmark import run_task
@@ -213,11 +213,16 @@ def main(argv=None, now=_utc_now, sandbox_exec=None, bwrap=None, platform=None, 
         if system == "darwin" and not (sandbox_exec or bwrap):
             _refuse_an_attempt_on_macos(arguments)
         scratch.left.clear()
-        code = _run_verb(arguments, now, lambda: choose(system, sandbox_exec, bwrap), home, rand)
+        # on-server heeds for itself, and clears up what it put on the server.
+        with contextlib.nullcontext() if arguments.verb == "on-server" else stoppable():
+            code = _run_verb(arguments, now, lambda: choose(system, sandbox_exec, bwrap), home, rand)
         # A folder left behind is told by the exit too, unless the run already has something worse to say.
         return _all_said(code or (scratch.LEFT_BEHIND if scratch.left else 0))
     except ExamError as error:
         print(f"exam: {error.message}", file=sys.stderr)
         return _all_said(error.code)
+    except Stopped as stopped:
+        print("exam: asked to end; what was finished is kept: run the same command again.", file=sys.stderr)
+        return _all_said(stopped.code)
     except OSError as error:
         return _all_said(_machine_failed(error))

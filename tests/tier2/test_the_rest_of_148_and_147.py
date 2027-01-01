@@ -28,7 +28,6 @@ from modelbenchtools import stopping
 from modelbenchtools.cli import main
 from modelbenchtools.letter import main as letter_main
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 ODD = "one\u2028two\x85three"
 
 

@@ -23,7 +23,7 @@ CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
 # The same for a task on a tree, a sum of its own: a change to the one kind asks for no new release for the other.
 TASK_CODE = ("exam", *(f"modelbenchtools/{name}.py" for name in (
     "errors", "exam_recorder", "outcomes", "printed", "receive", "run", "sandboxes", "scratch", "settings", "suites", "sums", "task",
-    "taskform", "taskmark", "taskproof", "treerun", "where")))
+    "diffs", "taskform", "taskmark", "taskproof", "treerun", "where")))
 
 
 def code_sum(top=TOP, names=CODE):
