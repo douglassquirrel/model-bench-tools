@@ -94,10 +94,11 @@ def new_results_folder(test_folder, name, now, prefix=""):
 
 
 def describe(letter, label, result):
+    again = [f"{letter} {label.removesuffix(' tests')}: {entry}" for entry in result.run_again]
     if result.problem:
-        return [f"{letter} {label}: {result.problem}"]
+        return [*again, f"{letter} {label}: {result.problem}"]
     counts = result.counts
-    lines = [(f"{letter} {label}: {counts['passed']} passed, {counts['failed']} failed, "
+    lines = [*again, (f"{letter} {label}: {counts['passed']} passed, {counts['failed']} failed, "
               f"{counts['error']} errors, {counts['skipped']} skipped, "
               f"{counts['unsteady']} unsteady")]
     for kind, names in result.names.items():
@@ -124,7 +125,7 @@ def _run_letter(test_folder, letter, settings, now, sandbox):
         if suite.kind == "kept-back":
             count_proven(result, find_proven(test_folder)[1])
         summary[suite.kind] = {"runs": result.runs, "problem": result.problem,
-                               "counts": result.counts, "outcomes": result.outcomes}
+                               "counts": result.counts, "outcomes": result.outcomes, "run_again": result.run_again}
         finished = finished and not result.problem
         python = python or result.python
         print("\n".join(describe(letter, LABELS[suite.kind], result)))

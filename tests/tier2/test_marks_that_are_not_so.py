@@ -180,7 +180,6 @@ def summary_of(set_test, pattern):
     return json.loads(next((set_test / "results").glob(pattern)).read_text(encoding="utf-8"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_that_hung_and_passed_on_its_second_try_is_said_and_recorded(set_test, sandbox, tmp_path, capsys, hangs_at_once):
     set_setting(set_test, "TIME_LIMIT", "30")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": HANGS_ONCE_GREET, "test_own.py": OWN_HELLO})
@@ -192,7 +191,6 @@ def test_a_run_that_hung_and_passed_on_its_second_try_is_said_and_recorded(set_t
     assert summary["own"]["run_again"] == [again(1, "own-1"), again(2, "own-2")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_faults_says_and_records_a_hang_that_passed_on_its_second_try(set_test, sandbox, tmp_path, capsys, hangs_at_once):
     set_setting(set_test, "TIME_LIMIT", "30")
     receive_attempt(main, set_test, tmp_path, "A", {"greet": HANGS_ONCE_GREET, "test_own.py": OWN_HELLO})
@@ -207,7 +205,6 @@ def test_faults_says_and_records_a_hang_that_passed_on_its_second_try(set_test, 
     assert summary["faults"]["1"]["run_again"] == [again(1, "fault-1-1"), again(2, "fault-1-2")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_prove_says_and_records_a_hang_that_passed_on_its_second_try(set_test, sandbox, capsys, hangs_at_once):
     set_setting(set_test, "TIME_LIMIT", "30")
     (set_test / "throwaway" / "greet").write_text(HANGS_ONCE_GREET, encoding="utf-8")

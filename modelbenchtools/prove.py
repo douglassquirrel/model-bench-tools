@@ -24,6 +24,13 @@ def _must_finish(name, result):
         raise ExamError(f"the {name} program's run {result.problem}; nothing is proven.", 5)
 
 
+def _say_again(name, result):
+    said = [f"{name} program: {entry}" for entry in result.run_again]
+    for line in said:
+        print(line)
+    return said
+
+
 def _empty(test_folder, settings, sandbox, results, scratch):
     program = os.path.join(scratch, "empty", settings.program)
     os.mkdir(os.path.dirname(program))
@@ -31,6 +38,7 @@ def _empty(test_folder, settings, sandbox, results, scratch):
     result = run_suite(_suite("empty", test_folder, settings, program), settings, test_folder,
                        sandbox, results)
     _must_finish("empty", result)
+    _say_again("empty", result)
     total = len(result.outcomes)
     listed = set(settings.empty_may_pass)
     standing = sorted(test for test, outcome in result.outcomes.items()
@@ -56,6 +64,7 @@ def _throwaway(test_folder, settings, sandbox, results, program):
     result = run_suite(_suite("throwaway", test_folder, settings, program), settings,
                        test_folder, sandbox, results)
     _must_finish("throwaway", result)
+    _say_again("throwaway", result)
     total = len(result.outcomes)
     passed = sorted(t for t, outcome in result.outcomes.items() if outcome == "passed")
     if total and len(passed) == total:
@@ -91,7 +100,7 @@ def prove(test_folder, settings, now, sandbox):
     results = new_results_folder(test_folder, "prove", now)
     scratch = tempfile.mkdtemp(prefix="exam-prove-")
     try:
-        _empty_result, empty_ok = _empty(test_folder, settings, sandbox, results, scratch)
+        emptied, empty_ok = _empty(test_folder, settings, sandbox, results, scratch)
         thrown, passed, throwaway_ok = _throwaway(test_folder, settings, sandbox, results,
                                                   throwaway)
         if throwaway_ok:
@@ -107,6 +116,8 @@ def prove(test_folder, settings, now, sandbox):
             outcome, line = _fault(fault, text, passed, test_folder, settings, sandbox,
                                    results, scratch)
             found[str(fault.number)] = outcome
+            for entry in outcome.get("run_again", []):
+                print(f"fault {fault.number}: {entry}")
             print(f"fault {fault.number}: {line}")
             if outcome["result"] != "caught":
                 reasons.append(f"fault {fault.number} {outcome['result']}")
@@ -114,6 +125,7 @@ def prove(test_folder, settings, now, sandbox):
         shutil.rmtree(scratch)
     summary = {"time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "proven": not reasons,
                "empty_program_fails": empty_ok, "throwaway_program_passes": throwaway_ok,
+               "run_again": [f"{name} program: {entry}" for name, result in (("empty", emptied), ("throwaway", thrown)) for entry in result.run_again],
                "faults": found, "reasons": reasons, "where": where(sandbox, thrown.python)}
     with open(os.path.join(results, "summary.json"), "x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, sort_keys=True)

@@ -100,6 +100,11 @@ def assess(fault, text, passed, run_planted, time_limit):
     except PlantedWrongly as reason:
         return {"result": "planted wrongly", "reason": str(reason)}, f"planted wrongly: {reason}"
     result = run_planted(planted)
+    found, words = _judged(result, passed, time_limit)
+    return ({**found, "run_again": result.run_again} if result.run_again else found), words
+
+
+def _judged(result, passed, time_limit):
     if result.problem:
         if result.problem.startswith("hung"):
             return {"result": "hung", "reason": result.problem}, f"hung (over {time_limit} seconds)"

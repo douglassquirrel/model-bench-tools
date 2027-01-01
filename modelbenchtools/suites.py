@@ -45,6 +45,9 @@ class SuiteResult:
     names: dict[str, list[str]] = field(default_factory=dict)
     problem: str = ""
     python: str | None = None
+    # What became of each first try that did not come to its end, where the second did: a hang that comes one time in three is
+    # the program's, and must not be told only one time in nine.
+    run_again: list[str] = field(default_factory=list)
 
 
 def _check_sandbox(sandbox):
@@ -289,9 +292,13 @@ def run_suite(suite, settings, test_folder, sandbox, results):
                                             os.path.join(results, raw_name))
         if status != "finished":
             # A busy machine can cut off a run that would have come to its end: once more.
+            first = (f"hung (over {settings.time_limit} seconds; see {raw_name})" if status == "hung"
+                     else f"did not finish (no outcomes recorded; see {raw_name})")
             raw_name = f"{suite.kind}-{number}-again.txt"
             status, outcomes, python = run_once(suite, settings, test_folder, sandbox,
                                                 os.path.join(results, raw_name))
+            if status == "finished":
+                result.run_again.append(f"run {number} {first}; run once more, it came to its end")
         result.python = result.python or python
         result.runs.append(status)
         found.append(outcomes)

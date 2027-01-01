@@ -34,7 +34,9 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
                          test_folder, sandbox, results)
     summary = {"kind": "faults", "letter": letter,
                "time": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "baseline": baseline.runs,
-               "where": where(sandbox, baseline.python)}
+               "where": where(sandbox, baseline.python), "baseline_run_again": baseline.run_again}
+    for entry in baseline.run_again:
+        print(f"{letter} baseline: {entry}")
     if baseline.problem:
         print(f"{letter} baseline: {baseline.problem}; no faults assessed")
         summary["problem"] = baseline.problem
@@ -59,6 +61,8 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
 
                 outcome, words = assess(fault, text, passed, run_planted, settings.time_limit)
                 found[str(fault.number)] = outcome
+                for entry in outcome.get("run_again", []):
+                    print(f"{letter} fault {fault.number}: {entry}")
                 print(f"{letter} fault {fault.number}: {words}")
                 if outcome["result"] == "planted wrongly":
                     code = 4

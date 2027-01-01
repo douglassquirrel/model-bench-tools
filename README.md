@@ -316,6 +316,12 @@ match their record, is refused. Raw output goes to `results/LETTER/<time>/` (`ke
 `kept-back-2.txt`, `own-1.txt`, `own-2.txt`), with `summary.json` beside it. Each run makes a new
 folder, and earlier results are never touched. A kept-back test that was proven and did not run, since its file or its class could not be loaded or set up, counts as an error; that needs a proof (`prove`) of the kept-back files as they are now.
 
+A run that does not come to its end (over `TIME_LIMIT`, or with no outcomes recorded) is made once more, its output in
+`…-again.txt`. Where the second try comes to its end the marks are its own, and the first is still told, in `run`, `faults` and
+`prove`: a line such as `A kept-back: run 1 hung (over 60 seconds; see kept-back-1.txt); run once more, it came to its end`,
+and `run_again` in `summary.json` (`faults`: `baseline_run_again`, and `run_again` in each fault). A program that hangs now and
+then is not one that never does.
+
 ### `exam faults TEST-FOLDER LETTER...`
 
 Every letter's `faults/LETTER.json` (the fault-file format above, fitted to that attempt by a
