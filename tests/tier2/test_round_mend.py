@@ -241,7 +241,6 @@ def stopped_in_betas_second_pass(tmp_path, capsys):
     (tmp_path / "stub" / "calls.log").unlink()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_whose_second_pass_will_not_end_can_be_taken_out_and_its_first_stays_unlettered(mending, capsys):
     stopped_in_betas_second_pass(mending, capsys)
     (folder_of(mending) / "round.conf").write_text(ONE_OF_TWO, encoding="utf-8")
@@ -261,7 +260,6 @@ def test_a_model_with_both_its_answers_keeps_its_place(mending, capsys):
     assert os.listdir(mending / "out") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_model_is_not_taken_out_while_its_second_pass_is_on_the_card(mending, capsys):
     stopped_in_betas_second_pass(mending, capsys)
     job = {"id": 9, "who": "model-bench-tools", "name": f"{LABEL} beta.q4", "command": []}
@@ -271,7 +269,6 @@ def test_a_model_is_not_taken_out_while_its_second_pass_is_on_the_card(mending, 
     assert code == 26 and f"\"{LABEL} beta.q4\"" in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_both_of_claudes_jobs_are_asked_after_before_it_is_taken_out(mending_claude, capsys):
     stop = fail_run(mending_claude, "mend-claude-opus-5-5", 6)
     assert run(mending_claude) == 27
@@ -294,7 +291,6 @@ def leave_folders(tmp_path):
 NOT_CARRIED = "Folders, and files whose names begin with a dot, are not carried over, so these are not in the folder: .env, tests/.\n\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_the_second_pass_begins_without_is_said_to_us_and_to_the_model(mending, capsys):
     leave_folders(mending)
     fail_run(mending, "mend-invented/beta", 6)
@@ -310,7 +306,6 @@ def test_what_the_second_pass_begins_without_is_said_to_us_and_to_the_model(mend
     assert option(jobs[f"{LABEL} beta.q4"], "--task") == f"{R}/task-mend.md"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_pass_carried_on_is_asked_the_same_task_with_what_it_lacks(mending, capsys):
     leave_folders(mending)
     stop = fail_run(mending, "mend-invented/alpha", 6)
@@ -321,7 +316,6 @@ def test_a_second_pass_carried_on_is_asked_the_same_task_with_what_it_lacks(mend
     assert option(run_lines(mending)[f"{LABEL} alpha-7b"], "--task") == f"{R}/task-mend-alpha-7b.md"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_note_at_the_head_of_the_review_is_not_sent(mending):
     (folder_of(mending) / "review.md").write_text("<!-- whose review this was: invented -->\n\n" + REVIEW, encoding="utf-8")
     fail_run(mending, "invented/alpha", 6)
@@ -333,7 +327,6 @@ def test_a_note_at_the_head_of_the_review_is_not_sent(mending):
     ("<!-- not closed\n" + REVIEW, "begins with <!--, a note that is never closed"),
     ("<!-- all of it -->\n", "is empty"),
 ], ids=["never closed", "nothing but a note"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_review_that_is_a_note_and_nothing_more_is_refused(mending, capsys, text, problem):
     path = folder_of(mending) / "review.md"
     path.write_text(text, encoding="utf-8")

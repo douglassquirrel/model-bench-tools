@@ -839,8 +839,9 @@ removed once the attempts are lettered. Each model's job is named `round <6 figu
 card. round never prints which model got which letter.
 
 **A model that cannot be run** may be taken out of a round begun in WORK, with its letter (and its `OPTIONS_` line), and the round
-finished with the others; a model may be added with a new letter. Only a model with **no answer at home** may be taken out: one
-that has its answer keeps its place and its letter (exit 30), and one that is put back must have the options it had. Nothing else
+finished with the others; a model may be added with a new letter. Only a model with **no answer at home** may be taken out (with a
+`review.md`, one without **both** its answers: a first answer it has stays in WORK and is not lettered, and that is said): one
+that has its answers keeps its place and its letter (exit 30), and one that is put back must have the options it had. Nothing else
 of the round may change. A model whose job is still on the card, or runs on the server, is not taken out (exit 26). What a model
 that is taken out left on the server, **a finished attempt that was not brought home among it**, is removed with the round's folder
 at the end, and `round` says so.
@@ -858,7 +859,10 @@ LETTERS=K L M N                   # two for each model
 ```
 
 - The second pass begins with the **plain files at the top of the first answer's folder**, as they were set apart to be brought
-  home: no link, no folder inside it and no file whose name begins with a dot. The given files are there as before.
+  home: no link, no folder inside it and no file whose name begins with a dot. The given files are there as before. Where the
+  first answer has such folders or files (Python's and the checkers' caches apart), `round` names them, and the model is told that
+  they are not in its folder (`task-mend-<service>.md` on the server is then what it is asked).
+- A note for whoever writes the review, `<!-- ... -->` at the head of `review.md`, is taken off, as with `task.md`.
 - Its job is `mend <6 figures> <service>` on the card, its log `MODEL@mend/log.jsonl` in WORK. Cut short, it is carried on by the
   next run like the first, which is not run again. With no first answer there is no second.
 - For `claude` it is a second `server-job` and a second run of `claude-relay` on the same log, so **`CLAUDE_BUDGET` is the most

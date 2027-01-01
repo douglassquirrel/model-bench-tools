@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 
-from modelbenchtools import bringhome, letter
+from modelbenchtools import bringhome, letter, talk
 from modelbenchtools.attemptlog import CUT_SHORT, read_events, the_stop, why_ended
 from modelbenchtools.inside import inside
 from modelbenchtools.onlyone import only_one
@@ -51,6 +51,8 @@ _RELAY_LOST_THE_SERVER = 23
 _SECONDS = {"s": 1, "m": 60, "h": 3600}
 # An answer is named for its model, and a model's second with this after it: a service's name cannot hold the @.
 _MEND = "@mend"
+# The Finder writes this into a folder it shows: no model's work.
+_FINDERS = ".DS_Store"
 # What a model is told between the task and the review, in its second pass.
 _BETWEEN = ("\n\n---\n\nThe files in your folder are your first answer to the task above. What follows is a review of this work. Change your "
             "files as the review asks. There is one mend, and no further review.\n\n")
@@ -124,6 +126,11 @@ def _model(answer):
     return answer[:-len(_MEND)] if _is_mend(answer) else answer
 
 
+def _named(names):
+    """Names a model chose, as one line: one that would not print as it is goes in quotes."""
+    return ", ".join(name if name.isprintable() else repr(name) for name in names)
+
+
 def _part(answer):
     """What a second pass adds to the names of Claude's job and of its handover folder."""
     return "-mend" if _is_mend(answer) else ""
@@ -150,6 +157,10 @@ class _Round:
         self.id = self._round_id(now, rand)
         self.remote = f"{self.machine.server_folder}/rounds/{self.id}"
         self.project = posixpath.basename(self.machine.server_folder.rstrip("/"))
+
+    def _of(self, model):
+        """A model's answers: one, or with a review two."""
+        return [model, model + _MEND] if self.settings.mend else [model]
 
     def _check_claudes_limit(self):
         limit = self.settings.limit
@@ -191,7 +202,8 @@ class _Round:
                              "folder, or the one an earlier run of this round used.", 2)
 
     def _review(self):
-        """review.md's text, as bytes; refused where it could not be given to a model."""
+        """review.md's text as it goes to a model, as bytes, a note for its setter at its head taken off as attempt does with a task's; refused where
+        there is nothing it could give."""
         path = os.path.join(self.folder, REVIEW)
 
         def refuse(problem):
@@ -202,17 +214,46 @@ class _Round:
         with open(path, "rb") as handle:
             data = handle.read()
         try:
-            text = data.decode("utf-8")
+            text = talk.task_for_model(data.decode("utf-8"))
         except UnicodeDecodeError:
             refuse("is not UTF-8 text")
+        except talk.NoteNotClosed:
+            refuse("begins with <!--, a note that is never closed")
         if not text.strip():
             refuse("is empty")
-        return data
+        return text.encode()
 
     def answers(self):
         """Every answer the round has: each model's, and with a review its second, straight after it so that the model is loaded once."""
-        passes = ("", _MEND) if self.settings.mend else ("",)
-        return [model + second for model in self.settings.models for second in passes]
+        return [answer for model in self.settings.models for answer in self._of(model)]
+
+    def _left_behind(self, model):
+        """What of the first answer, as it was brought home, attempt does not carry into a second pass: folders, and files whose names begin with a
+        dot. Not the caches that Python and the checkers make, nor the given files, which are there anyway."""
+        folder = os.path.join(self.a.work, model, "attempt")
+        given = set(os.listdir(self.given)) if self.has_given else set()
+        missing = []
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            is_folder = os.path.isdir(os.path.join(folder, name))
+            cache = name == "__pycache__" or (name.startswith(".") and name.endswith("_cache"))
+            if (is_folder or name.startswith(".")) and not cache and name not in given and name != _FINDERS:
+                missing.append(name + "/" if is_folder else name)
+        return missing
+
+    def _mend_task(self, missing=()):
+        """What the second pass is asked, as bytes: the task, our words, what the model's folder lacks, and the review."""
+        with open(os.path.join(self.folder, "task.md"), "rb") as handle:
+            task = handle.read()
+        lacks = (f"Folders, and files whose names begin with a dot, are not carried over, so these are not in the folder: {_named(missing)}.\n\n"
+                 if missing else "")
+        return task + _BETWEEN.encode() + lacks.encode("utf-8", "replace") + self._review()
+
+    def _task_name(self, answer):
+        """The file of the round's folder on the server that holds what this answer is asked."""
+        if not _is_mend(answer):
+            return "task.md"
+        model = _model(answer)
+        return f"task-mend-{model}.md" if self._left_behind(model) else "task-mend.md"
 
     def _as_it_begins(self):
         """What makes an answer: round.conf less what a run may raise, the task and the given files."""
@@ -241,21 +282,22 @@ class _Round:
         except (ValueError, KeyError, TypeError, AttributeError):
             raise RoundError(f"{record} cannot be read: put it back as it was, or begin again with a new --work.", 2) from None
         if differences:
+            who = ("without both its answers at home may be taken out, or one added" if self.settings.mend
+                   else "with no answer at home may be taken out or added")
             raise RoundError(f"this round began otherwise: {'; '.join(differences)}. All its answers must be made alike: put that back as it "
-                             f"was, or begin again with a new --work. ({' and '.join(_MAY_CHANGE)} may change, and a model with no answer "
-                             "at home may be taken out or added.)", 30)
+                             f"was, or begin again with a new --work. ({' and '.join(_MAY_CHANGE)} may change, and a model {who}.)", 30)
 
     def _differences(self, before):
-        """What is not as the round began. What one model's answer is made under does not depend on who else is in the round, so a model with no
-        answer at home may be taken out with its letter, or one added; one taken out and put back must be as it was."""
+        """What is not as the round began. What one model's answer is made under does not depend on who else is in the round, so a model without all its
+        answers at home may be taken out with its letters, or one added; one taken out and put back must be as it was."""
         then, today = before["settings"], self.began["settings"]
         was, now = _letters(then), _letters(today)
         taken_out = dict(before.get("taken_out", {}))
         yield from _other_settings(_of_all(then), _of_all(today))
         for model, mine in was.items():
             if model not in now:
-                if self.ended_at_home(model):
-                    yield f"{model} has its answer at home and is not in MODELS"
+                if all(self.ended_at_home(answer) for answer in self._of(model)):
+                    yield f"{model} has its answer{'s' if self.settings.mend else ''} at home and is not in MODELS"
                 self.removed.append(model)
                 taken_out[model] = _of_one(then, model)
                 continue
@@ -368,7 +410,7 @@ class _Round:
         the first answer's files as they were set apart to be brought home: plain files only, as attempt would follow a link out of the sandbox."""
         r = self.remote
         line = ["python3", "-I", f"{self.machine.server_folder}/current/attempt",
-                "--settings", f"{r}/attempt.conf", "--task", f"{r}/task-mend.md" if _is_mend(answer) else f"{r}/task.md"]
+                "--settings", f"{r}/attempt.conf", "--task", f"{r}/{self._task_name(answer)}"]
         if self.has_given:
             line += ["--given", f"{r}/given"]
         if _is_mend(answer):
@@ -537,18 +579,21 @@ class _Round:
 
     def _say_who_changed(self):
         for model in self.removed:
-            print(f"{model}: taken out of the round; what it left on the server goes with the round's folder", flush=True)
+            kept = (f"its first answer stays in {os.path.join(self.a.work, model)}, not lettered; "
+                    if self.settings.mend and self.ended_at_home(model) else "")
+            print(f"{model}: taken out of the round; {kept}what it left on the server goes with the round's folder", flush=True)
         for model in self.added:
             print(f"{model}: added to the round", flush=True)
 
     def _check_taken_out_are_idle(self):
         """The round's folder is removed at its end: never under a job of a model that is no longer asked about."""
         for model in self.removed:
-            if model != CLAUDE:
-                self._not_on_card(model)
-            elif self._claude_runs(CLAUDE):
-                raise RoundError("claude's job of this round still runs on the server: stop it or keep claude in MODELS, then run round "
-                                 "again.", 26)
+            for answer in self._of(model):
+                if model != CLAUDE:
+                    self._not_on_card(answer)
+                elif self._claude_runs(answer):
+                    raise RoundError("claude's job of this round still runs on the server: stop it or keep claude in MODELS, then run round "
+                                     "again.", 26)
 
     def dry_run(self, services):
         self._say_who_changed()
@@ -608,9 +653,21 @@ class _Round:
         return self._letter(shuffle)
 
     def _begin_from_first(self, answer):
-        """Before a second pass starts or carries on, the first answer's files are set apart again: a run cut half-way through that leaves no half."""
-        if _is_mend(answer):
-            self._set_apart(_model(answer), say=False)
+        """Before a second pass starts or carries on, the first answer's files are set apart again: a run cut half-way through that leaves no half.
+        What the second pass will not be given is said, to us and in what the model is asked."""
+        if not _is_mend(answer):
+            return
+        model = _model(answer)
+        self._set_apart(model, say=False)
+        missing = self._left_behind(model)
+        if not missing:
+            return
+        print(f"{answer}: begins without {_named(missing)}: only the plain files at the top of the first answer are carried over", flush=True)
+        with tempfile.TemporaryDirectory() as scratch:
+            path = os.path.join(scratch, self._task_name(answer))
+            with open(path, "wb") as handle:
+                handle.write(self._mend_task(missing))
+            self._copy("to", "--replace", "put", path, self.remote)
 
     def _card_job(self, answer, line):
         """The card job's exit code. A run ended here is not stopped on the server, so a stop says what takes the job off."""
@@ -651,10 +708,8 @@ class _Round:
             os.makedirs(os.path.join(local, "logs"))
             shutil.copyfile(os.path.join(self.folder, "task.md"), os.path.join(local, "task.md"))
             if self.settings.mend:
-                with open(os.path.join(local, "task.md"), "rb") as handle:
-                    task = handle.read()
                 with open(os.path.join(local, "task-mend.md"), "wb") as handle:
-                    handle.write(task + _BETWEEN.encode() + self._review())
+                    handle.write(self._mend_task())
             given = sorted(os.listdir(self.given)) if self.has_given else []
             if self.has_given:
                 os.makedirs(os.path.join(local, "given"))
