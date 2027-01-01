@@ -2,11 +2,13 @@
 # What the server's attempt would have done, for the stand-ins of server-card and server-job: $@ is an attempt line. It reads its --dir, --log, --model and
 # --resume or --carry-on, copies "$ROUND_STUB/attempts/MODEL/"'s files into --dir (made new unless it carries on), and appends to --log a start (or resume)
 # event and an end event, or the lines of "$ROUND_STUB/run-end-MODEL" in the end's place. With "$ROUND_STUB/run-exit-MODEL" holding a code it writes no end
-# event of its own and exits with that code, as a job cut short.
+# event of its own and exits with that code, as a job cut short. With --start-from, as a second pass: --dir gets that folder's plain files and then
+# "$ROUND_STUB/mends/MODEL/"'s, and run-after-, run-end- and run-exit- are read with "mend-" before MODEL.
 stub=${ROUND_STUB:?ROUND_STUB is not set}
-dir= log= model= resume= carry=
+dir= log= model= resume= carry= start= mend=
 while [ $# -gt 0 ]; do
   case $1 in
+    --start-from) start=$2; mend=mend-; shift 2 ;;
     --dir) dir=$2; shift 2 ;;
     --log) log=$2; shift 2 ;;
     --model) model=$2; shift 2 ;;
@@ -25,10 +27,15 @@ else
   mkdir -p "$dir"
   echo "{\"t\": 0.0, \"event\": \"start\", \"model\": \"$model\"}" >> "$log"
 fi
-cp -R "$stub/attempts/$model/." "$dir/"
+if [ -n "$start" ]; then
+  for file in "$stub/server$start"/*; do [ -f "$file" ] && cp "$file" "$dir/"; done
+  [ -d "$stub/mends/$model" ] && cp -R "$stub/mends/$model/." "$dir/"
+else
+  cp -R "$stub/attempts/$model/." "$dir/"
+fi
 # What the model's own commands left behind, where a test says so: shell lines run in its folder.
-[ -f "$stub/run-after-$model" ] && (cd "$dir" && sh "$stub/run-after-$model")
-[ -f "$stub/run-end-$model" ] && cat "$stub/run-end-$model" >> "$log"
-[ -f "$stub/run-exit-$model" ] && exit "$(cat "$stub/run-exit-$model")"
-[ -f "$stub/run-end-$model" ] || echo '{"t": 60.0, "event": "end", "why": "done", "turn": 2, "minutes": 1.0}' >> "$log"
+[ -f "$stub/run-after-$mend$model" ] && (cd "$dir" && sh "$stub/run-after-$mend$model")
+[ -f "$stub/run-end-$mend$model" ] && cat "$stub/run-end-$mend$model" >> "$log"
+[ -f "$stub/run-exit-$mend$model" ] && exit "$(cat "$stub/run-exit-$mend$model")"
+[ -f "$stub/run-end-$mend$model" ] || echo '{"t": 60.0, "event": "end", "why": "done", "turn": 2, "minutes": 1.0}' >> "$log"
 echo "ended after 2 answers, 1.0 min"
