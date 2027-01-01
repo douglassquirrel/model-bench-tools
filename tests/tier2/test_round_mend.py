@@ -225,3 +225,118 @@ def test_a_model_with_no_answer_is_taken_out_with_its_two_letters(mending):
     (folder_of(mending) / "round.conf").write_text(one, encoding="utf-8")
     assert run(mending) == 0
     assert sorted(os.listdir(mending / "out")) == ["C", "D", "SUMS-C-D.txt"]
+
+
+# --- gardener's reading of the second pass, 1 January 13:15Z ---
+
+ONE_OF_TWO = TWO_EACH.replace("MODELS=alpha-7b beta.q4", "MODELS=alpha-7b").replace("LETTERS=C D E F", "LETTERS=C D").replace(
+    "OPTIONS_beta.q4=--top-k 20\n", "")
+
+
+def stopped_in_betas_second_pass(tmp_path, capsys):
+    stop = fail_run(tmp_path, "mend-invented/beta", 6)
+    assert run(tmp_path) == 27
+    stop.unlink()
+    capsys.readouterr()
+    (tmp_path / "stub" / "calls.log").unlink()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_model_whose_second_pass_will_not_end_can_be_taken_out_and_its_first_stays_unlettered(mending, capsys):
+    stopped_in_betas_second_pass(mending, capsys)
+    (folder_of(mending) / "round.conf").write_text(ONE_OF_TWO, encoding="utf-8")
+    assert run(mending) == 0
+    assert sorted(os.listdir(mending / "out")) == ["C", "D", "SUMS-C-D.txt"]
+    assert (mending / "work" / "beta.q4" / "attempt" / "greet").exists()
+    assert (f"beta.q4: taken out of the round; its first answer stays in {mending / 'work' / 'beta.q4'}, not lettered; what it left on the server "
+            "goes with the round's folder\n") in capsys.readouterr().out
+
+
+def test_a_model_with_both_its_answers_keeps_its_place(mending, capsys):
+    stopped_in_betas_second_pass(mending, capsys)
+    only_beta = TWO_EACH.replace("MODELS=alpha-7b beta.q4", "MODELS=beta.q4").replace("LETTERS=C D E F", "LETTERS=E F")
+    (folder_of(mending) / "round.conf").write_text(only_beta, encoding="utf-8")
+    code, said = refusal(mending, capsys)
+    assert code == 30 and "alpha-7b has its answer" in said
+    assert os.listdir(mending / "out") == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_model_is_not_taken_out_while_its_second_pass_is_on_the_card(mending, capsys):
+    stopped_in_betas_second_pass(mending, capsys)
+    job = {"id": 9, "who": "model-bench-tools", "name": f"{LABEL} beta.q4", "command": []}
+    (mending / "stub" / "status.json").write_text(json.dumps({"reservation": None, "running": job, "waiting": [], "ended": []}), encoding="utf-8")
+    (folder_of(mending) / "round.conf").write_text(ONE_OF_TWO, encoding="utf-8")
+    code, said = refusal(mending, capsys)
+    assert code == 26 and f"\"{LABEL} beta.q4\"" in said
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_both_of_claudes_jobs_are_asked_after_before_it_is_taken_out(mending_claude, capsys):
+    stop = fail_run(mending_claude, "mend-claude-opus-5-5", 6)
+    assert run(mending_claude) == 27
+    stop.unlink()
+    (mending_claude / "stub" / "calls.log").unlink()
+    only_alpha = ROUND.replace("MODELS=alpha-7b beta.q4", "MODELS=alpha-7b").replace("LETTERS=C D", "LETTERS=C D").replace(
+        "OPTIONS_beta.q4=--top-k 20\n", "")
+    (folder_of(mending_claude) / "round.conf").write_text(only_alpha, encoding="utf-8")
+    assert run(mending_claude) == 0
+    assert [call[:5] for call in job_calls(mending_claude)] == [["status", *THE_JOB], ["status", *THE_JOB[:-1], "round-a1b2c3-claude-mend"]]
+
+
+def leave_folders(tmp_path):
+    """alpha's first answer has tests in a folder, a dot file and what Python leaves behind."""
+    (tmp_path / "stub" / "run-after-invented").mkdir()
+    (tmp_path / "stub" / "run-after-invented" / "alpha").write_text(
+        "mkdir -p tests __pycache__ && echo x > tests/test_own.py && echo 1 > .env && echo 2 > __pycache__/a.pyc\n", encoding="utf-8")
+
+
+NOT_CARRIED = "Folders, and files whose names begin with a dot, are not carried over, so these are not in the folder: .env, tests/.\n\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_the_second_pass_begins_without_is_said_to_us_and_to_the_model(mending, capsys):
+    leave_folders(mending)
+    fail_run(mending, "mend-invented/beta", 6)
+    assert run(mending) == 27
+    out = capsys.readouterr().out
+    assert "alpha-7b@mend: begins without .env, tests/: only the plain files at the top of the first answer are carried over\n" in out
+    assert "beta.q4@mend: begins without" not in out
+    sent = mending / "stub" / "server" / R.lstrip("/")
+    assert (sent / "task-mend-alpha-7b.md").read_bytes() == (TASK + BETWEEN + NOT_CARRIED + REVIEW).encode()
+    assert (sent / "task-mend.md").read_bytes() == (TASK + BETWEEN + REVIEW).encode()
+    jobs = run_lines(mending)
+    assert option(jobs[f"{LABEL} alpha-7b"], "--task") == f"{R}/task-mend-alpha-7b.md"
+    assert option(jobs[f"{LABEL} beta.q4"], "--task") == f"{R}/task-mend.md"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_second_pass_carried_on_is_asked_the_same_task_with_what_it_lacks(mending, capsys):
+    leave_folders(mending)
+    stop = fail_run(mending, "mend-invented/alpha", 6)
+    assert run(mending) == 27
+    stop.unlink()
+    (mending / "stub" / "calls.log").unlink()
+    assert run(mending) == 0
+    assert option(run_lines(mending)[f"{LABEL} alpha-7b"], "--task") == f"{R}/task-mend-alpha-7b.md"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_note_at_the_head_of_the_review_is_not_sent(mending):
+    (folder_of(mending) / "review.md").write_text("<!-- whose review this was: invented -->\n\n" + REVIEW, encoding="utf-8")
+    fail_run(mending, "invented/alpha", 6)
+    assert run(mending) == 27
+    assert (mending / "stub" / "server" / R.lstrip("/") / "task-mend.md").read_bytes() == (TASK + BETWEEN + REVIEW).encode()
+
+
+@pytest.mark.parametrize("text, problem", [
+    ("<!-- not closed\n" + REVIEW, "begins with <!--, a note that is never closed"),
+    ("<!-- all of it -->\n", "is empty"),
+], ids=["never closed", "nothing but a note"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_review_that_is_a_note_and_nothing_more_is_refused(mending, capsys, text, problem):
+    path = folder_of(mending) / "review.md"
+    path.write_text(text, encoding="utf-8")
+    code, said = refusal(mending, capsys)
+    assert (code, said) == (2, f"round: {path} {problem}; write the review there as text, or take it away for one pass.\n")
+    assert calls(mending) == []
