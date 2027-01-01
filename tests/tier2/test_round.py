@@ -1344,3 +1344,63 @@ def test_a_model_is_not_taken_out_while_its_job_is_on_the_card(bench, capsys):
     settings(bench, ONE_MODEL)
     assert run(bench) == 26
     assert os.listdir(bench / "out") == []
+
+
+# --- what a cut or the Finder leaves behind (gardener, 1 January, small ones) ---
+
+def half_a_record(bench):
+    (bench / "work").mkdir()
+    (bench / "work" / "round.json.new").write_text('{"id": ', encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_record_left_half_written_by_a_cut_run_does_not_stop_the_round(bench):
+    half_a_record(bench)
+    assert run(bench) == 0
+    assert sorted(os.listdir(bench / "work")) == ["alpha-7b", "beta.q4", "round.json"]
+    assert json.loads((bench / "work" / "round.json").read_text(encoding="utf-8"))["server_folder"] == R
+
+
+def test_half_a_record_beside_other_things_does_not_make_work_this_rounds(bench, capsys):
+    half_a_record(bench)
+    (bench / "work" / "other.txt").write_text("", encoding="utf-8")
+    assert run(bench) == refused(capsys, 2, f"--work {bench / 'work'} holds other things and no "
+                                            "round.json: give a new folder, or the one an earlier "
+                                            "run of this round used.")
+
+
+def finder_looks_into_given(bench, data):
+    (bench / "bench" / "round één" / "given" / ".DS_Store").write_bytes(data)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_finders_own_file_in_given_is_not_sent(bench, capsys):
+    finder_looks_into_given(bench, b"\x00\x00\x00\x01Bud1")
+    fail_run(bench, "invented/alpha", 6)
+    assert run(bench) == 27
+    assert os.listdir(bench / "stub" / "server" / R.lstrip("/") / "given") == ["test_given.py"]
+    assert "sent task.md, 1 given file and attempt.conf" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_does_not_count_the_finders_own_file(bench, capsys):
+    finder_looks_into_given(bench, b"one")
+    assert run(bench, "--dry-run") == 0
+    assert "task.md, 1 given file and attempt.conf" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_finders_own_file_appearing_does_not_change_a_round_that_has_begun(bench, capsys):
+    stopped_at_beta(bench, capsys)
+    finder_looks_into_given(bench, b"one")
+    assert run(bench) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_round_that_recorded_the_finders_own_file_still_goes_on(bench, capsys):
+    stopped_at_beta(bench, capsys)
+    record = bench / "work" / "round.json"
+    began = json.loads(record.read_text(encoding="utf-8"))
+    began["began"]["files"]["given/.DS_Store"] = "0" * 64
+    record.write_text(json.dumps(began), encoding="utf-8")
+    assert run(bench) == 0

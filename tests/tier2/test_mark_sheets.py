@@ -182,3 +182,23 @@ def test_sheets_that_cannot_all_be_written_leave_neither_sheet_nor_key(made, cap
         os.chmod(made / "out", 0o700)
     assert os.listdir(made / "out") == [] and os.listdir(made / "keys") == []
     assert capsys.readouterr().err.startswith("mark: cannot write ")
+
+
+def asked_twice(tmp_path, *askings):
+    """alpha's answers file as a second asking leaves it: a line more for q1, after the first."""
+    write_jsonl(tmp_path / "alpha.jsonl", [*[{"item": "q1", "answer": text, "finish": finish} for text, finish in askings],
+                                           {"item": "q2", "answer": ANSWERS["alpha"]["q2"]}, {"item": "q3", "answer": ANSWERS["alpha"]["q3"]}])
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_asked_again_and_whole_is_not_said_to_be_cut(made, capsys):
+    asked_twice(made, ("fo", "length"), ("4", "stop"))
+    assert sheets(made) == 0
+    assert "was cut" not in capsys.readouterr().out
+    assert lines(made / "out" / "sheet-1.jsonl")[0]["answers"]["A"] == "4"
+
+
+def test_an_answer_cut_at_the_second_asking_is_said_to_be_cut(made, capsys):
+    asked_twice(made, ("4", "stop"), ("fo", "length"))
+    assert sheets(made) == 0
+    assert "the answer of alpha for q1 was cut at its length limit; it is lettered as it is\n" in capsys.readouterr().out
