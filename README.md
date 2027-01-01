@@ -794,7 +794,8 @@ same arguments to carry on:** a model that has ended is skipped, a job cut short
 
 - **ROUND-FOLDER** (read only): `round.conf`, `task.md`, `given/` if files are given (plain files
   only, read-only to the model), and `review.md` for a second pass (below). Only `task.md`, `given/` and the
-  task with the review are sent to virtual Miao; nothing else in the folder is read.
+  task with the review are sent to virtual Miao; nothing else in the folder is read. A `.DS_Store` that the
+  Finder left in `given/` is passed over.
 - **`round.conf`**, KEY=value lines, `#` comments, optional quotes; every key but the options is needed:
 
   ```
@@ -1949,6 +1950,10 @@ server, and a Claude asked what it had said none. It names five plugins built in
   has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
 - 1 January 2027, afternoon. `round`: with `review.md` in the round folder each model has a second pass, from its first answer's files, on the
   task and the review, and both answers are lettered (LETTERS then gives two for each model). No new install on the server.
+- 1 January 2027, afternoon, later (not in the shared checkout yet). Four small mends. `round` passes over a `.DS_Store` in `given/` (before, it was sent
+  to the model as a given file, and one that appeared between two runs gave exit 30), and goes on in a `--work` folder where a cut run left only a
+  half-written `round.json.new`. `mark sheets` says "cut" only where the last line for an answer was cut. `exam faults` says of a fault that hung
+  twice that it is "not counted as caught".
 
 ## Contributing
 

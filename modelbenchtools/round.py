@@ -40,6 +40,8 @@ _SOME_UNUSABLE = 129
 _NO_SUCH_JOB, _JOB_ENDED, _RESTARTED = 242, 124, 243
 # What of round.conf may change between two runs of a round: it changes no answer already made.
 _MAY_CHANGE = ("LIMIT", "CLAUDE_BUDGET")
+# The Finder writes this into a folder it shows: no one's given file and no model's work, so never sent, recorded or named as missing.
+_FINDERS = ".DS_Store"
 # The server-card verbs that touch the queue or a job: with RUN_AS they are run as that account (Request 11).
 _QUEUE_VERBS = ("run", "status")
 # How long round waits for claude-relay to end after Claude's job, before stopping it (seconds).
@@ -51,8 +53,6 @@ _RELAY_LOST_THE_SERVER = 23
 _SECONDS = {"s": 1, "m": 60, "h": 3600}
 # An answer is named for its model, and a model's second with this after it: a service's name cannot hold the @.
 _MEND = "@mend"
-# The Finder writes this into a folder it shows: no model's work.
-_FINDERS = ".DS_Store"
 # What a model is told between the task and the review, in its second pass.
 _BETWEEN = ("\n\n---\n\nThe files in your folder are your first answer to the task above. What follows is a review of this work. Change your "
             "files as the review asks. There is one mend, and no further review.\n\n")
@@ -174,7 +174,7 @@ class _Round:
             raise RoundError(f"no task.md in {self.folder}; write the task to send there.", 2)
         if self.settings.mend:
             self._review()
-        for name in sorted(os.listdir(self.given)) if self.has_given else []:
+        for name in self._given_files():
             if not os.path.isfile(os.path.join(self.given, name)):
                 raise RoundError(f"{self.given} holds {name}, which is not a plain file; give the "
                                  "given files only, no folders.", 2)
@@ -196,8 +196,9 @@ class _Round:
                                  "lettered? Give letters not yet used in OUT.", 3)
         if os.path.lexists(self.sums):
             raise RoundError(f"{self.sums} is there already; already lettered?", 3)
-        if (os.path.isdir(a.work) and os.listdir(a.work)
-                and not os.path.isfile(os.path.join(a.work, "round.json"))):
+        # A run cut as it first wrote its record leaves the half of it, which the next writing replaces.
+        others = set(os.listdir(a.work)) - {"round.json.new"} if os.path.isdir(a.work) else ()
+        if others and not os.path.isfile(os.path.join(a.work, "round.json")):
             raise RoundError(f"--work {a.work} holds other things and no round.json: give a new "
                              "folder, or the one an earlier run of this round used.", 2)
 
@@ -255,10 +256,13 @@ class _Round:
         model = _model(answer)
         return f"task-mend-{model}.md" if self._left_behind(model) else "task-mend.md"
 
+    def _given_files(self):
+        """The names in given/, which are what is checked, recorded and sent."""
+        return sorted(name for name in os.listdir(self.given) if name != _FINDERS) if self.has_given else []
+
     def _as_it_begins(self):
         """What makes an answer: round.conf less what a run may raise, the task and the given files."""
-        given = sorted(os.listdir(self.given)) if self.has_given else []
-        files = {"task.md": os.path.join(self.folder, "task.md"), **{f"given/{name}": os.path.join(self.given, name) for name in given}}
+        files = {"task.md": os.path.join(self.folder, "task.md"), **{f"given/{name}": os.path.join(self.given, name) for name in self._given_files()}}
         if self.settings.mend:
             files[REVIEW] = os.path.join(self.folder, REVIEW)
         sums = {}
@@ -278,7 +282,9 @@ class _Round:
             if before is None:
                 print("note: round.json does not say what this round began with, so a change of settings would not be seen", flush=True)
                 return
-            differences = [*self._differences(before), *_other_files(before["files"], self.began["files"])]
+            # A record made before the Finder's file was passed over may name it.
+            recorded = {name: value for name, value in before["files"].items() if name != f"given/{_FINDERS}"}
+            differences = [*self._differences(before), *_other_files(recorded, self.began["files"])]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise RoundError(f"{record} cannot be read: put it back as it was, or begin again with a new --work.", 2) from None
         if differences:
@@ -597,8 +603,7 @@ class _Round:
 
     def dry_run(self, services):
         self._say_who_changed()
-        given = len(os.listdir(self.given)) if self.has_given else 0
-        print(f"would send {self._sent(given)} to {self.remote}:")
+        print(f"would send {self._sent(len(self._given_files()))} to {self.remote}:")
         print("  " + _quoted(self.put_line()))
         for answer in self.answers():
             model = _model(answer)
@@ -710,7 +715,7 @@ class _Round:
             if self.settings.mend:
                 with open(os.path.join(local, "task-mend.md"), "wb") as handle:
                     handle.write(self._mend_task())
-            given = sorted(os.listdir(self.given)) if self.has_given else []
+            given = self._given_files()
             if self.has_given:
                 os.makedirs(os.path.join(local, "given"))
                 for name in given:

@@ -114,7 +114,6 @@ def test_a_program_that_hangs_once_is_run_again_before_it_counts(set_test, sandb
     assert "A: 1 of 1 plantable faults caught\n" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_fault_that_hangs_twice_is_counted_apart_from_one_not_caught(set_test, sandbox, tmp_path, capsys, hangs_at_once):
     set_setting(set_test, "TIME_LIMIT", "30")
     received(set_test, tmp_path)

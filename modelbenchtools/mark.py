@@ -601,7 +601,9 @@ def _sheets(a, shuffle):
         answers[name] = {}
         for _, line in read_jsonl(path):
             if isinstance(line, dict) and a.id in line:
+                # The last line for an id is the one lettered, so it alone says whether that answer was cut.
                 answers[name][str(line[a.id])] = line.get(a.answer)
+                cut.discard((name, str(line[a.id])))
                 if line.get("finish") == "length":
                     cut.add((name, str(line[a.id])))
     items = dict(_items(a))

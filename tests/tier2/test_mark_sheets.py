@@ -190,7 +190,6 @@ def asked_twice(tmp_path, *askings):
                                            {"item": "q2", "answer": ANSWERS["alpha"]["q2"]}, {"item": "q3", "answer": ANSWERS["alpha"]["q3"]}])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_asked_again_and_whole_is_not_said_to_be_cut(made, capsys):
     asked_twice(made, ("fo", "length"), ("4", "stop"))
     assert sheets(made) == 0

@@ -72,7 +72,7 @@ def _letter(test_folder, letter, faults, settings, now, sandbox):
                         if o["result"] not in ("not plantable", "planted wrongly"))
         caught = sum(1 for o in found.values() if o["result"] == "caught")
         hung = sum(1 for o in found.values() if o["result"] == "hung")
-        said = f"; {hung} hung twice, which says nothing of the tests" if hung else ""
+        said = f"; {hung} hung twice, not counted as caught" if hung else ""
         print(f"{letter}: {caught} of {plantable} plantable faults caught{said}")
         warn_launcher(letter, results)
         summary.update({"passed_baseline": passed, "faults": found, "caught": caught,
