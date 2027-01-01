@@ -20,6 +20,7 @@ from modelbenchtools.headless import (
     plugin_names,
     run_headless,
 )
+from modelbenchtools.onlyone import only_one
 from modelbenchtools.stopping import Stopped
 
 ANSWERED = ("stop", "length")
@@ -261,6 +262,17 @@ def _plan(a):
 
 def _run(a, clock, call_seconds):
     budget, program, work = _plan(a)
+    if a.dry_run or not any(questions for _, questions, _ in work):
+        return _put(a, budget, program, work, clock, call_seconds)
+    os.makedirs(a.out, exist_ok=True)
+    busy = YardstickError(f"another run of yardstick is at work in {a.out}: wait until it ends, or stop it. Nothing was asked.", 32)
+    # Two runs would each write over the other's paid answers. Planned again once it is ours: a run that has just ended may have answered some.
+    with only_one(a.out, busy):
+        return _put(a, *_plan(a), clock, call_seconds)
+
+
+def _put(a, budget, program, work, clock, call_seconds):
+    """Says what is left to ask and, but for a dry run, asks it."""
     total = sum(of for _, _, of in work)
     left = [q for _, questions, _ in work for q in questions]
     if not left:
@@ -279,7 +291,6 @@ def _run(a, clock, call_seconds):
         print("yardstick: dry run: nothing sent or written.")
         return 0
     print(f"yardstick: asking {shown}")
-    os.makedirs(a.out, exist_ok=True)
     counts, failed = {"stop": 0, "length": 0, "error": 0}, []
     # Calls that ended badly one after another; one that reached its cap says nothing about the next.
     in_a_row = 0

@@ -1115,6 +1115,8 @@ Claude, and writes its answers in `lmt-batch`'s answer form, so that `mark sheet
   limit; `error`), `max_tokens`, `usage`, `seconds`, `cost_usd`, `plugins` (those Claude Code named), and `error` when it failed. Lines are
   only ever added, and the last line for an id counts. A file that holds an answer of another model, or of none it names, is refused (exit 4). Run the same command again and it asks only
   the questions that failed or were not reached.
+- **One run at a time for one `--out`:** a second run on the same folder is refused (exit 32) and asks nothing, since each would
+  write over the other's paid answers. Runs with different `--out` folders may go side by side.
 - **Everything is checked first** (every jobs file, every picture, the answers already in FOLDER, the
   program), before any question is sent. `--dry-run` stops there and says what it would do.
 
@@ -1498,6 +1500,7 @@ has passed.
 | 5 | `claude` is not a program that can be run | install Claude Code, or `--claude PROGRAM` |
 | 6 | one or more questions failed (no result, by claude's exit or after 30 minutes, or an error result such as the budget reached); each is written with `finish: error` and what it cost. A result counts whatever claude's exit. At the second failure in a row, the budget reached apart, no more are asked | run the same command again: it asks only those |
 | 31 | a Claude had a tool or an MCP server, or did not say what it had, and was stopped; its answer is not kept, and no more were asked | see whether this Claude Code still takes the limits it is started with |
+| 32 | another run of `yardstick` is at work with this `--out` | wait until it ends, or stop it |
 
 `replay`'s failures are one line on stderr starting `replay:`. Nothing is asked of any maker until every check has passed.
 

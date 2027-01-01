@@ -649,7 +649,6 @@ def test_an_out_that_cannot_be_made_is_one_line(yard, capsys):
 
 # --- one run at a time for one --out (gardener, 1 January, mend 3) ---
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_run_on_the_same_out_is_refused_and_asks_nothing(yard, capsys):
     out = yard / "answers"
     out.mkdir()
@@ -665,7 +664,6 @@ def test_a_second_run_on_the_same_out_is_refused_and_asks_nothing(yard, capsys):
         f"yardstick: another run of yardstick is at work in {out}: wait until it ends, or stop it. Nothing was asked.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_another_run_answered_before_this_one_got_its_turn_is_not_asked_again(yard, monkeypatch):
     real = yardstick.only_one
 

@@ -1,4 +1,4 @@
-"""A folder or a file that one run at a time may work with: for round and claude-relay (PLAN.md, "One relay at a time for Claude's attempt")."""
+"""A folder or a file that one run at a time may work with: for round, replay, yardstick and claude-relay (PLAN.md, "One relay at a time for Claude's attempt")."""
 
 import contextlib
 import fcntl
