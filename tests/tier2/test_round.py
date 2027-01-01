@@ -1273,7 +1273,6 @@ def test_a_work_folder_that_cannot_be_made_is_one_line(bench, capsys):
 
 # --- a model taken out or added between two runs (gardener, 1 January, mend 2) ---
 
-XFAIL = pytest.mark.xfail(strict=True, reason="waiting for the code")
 ONE_MODEL = ROUND.replace("MODELS=alpha-7b beta.q4", "MODELS=alpha-7b").replace("LETTERS=C D", "LETTERS=C").replace("OPTIONS_beta.q4=--top-k 20\n", "")
 
 
@@ -1289,7 +1288,6 @@ def stopped_at_beta(bench, capsys):
     (bench / "stub" / "calls.log").unlink()
 
 
-@XFAIL
 def test_a_model_that_cannot_be_run_is_taken_out_with_its_letter_and_the_round_finished(bench, capsys):
     stopped_at_beta(bench, capsys)
     settings(bench, ONE_MODEL)
@@ -1299,7 +1297,6 @@ def test_a_model_that_cannot_be_run_is_taken_out_with_its_letter_and_the_round_f
     assert ("beta.q4: taken out of the round; what it left on the server goes with the round's folder\n") in capsys.readouterr().out
 
 
-@XFAIL
 def test_a_model_can_be_added_to_a_round_and_keeps_to_it_afterwards(bench, capsys):
     settings(bench, ONE_MODEL)
     stop = fail_run(bench, "invented/alpha", 6)
@@ -1316,7 +1313,6 @@ def test_a_model_can_be_added_to_a_round_and_keeps_to_it_afterwards(bench, capsy
     assert "OPTIONS_beta.q4 was --top-k 20 and is --top-k 40" in capsys.readouterr().err
 
 
-@XFAIL
 def test_a_model_taken_out_comes_back_only_as_it_was(bench, capsys):
     stop = fail_run(bench, "invented/alpha", 6)
     assert run(bench) == 27
@@ -1329,7 +1325,6 @@ def test_a_model_taken_out_comes_back_only_as_it_was(bench, capsys):
     assert "OPTIONS_beta.q4 was --top-k 20 and is --top-k 40" in capsys.readouterr().err
 
 
-@XFAIL
 @pytest.mark.parametrize("old,new,said", [
     ("MODELS=alpha-7b beta.q4\nLETTERS=C D", "MODELS=beta.q4\nLETTERS=D", "alpha-7b has its answer at home and is not in MODELS"),
     ("LETTERS=C D", "LETTERS=E D", "the letter of alpha-7b was C and is E"),
@@ -1342,7 +1337,6 @@ def test_a_model_with_an_answer_keeps_its_place_and_letter(bench, capsys, old, n
     assert os.listdir(bench / "out") == []
 
 
-@XFAIL
 def test_a_model_is_not_taken_out_while_its_job_is_on_the_card(bench, capsys):
     stopped_at_beta(bench, capsys)
     job = {"id": 9, "who": "model-bench-tools", "name": "round a1b2c3 beta.q4", "command": []}

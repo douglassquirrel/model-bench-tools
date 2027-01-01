@@ -93,6 +93,20 @@ def _other_files(before, now):
             yield f"{name} is gone" if name not in now else f"{name} is new" if name not in before else f"{name} is not as it was"
 
 
+def _of_all(settings):
+    """The settings every model's answer is made under: not who is in the round, nor what is one model's own."""
+    return {key: value for key, value in settings.items() if key not in ("MODELS", "LETTERS") and not key.startswith(("OPTIONS_", "CLAUDE_"))}
+
+
+def _of_one(settings, model):
+    keys = [f"OPTIONS_{model}", *(("CLAUDE_MODEL", "CLAUDE_EFFORT") if model == CLAUDE else ())]
+    return {key: settings[key] for key in keys if key in settings}
+
+
+def _letters(settings):
+    return dict(zip(settings["MODELS"].split(), settings["LETTERS"].split()))
+
+
 class _Round:
     """One round: its settings, its folders, and the server-tools command lines for it."""
 
@@ -108,6 +122,8 @@ class _Round:
         self.sums = os.path.join(a.out, f"SUMS-{'-'.join(self.settings.letters)}.txt")
         self._check_folders()
         self.began = self._as_it_begins()
+        # The models this run's round.conf has lost and gained since the round's record, which then has to be written again.
+        self.removed, self.added = [], []
         self._check_as_begun()
         self.id = self._round_id(now, rand)
         self.remote = f"{self.machine.server_folder}/rounds/{self.id}"
@@ -171,12 +187,37 @@ class _Round:
             if before is None:
                 print("note: round.json does not say what this round began with, so a change of settings would not be seen", flush=True)
                 return
-            differences = [*_other_settings(before["settings"], self.began["settings"]), *_other_files(before["files"], self.began["files"])]
+            differences = [*self._differences(before), *_other_files(before["files"], self.began["files"])]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise RoundError(f"{record} cannot be read: put it back as it was, or begin again with a new --work.", 2) from None
         if differences:
             raise RoundError(f"this round began otherwise: {'; '.join(differences)}. All its answers must be made alike: put that back as it "
-                             f"was, or begin again with a new --work. ({' and '.join(_MAY_CHANGE)} may change.)", 30)
+                             f"was, or begin again with a new --work. ({' and '.join(_MAY_CHANGE)} may change, and a model with no answer "
+                             "at home may be taken out or added.)", 30)
+
+    def _differences(self, before):
+        """What is not as the round began. What one model's answer is made under does not depend on who else is in the round, so a model with no
+        answer at home may be taken out with its letter, or one added; one taken out and put back must be as it was."""
+        then, today = before["settings"], self.began["settings"]
+        was, now = _letters(then), _letters(today)
+        taken_out = dict(before.get("taken_out", {}))
+        yield from _other_settings(_of_all(then), _of_all(today))
+        for model, mine in was.items():
+            if model not in now:
+                if self.ended_at_home(model):
+                    yield f"{model} has its answer at home and is not in MODELS"
+                self.removed.append(model)
+                taken_out[model] = _of_one(then, model)
+                continue
+            if now[model] != mine:
+                yield f"the letter of {model} was {mine} and is {now[model]}"
+            yield from _other_settings(_of_one(then, model), _of_one(today, model))
+        for model in now:
+            if model not in was:
+                self.added.append(model)
+                if model in taken_out:
+                    yield from _other_settings(taken_out.pop(model), _of_one(today, model))
+        self.began = {**self.began, "taken_out": taken_out}
 
     def _round_id(self, now, rand):
         record = os.path.join(self.a.work, "round.json")
@@ -437,7 +478,23 @@ class _Round:
                              "again: it carries on if the attempt is still on the server, and else runs it anew.", 27)
         return why is not None
 
+    def _say_who_changed(self):
+        for model in self.removed:
+            print(f"{model}: taken out of the round; what it left on the server goes with the round's folder", flush=True)
+        for model in self.added:
+            print(f"{model}: added to the round", flush=True)
+
+    def _check_taken_out_are_idle(self):
+        """The round's folder is removed at its end: never under a job of a model that is no longer asked about."""
+        for model in self.removed:
+            if model != CLAUDE:
+                self._not_on_card(model)
+            elif self._claude_runs():
+                raise RoundError("claude's job of this round still runs on the server: stop it or keep claude in MODELS, then run round "
+                                 "again.", 26)
+
     def dry_run(self, services):
+        self._say_who_changed()
         given = len(os.listdir(self.given)) if self.has_given else 0
         parts = (f"task.md, {given} given file{'' if given == 1 else 's'} and attempt.conf"
                  if given else "task.md and attempt.conf")
@@ -462,6 +519,8 @@ class _Round:
     def run(self, services, shuffle):
         """Each model not yet home run on the card (or carried on, or fetched), then the
         lettering, then the round's folder on the server removed."""
+        self._check_taken_out_are_idle()
+        self._say_who_changed()
         self._send_once()
         for model in self.settings.models:
             home = os.path.join(self.a.work, model)
@@ -519,8 +578,9 @@ class _Round:
     def _send_once(self):
         """The task, the given files and attempt.conf put in the round's folder on the server,
         the first time only; round.json at home records it."""
-        record = os.path.join(self.a.work, "round.json")
-        if os.path.isfile(record):
+        if os.path.isfile(os.path.join(self.a.work, "round.json")):
+            if self.removed or self.added:
+                self._write_record()
             return
         with tempfile.TemporaryDirectory() as scratch:
             local = os.path.join(scratch, self.id)
@@ -538,15 +598,19 @@ class _Round:
                              f"PYTHON_SAID={m.python_said}\n")
             self._copy("to", "put", local, f"{m.server_folder}/rounds")
         os.makedirs(self.a.work, exist_ok=True)
+        self._write_record()
+        parts = (f"task.md, {len(given)} given file{'' if len(given) == 1 else 's'} and "
+                 "attempt.conf" if given else "task.md and attempt.conf")
+        print(f"sent {parts} to {self.remote}", flush=True)
+
+    def _write_record(self):
+        record = os.path.join(self.a.work, "round.json")
         with open(record + ".new", "w", encoding="utf-8") as handle:
             json.dump({"id": self.id, "server_folder": self.remote, "began": self.began}, handle)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(record + ".new", record)
-        parts = (f"task.md, {len(given)} given file{'' if len(given) == 1 else 's'} and "
-                 "attempt.conf" if given else "task.md and attempt.conf")
-        print(f"sent {parts} to {self.remote}", flush=True)
 
     def _not_on_card(self, model):
         code, out = self._call("server-card", "status", "--json", capture=True)

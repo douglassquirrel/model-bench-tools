@@ -838,6 +838,13 @@ The round's folder on virtual Miao is `SERVER_FOLDER/rounds/ID` (ID: the time an
 removed once the attempts are lettered. Each model's job is named `round <6 figures> <service>` on the
 card. round never prints which model got which letter.
 
+**A model that cannot be run** may be taken out of a round begun in WORK, with its letter (and its `OPTIONS_` line), and the round
+finished with the others; a model may be added with a new letter. Only a model with **no answer at home** may be taken out: one
+that has its answer keeps its place and its letter (exit 30), and one that is put back must have the options it had. Nothing else
+of the round may change. A model whose job is still on the card, or runs on the server, is not taken out (exit 26). What a model
+that is taken out left on the server, **a finished attempt that was not brought home among it**, is removed with the round's folder
+at the end, and `round` says so.
+
 **Claude as one more model** (the reference): put `claude` in MODELS, with a letter as for the others,
 and three more keys:
 
@@ -1464,7 +1471,7 @@ again with the same arguments: it carries on from where it got.
 | 27 | a model's job did not end its attempt: the card could not start its service, the job was taken off with `card stop`, attempt failed, the card's `LIMIT` was reached, the connection was lost, or the log came home without its end; or Claude's job could not be looked for, started or waited for to its end | read the messages above; run again to carry on |
 | 28 | `letter` refused the attempts (an attempt lacks a file in `FILES`); nothing lettered, every attempt kept in WORK | see open question 24: letter by hand, or change `FILES` |
 | 29 | `claude-relay` cannot answer Claude's attempt: refused before anything was started, or ended while the job runs | mend what the message says (often the key: run round through its secret set); run again: it goes on with the same job |
-| 30 | the round in WORK began with other settings, another task or other given files (only `LIMIT` and `CLAUDE_BUDGET` may change) | put it back as it was, or begin again with a new `--work` |
+| 30 | the round in WORK began with other settings, another task or other given files (only `LIMIT` and `CLAUDE_BUDGET` may change, and a model with no answer at home may be taken out or added) | put it back as it was, or begin again with a new `--work` |
 | 32 | another run of round is at work in WORK | wait until it ends, or stop it |
 | 129, 130, 143 | asked to end during Claude's attempt (its terminal closed, Ctrl-C, a TERM): the relay is ended too | run again: it goes on with the same job |
 
