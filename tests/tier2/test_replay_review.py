@@ -134,7 +134,6 @@ def test_a_review_that_cannot_be_sent_is_refused_before_anything_is_asked(bench,
     _check_refused(bench, capsys, make, problem)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("text", [
     "Put the count right.\n<!-- a note for ourselves -->\n",
     "<!-- the head note -->\nPut the count right. <!-- and this one, never closed\n",

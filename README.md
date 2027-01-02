@@ -1287,8 +1287,8 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
 - **A written review, then one mend.** A task with `review.md` gets exactly one more pass from each maker, whatever `MENDS` says, also when the
   first answer passes; a task without one is mended as above. The maker is sent, in that file under `WORK/faults/`: a fixed line ("You have
   answered this task once. This is your one mend: ..."), `# Review`, the review, and then the faults file if a given test fails, or why the first
-  answer could not be used. `mend.md` is not sent. A `<!-- ... -->` note at the head of the review is not sent, and a review that is empty or
-  names a kept-back test is refused before anything is asked. Its words are part of the task: one added, changed or taken away stops a replay
+  answer could not be used. `mend.md` is not sent. A `<!-- ... -->` note at the head of the review is not sent; a review that is empty, names
+  a kept-back test or holds `<!--` anywhere further down is refused before anything is asked. Its words are part of the task: one added, changed or taken away stops a replay
   that has begun (exit 28). **Whoever writes a review has to keep out of it what a maker must not know:** `replay` can only look for the
   kept-back tests' names. Both answers are marked and kept; `replay table` gives its result by the answer after the review, and shows both.
   `replay diffs` writes the last one only; the first is in `WORK/arrived/`.

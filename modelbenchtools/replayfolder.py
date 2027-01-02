@@ -137,6 +137,9 @@ def _review(folder, task):
         text = talk.task_for_model(_text(path))
     except talk.NoteNotClosed:
         raise ExamError(f"{path} begins with <!--, a note that is never closed: close it with -->, or take it out.", 2) from None
+    if "<!--" in text:
+        raise ExamError(f"{path} holds <!-- further down, which the makers would be sent: only a note at its very head is taken off. Take it "
+                        "out.", 2)
     return _checked(path, text.strip(), [task])
 
 
