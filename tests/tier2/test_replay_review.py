@@ -219,6 +219,7 @@ STEPS = [
 ]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_table_tells_the_answer_as_first_given_and_after_review(tmp_path, capsys):
     work = reviewed_work(tmp_path / "work", STEPS)
     arrives(work, "jam-jars", "B")
@@ -227,7 +228,7 @@ def test_the_table_tells_the_answer_as_first_given_and_after_review(tmp_path, ca
     assert """\
 When the given tests passed, with nothing else broken:
           flash         small
-jam-jars  after 1 mend  not done
+jam-jars  first answer  first answer
 jam-lids  first answer  not done
 
 """ in out
@@ -242,6 +243,7 @@ jam-lids  first answer  not done
     assert said["totals"]["flash"]["tasks in which every kept-back test passes"] == 2
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_the_review_broke_is_not_passed_by_the_end_but_was_at_first(tmp_path, capsys):
     work = reviewed_work(tmp_path / "work", [
         asked("flash", 0, "jam-jars"), mark("flash", 0, "jam-jars", True), asked("flash", 1, "jam-jars", letter="B"),
@@ -249,7 +251,7 @@ def test_an_answer_the_review_broke_is_not_passed_by_the_end_but_was_at_first(tm
         asked("small", 0, "jam-jars", letter="D"), mark("small", 0, "jam-jars", False, letter="D"),
         asked("small", 1, "jam-jars", letter="E"), mark("small", 1, "jam-jars", True, letter="E")])
     said = as_json(work, capsys)
-    assert (said["tasks"]["jam-jars"]["flash"]["result"], said["tasks"]["jam-jars"]["small"]["result"]) == ("not", "after 1 mend")
+    assert (said["tasks"]["jam-jars"]["flash"]["result"], said["tasks"]["jam-jars"]["small"]["result"]) == ("first answer", "after 1 mend")
     difference = said["differences"][0]
     assert difference["at the first answer"] == {"both": 0, "only flash": 1, "only small": 0, "neither": 0}
     assert difference["by the end"] == {"both": 0, "only flash": 0, "only small": 1, "neither": 0}
@@ -267,3 +269,56 @@ def test_without_a_review_the_table_says_nothing_of_one(tmp_path, capsys):
     assert table(work) == 0
     assert "review" not in capsys.readouterr().out
     assert "reviewed" not in as_json(work, capsys)
+
+
+waiting_for_the_table = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@waiting_for_the_table
+def test_the_table_says_when_the_given_tests_first_passed_whether_a_review_came_after_or_not(tmp_path, capsys):
+    tasks = ("at-once", "by-the-review", "never")
+    found = []
+    for maker, letters in (("flash", "AB"), ("small", "DE")):
+        for task, first, after in (("at-once", True, True), ("by-the-review", False, True), ("never", False, False)):
+            found += [asked(maker, 0, task, letter=letters[0]), mark(maker, 0, task, first, letter=letters[0]),
+                      asked(maker, 1, task, letter=letters[1]), mark(maker, 1, task, after, letter=letters[1])]
+    work = make_work(tmp_path / "work", found, tasks=tasks)
+    began = json.loads((work / "replay.json").read_text(encoding="utf-8"))
+    began["tasks"] = {task: {"review": "a sum"} for task in tasks}
+    write(work, {"replay.json": json.dumps(began)})
+    assert table(work) == 0
+    out = capsys.readouterr().out
+    assert ("When the given tests passed, with nothing else broken:\n"
+            "               flash         small\n"
+            "at-once        first answer  first answer\n"
+            "by-the-review  after 1 mend  after 1 mend\n"
+            "never          not           not\n") in out
+    assert "by the end both 2, only flash 0, only small 0, neither 1; at the first answer both 1, only flash 0, only small 0, neither 2\n" in out
+    said = as_json(work, capsys)
+    assert said["totals"]["flash"]["results"] == {"first answer": 1, "after 1 mend": 1, "after 2 mends": 0, "not": 1, "unsteady": 0,
+                                                  "not done": 0}
+
+
+def _how_the_coder_was_asked(tmp_path, capsys, settings=None, **kept):
+    work = make_work(tmp_path / "work", [asked("flash", 0, "jam-jars", **kept), mark("flash", 0, "jam-jars", True)])
+    began = json.loads((work / "replay.json").read_text(encoding="utf-8"))
+    began["settings"].update({"KIND_flash": "coder", "KIND_small": "claude", **(settings or {})})
+    write(work, {"replay.json": json.dumps(began)})
+    assert table(work) == 0
+    out = capsys.readouterr().out
+    line = out.split("How the coders were asked:\nflash: one answer after another\n")[1].split("\n")[0]
+    return line, as_json(work, capsys)["thinking"]["flash"]
+
+
+@pytest.mark.parametrize("settings, kept, said, think", [
+    pytest.param({}, {"sampling": {"seed": 57, "reasoning_effort": "high"}, "think": False}, "sent reasoning_effort=high",
+                 "reasoning_effort=high", marks=waiting_for_the_table),
+    pytest.param({}, {"sampling": {"reasoning_effort": "low"}, "think": True}, "with thinking, sent reasoning_effort=low",
+                 "on, reasoning_effort=low", marks=waiting_for_the_table),
+    pytest.param({}, {"sampling": {"seed": 57}, "think": True}, "with thinking", "on", marks=waiting_for_the_table),
+    ({}, {"sampling": {"seed": 57}, "think": False}, "without thinking", "off"),
+    ({"THINK_flash": "on"}, {}, "with thinking", "on"),
+    pytest.param({}, {}, "thinking not known", "not known", marks=waiting_for_the_table),
+])
+def test_the_table_says_what_was_sent_of_a_coders_thinking_and_not_known_where_nothing_does(tmp_path, capsys, settings, kept, said, think):
+    assert _how_the_coder_was_asked(tmp_path, capsys, settings, **kept) == (f"flash: {said}", think)
