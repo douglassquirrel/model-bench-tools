@@ -28,7 +28,6 @@ REVIEW = f"<!-- for whoever set the review -->\n\n{WORDS}\n"
 LINE = ("You have answered this task once. This is your one mend: there is no further review. Change your files as the review below "
         "asks, and put right anything listed after it.")
 SENT = f"{LINE}\n\n# Review\n\n{WORDS}\n"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -46,7 +45,6 @@ def stdin(bench, number):
     return (bench.stub / f"stdin-{number}.txt").read_text(encoding="utf-8")
 
 
-@waiting
 def test_a_review_goes_back_with_the_first_answer_though_that_passed(bench, capsys):
     write_conf(bench.folder, MENDS="1")
     reviewed(bench)
@@ -63,7 +61,6 @@ def test_a_review_goes_back_with_the_first_answer_though_that_passed(bench, caps
     assert "small jam-jars, mend 1: marked: it passes\n" in out
 
 
-@waiting
 def test_failing_shown_tests_go_with_the_review_and_no_other_mend_follows(bench, capsys):
     write_conf(bench.folder, MENDS="2")
     reviewed(bench)
@@ -77,7 +74,6 @@ def test_failing_shown_tests_go_with_the_review_and_no_other_mend_follows(bench,
     assert "small jam-jars, mend 1: marked: it has faults\n" in out
 
 
-@waiting
 def test_a_coder_is_mended_by_lmt_code_with_the_review(bench):
     write_conf(bench.folder, MENDS="1")
     reviewed(bench)
@@ -90,7 +86,6 @@ def test_a_coder_is_mended_by_lmt_code_with_the_review(bench):
     assert faults(bench, "flash", 1) == SENT
 
 
-@waiting
 def test_with_no_mends_only_a_task_with_a_review_gets_one(bench):
     write_conf(bench.folder, MENDS="0")
     reviewed(bench)
@@ -101,7 +96,6 @@ def test_with_no_mends_only_a_task_with_a_review_gets_one(bench):
     assert [(number, task) for _maker, number, do, task in done(bench) if do == "ask"] == [(0, "jam-jars"), (0, "jam-lids"), (1, "jam-jars")]
 
 
-@waiting
 def test_a_task_without_a_review_is_mended_as_before_beside_one_with(bench):
     write_conf(bench.folder, MENDS="1")
     reviewed(bench)
@@ -112,7 +106,6 @@ def test_a_task_without_a_review_is_mended_as_before_beside_one_with(bench):
     assert faults(bench, "small", 1, "jam-lids") == MEND + FAULTS
 
 
-@waiting
 def test_an_answer_that_cannot_be_used_still_has_its_one_mend_and_is_told_why(bench):
     write_conf(bench.folder, MENDS="1")
     reviewed(bench)
@@ -127,7 +120,6 @@ def _folder_instead(path):
     path.mkdir()
 
 
-@waiting
 @pytest.mark.parametrize("make, problem", [
     (lambda path: path.write_text("", encoding="utf-8"), " is empty."),
     (lambda path: path.write_text("<!-- only a note -->\n", encoding="utf-8"), " is empty."),
@@ -146,7 +138,6 @@ def test_a_review_that_cannot_be_sent_is_refused_before_anything_is_asked(bench,
     assert (claude_runs(bench), coder_runs(bench)) == (0, 0)
 
 
-@waiting
 @pytest.mark.parametrize("before, after", [(None, REVIEW), (REVIEW, "Something else.\n"), (REVIEW, None)])
 def test_a_review_added_changed_or_taken_away_stops_a_replay_that_has_begun(bench, capsys, before, after):
     write_conf(bench.folder, MENDS="1")
@@ -165,7 +156,6 @@ def test_a_review_added_changed_or_taken_away_stops_a_replay_that_has_begun(benc
     assert "the task jam-jars is not as it was" in capsys.readouterr().err
 
 
-@waiting
 def test_the_review_is_not_copied_where_the_marking_is_made(bench):
     write_conf(bench.folder, MENDS="1")
     reviewed(bench)
@@ -176,7 +166,6 @@ def test_the_review_is_not_copied_where_the_marking_is_made(bench):
     assert not list((bench.work / "marking").rglob("review.md"))
 
 
-@waiting
 def test_a_review_mend_that_was_not_done_is_asked_again_and_the_first_answer_is_not(bench):
     write_conf(bench.folder, MENDS="1")
     reviewed(bench)
@@ -190,7 +179,6 @@ def test_a_review_mend_that_was_not_done_is_asked_again_and_the_first_answer_is_
     assert stdin(bench, 3) == FIRST_QUESTION + "\n" + SENT
 
 
-@waiting
 def test_the_dry_run_says_which_tasks_have_a_review(bench, capsys):
     write_conf(bench.folder, MENDS="0")
     reviewed(bench)
@@ -218,7 +206,6 @@ STEPS = [
 ]
 
 
-@waiting
 def test_the_table_tells_the_answer_as_first_given_and_after_review(tmp_path, capsys):
     work = reviewed_work(tmp_path / "work", STEPS)
     arrives(work, "jam-jars", "B")
@@ -235,13 +222,13 @@ jam-lids  first answer  not done
     assert ("Tasks with a review, each answer as first given -> after the review:\n"
             f"          {'flash'.ljust(len(flash_cell))}  small\n"
             f"jam-jars  {flash_cell}  passes, kept-back 0 of 2 -> -\n") in out
+    assert "tasks in which every kept-back test passes as first given, of those reviewed  0" in out
     said = as_json(work, capsys)
     assert said["reviewed"] == ["jam-jars"]
     assert said["totals"]["flash"]["tasks in which every kept-back test passes as first given, of those reviewed"] == 0
     assert said["totals"]["flash"]["tasks in which every kept-back test passes"] == 2
 
 
-@waiting
 def test_an_answer_the_review_broke_is_not_passed_by_the_end_but_was_at_first(tmp_path, capsys):
     work = reviewed_work(tmp_path / "work", [
         asked("flash", 0, "jam-jars"), mark("flash", 0, "jam-jars", True), asked("flash", 1, "jam-jars", letter="B"),

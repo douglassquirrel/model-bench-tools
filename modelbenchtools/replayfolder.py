@@ -11,6 +11,7 @@ import stat
 import sys
 from dataclasses import dataclass
 
+from modelbenchtools import talk
 from modelbenchtools.errors import ExamError
 from modelbenchtools.replayconf import CLAUDE, CODER, Conf, Maker, read_conf
 from modelbenchtools.settings import _is_inside
@@ -20,12 +21,13 @@ from modelbenchtools.taskmark import find_proof
 # The forms lmt-code can ask a coder for; the first is its own way.
 MARKS, BLOCKS = "marks", "blocks"
 CODER_FORMAT = "coder-format"
+REVIEW = "review.md"
 
 
 @dataclass
 class PastTask:
     """text: the task's own words. shown: the other files a maker is shown, by their paths in the tree. coder_format: marks or blocks, the form a
-    coder is asked for an answer in."""
+    coder is asked for an answer in. review: what is sent with the task's one mend, empty if it has none."""
 
     name: str
     task: Task
@@ -33,6 +35,11 @@ class PastTask:
     shown: list[str]
     coder_format: str
     sums: dict[str, str]
+    review: str = ""
+
+    def mends(self, asked_for):
+        """How many mends this task has at most, of a replay whose MENDS is asked_for: one with a review has that one and no other."""
+        return 1 if self.review else asked_for
 
 
 @dataclass
@@ -106,12 +113,31 @@ def _check_tree(task):
 def _sent_text(path, tasks):
     """A text that makers are sent: not empty, and naming no kept-back test of these tasks."""
     text = _text(path)
+    return _checked(path, text, tasks)
+
+
+def _checked(path, text, tasks):
+    """text, found at path, which makers are to be sent."""
     if not text.strip():
         raise ExamError(f"{path} is empty.", 2)
     for word in sorted({word for task in tasks for word in _kept_back_words(task)}):
         if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text):
             raise ExamError(f"{path} names a kept-back test ({word}), and makers are sent it: take that out.", 2)
     return text
+
+
+def _review(folder, task):
+    """The words of the task's review.md as a maker is sent them, a note for its setter at their head taken off; empty if there is none."""
+    path = os.path.join(folder, REVIEW)
+    if not os.path.lexists(path):
+        return ""
+    if not os.path.isfile(path):
+        raise ExamError(f"{path} is not a plain file.", 2)
+    try:
+        text = talk.task_for_model(_text(path))
+    except talk.NoteNotClosed:
+        raise ExamError(f"{path} begins with <!--, a note that is never closed: close it with -->, or take it out.", 2) from None
+    return _checked(path, text.strip(), [task])
 
 
 def _is_plain_file(tree, name):
@@ -211,8 +237,11 @@ def _past_task(folder, name):
     path = os.path.join(folder, "shown")
     listed = _text(path)
     coder_format = _coder_format(folder)
-    return PastTask(name, task, text, _shown(path, listed, task), coder_format,
-                    {"task": task_sum(task), "text": _sum(text), "shown": _sum(listed), "coder_format": coder_format})
+    review = _review(folder, task)
+    sums = {"task": task_sum(task), "text": _sum(text), "shown": _sum(listed), "coder_format": coder_format}
+    if review:
+        sums["review"] = _sum(review)
+    return PastTask(name, task, text, _shown(path, listed, task), coder_format, sums, review)
 
 
 def _check_for_a_coder(past, coder):

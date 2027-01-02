@@ -1200,6 +1200,7 @@ FOLDER/
     task.md         the task, as every maker is given it
     shown           the other files a maker is shown, a path in the tree a line
     coder-format    may be left out: the form a coder is asked to answer in, marks (as if left out) or blocks
+    review.md       may be left out: a review of the change, written beforehand, for one mend of every maker's answer
 ```
 
 `replay.conf` is KEY=value lines, read and never run:
@@ -1283,6 +1284,14 @@ A key that is missing, unknown, given twice or of a kind no maker is, is refused
   - A Claude is a fresh one, in a fresh copy that holds its own last answer, and is sent the first question again, then that file.
   - A coder is asked by `lmt-code mend`. From an answer `lmt-code` could not use, or one that does not parse, it cannot mend: then the coder goes
     on from its answer before that, or from the module as it was in the tree, and is told so. That uses up a turn, as for any maker.
+- **A written review, then one mend.** A task with `review.md` gets exactly one more pass from each maker, whatever `MENDS` says, also when the
+  first answer passes; a task without one is mended as above. The maker is sent, in that file under `WORK/faults/`: a fixed line ("You have
+  answered this task once. This is your one mend: ..."), `# Review`, the review, and then the faults file if a given test fails, or why the first
+  answer could not be used. `mend.md` is not sent. A `<!-- ... -->` note at the head of the review is not sent, and a review that is empty or
+  names a kept-back test is refused before anything is asked. Its words are part of the task: one added, changed or taken away stops a replay
+  that has begun (exit 28). **Whoever writes a review has to keep out of it what a maker must not know:** `replay` can only look for the
+  kept-back tests' names. Both answers are marked and kept; `replay table` gives its result by the answer after the review, and shows both.
+  `replay diffs` writes the last one only; the first is in `WORK/arrived/`.
 - **Not done is not wrong.** A Claude's call that ends in an error, gives no result in 30 minutes, reaches its cap or is cut, and a coder's job that never ran, was
   stopped at its limit or lost its connection, is held against no maker: it is said, and asked again
   when the same command is run again. What is done is never asked again. After two bad ends in a row it stops. A marking that did not come home
@@ -1950,6 +1959,9 @@ server, and a Claude asked what it had said none. It names five plugins built in
   has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
 - 1 January 2027, afternoon. `round`: with `review.md` in the round folder each model has a second pass, from its first answer's files, on the
   task and the review, and both answers are lettered (LETTERS then gives two for each model). No new install on the server.
+- 2 January 2027. `replay`: a task may have a `review.md`. Each maker then has exactly one mend with it, whether its answer passes or not
+  ("A written review, then one mend"); `replay table` shows the answer as first given and after the review. A replay without one is as before. No
+  new install on the server.
 - 1 January 2027, afternoon, later (not in the shared checkout yet). Four small mends. `round` passes over a `.DS_Store` in `given/` (before, it was sent
   to the model as a given file, and one that appeared between two runs gave exit 30), and goes on in a `--work` folder where a cut run left only a
   half-written `round.json.new`. `mark sheets` says "cut" only where the last line for an answer was cut. `exam faults` says of a fault that hung

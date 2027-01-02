@@ -23,9 +23,9 @@ from modelbenchtools.replayfolder import (
     read_replay,
 )
 from modelbenchtools.replaymoney import Money, card_seconds
-from modelbenchtools.replayrun import CALL_SECONDS, only_run, run
+from modelbenchtools.replayrun import CALL_SECONDS, only_run, run, steps_of
 from modelbenchtools.replayserver import check_server, releases
-from modelbenchtools.replaysteps import BEGAN, LOCK, Record, begin, check_same, has_begun, in_order
+from modelbenchtools.replaysteps import BEGAN, LOCK, Record, begin, check_same, has_begun
 from modelbenchtools.replaytable import table
 from modelbenchtools.replaytask import make_tasks
 from modelbenchtools.stopping import Stopped, stoppable
@@ -109,7 +109,7 @@ def _described(maker):
 
 def _say_done(replay, work):
     names = [maker.name for maker in replay.makers]
-    steps = in_order(names, replay.conf.mends, [past.name for past in replay.tasks])
+    steps = steps_of(replay, names)
     done = Record(work).done
     counts = Counter(step.maker for step in steps if step in done)
     if counts:
@@ -137,8 +137,12 @@ def _say_what_there_is(replay, found, work):
           + ", ".join(past.name for past in tasks))
     print(f"{_count(len(makers), 'maker')}{', one after the other' if len(makers) > 1 else ''}: "
           + ", ".join(_described(maker) for maker in makers))
-    each = (conf.mends + 1) * len(tasks)
+    each = sum(past.mends(conf.mends) + 1 for past in tasks)
     mends = f"at most {_count(conf.mends, 'mend')}" if conf.mends else "no mends"
+    reviewed = [past.name for past in tasks if past.review]
+    if reviewed:
+        print(f"with a review: {', '.join(reviewed)} (one mend each, whether its tests pass or not, and no other)")
+        mends += "" if conf.mends else " but that"
     print(f"{mends}: at most {_count(each * len(makers), 'answer')}, each marked on the server")
     claudes = [maker for maker in makers if maker.kind == CLAUDE]
     if claudes:
@@ -160,7 +164,7 @@ def _show(what, line):
 
 def _show_maker(answers):
     """Each command for this maker's first answer to the task, and for its first mend."""
-    coder, mends = answers.maker.kind == CODER, answers.conf.mends
+    coder, mends = answers.maker.kind == CODER, answers.past.mends(answers.conf.mends)
     has_own = os.path.isfile(os.path.join(answers.past.task.tree, "CLAUDE.md"))
     own = OWN_CLAUDE_MD if has_own else ""
     print(f"{answers.maker.name}:")
@@ -180,7 +184,7 @@ def _dry_run(replay, found, work, machine):
     _say_what_there_is(replay, found, work)
     first, *others = replay.tasks
     print(f"\nthe first task, {first.name}. COPY stands for a fresh copy of its tree in the temporary folder"
-          + ("; a mend is taken in and marked as the first answer is, under the next letter" if replay.conf.mends else ""))
+          + ("; a mend is taken in and marked as the first answer is, under the next letter" if first.mends(replay.conf.mends) else ""))
     for maker in replay.makers:
         _show_maker(Answers(replay.conf, machine, work, maker, first))
     if any(maker.kind == CODER for maker in replay.makers):

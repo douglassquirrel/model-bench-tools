@@ -19,6 +19,9 @@ from modelbenchtools.taskmark import FAULTS, NOT_MARKED, find_proof
 
 # exam's exits that brought results home: every run ended, or one of them did not, which the results say.
 MARKED = (0, 5, LEFT_BEHIND)
+# What a maker is told before a task's review (PLAN.md, "replay", "A written review, then one mend").
+REVIEW_LINE = ("You have answered this task once. This is your one mend: there is no further review. Change your files as the review below "
+               "asks, and put right anything listed after it.")
 STILL_THERE, STOPPED = 27, (129, 130, 143)
 
 
@@ -131,10 +134,12 @@ def _what_is_wrong(answers, asked, marked):
     return faults
 
 
-def write_faults(answers, number, mend_words, asked, marked):
-    """All a maker is sent of the marking of its last answer, for that mend: mend.md, then exam's faults for the maker, or why the answer could not
-    be used. Kept in its file, and given back."""
-    words = f"{mend_words.strip()}\n\n{_what_is_wrong(answers, asked, marked)}\n"
+def write_faults(answers, number, mend_words, asked, marked, review=""):
+    """All a maker is sent for that mend besides the task: mend.md, or with a review the line before it and the review; then, of the marking of its
+    last answer, exam's faults for the maker, or why that answer could not be used, if either. Kept in its file, and given back."""
+    wrong = _what_is_wrong(answers, asked, marked) if marked is None or marked["faults"] else ""
+    head = [REVIEW_LINE, f"# Review\n\n{review}"] if review else [mend_words.strip()]
+    words = "\n\n".join(filter(None, [*head, wrong])) + "\n"
     path = answers.faults(number)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as handle:

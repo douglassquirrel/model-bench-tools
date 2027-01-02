@@ -33,6 +33,15 @@ class Told:
     def marked(self):
         return self.answers[self.last_marked]["marked"] if self.last_marked is not None else None
 
+    @property
+    def first_marked(self):
+        return self.answers[0]["marked"] if self.answers else None
+
+    @property
+    def passed_at_first(self):
+        marked = self.first_marked
+        return bool(marked and not marked["faults"] and marked["passes"])
+
 
 class Work:
     """A replay's WORK as it is now, which may be while a run goes on."""
@@ -48,28 +57,30 @@ class Work:
             self.makers, self.mends = values["MAKERS"].split(), int(values["MENDS"])
             self.tasks = sorted(self.began["tasks"])
             self.in_blocks = [task for task in self.tasks if self.began["tasks"][task].get("coder_format") == BLOCKS]
+            self.reviewed = [task for task in self.tasks if self.began["tasks"][task].get("review")]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise ExamError(f"{path} cannot be read: put it back as it was.", 2) from None
         self.done = Record(work).done
         self.told = {task: {maker: self._told(maker, task) for maker in self.makers} for task in self.tasks}
 
     def _told(self, maker, task):
-        answers = []
-        for number in range(self.mends + 1):
+        answers, mends = [], 1 if task in self.reviewed else self.mends
+        for number in range(mends + 1):
             asked = self.done.get(Step(maker, number, ASK, task))
             if asked is None:
                 break
             answers.append({"round": number, "asked": asked, "marked": self.done.get(Step(maker, number, MARK, task))})
         marked = [each["round"] for each in answers if each["marked"]]
-        return Told(self._result(answers), answers, marked[-1] if marked else None)
+        return Told(self._result(answers, mends, task in self.reviewed), answers, marked[-1] if marked else None)
 
-    def _result(self, answers):
-        if not answers:
+    def _result(self, answers, mends, reviewed):
+        """What became of it by the end: with a review, by the answer after it, whatever the first one did."""
+        if not answers or (reviewed and len(answers) == 1):
             return NOT_DONE
         last = answers[-1]
         if last["marked"] and not last["marked"]["faults"]:
             return PASSED[last["round"]] if last["marked"]["passes"] else UNSTEADY
-        used_up = last["round"] == self.mends and (last["marked"] or last["asked"]["cannot_be_used"])
+        used_up = last["round"] == mends and (last["marked"] or last["asked"]["cannot_be_used"])
         return NOT if used_up else NOT_DONE
 
     def answer(self, task, maker):
@@ -120,7 +131,10 @@ def _totals(found, maker, money, card):
     results = [one.result for one in told]
     tokens = [each.get("tokens") or {} for each in asked]
     spent, used = money.of(maker), card.of(maker)
+    first = {"tasks in which every kept-back test passes as first given, of those reviewed":
+             sum(_all_kept_back_pass(found.told[task][maker].first_marked) for task in found.reviewed)} if found.reviewed else {}
     return {
+        **first,
         "results": {result: results.count(result) for result in RESULTS},
         "tasks in which every kept-back test passes": sum(_all_kept_back_pass(one.marked) for one in told),
         "answers that could not be used": sum(bool(each["cannot_be_used"]) for each in asked),
@@ -144,12 +158,14 @@ def _differences(found):
     """Between each two makers, in the tasks both have finished; one that is unsteady for either is counted neither way."""
     said = []
     for one, other in itertools.combinations(found.makers, 2):
-        results = [(found.told[task][one].result, found.told[task][other].result) for task in found.tasks]
-        both = [pair for pair in results if not {UNSTEADY, NOT_DONE} & set(pair)]
+        told = [(found.told[task][one], found.told[task][other]) for task in found.tasks]
+        told = [pair for pair in told if not {UNSTEADY, NOT_DONE} & {each.result for each in pair}]
+        both = [(first.result, second.result) for first, second in told]
+        at_first = [(first.passed_at_first, second.passed_at_first) for first, second in told]
         said.append({
             "makers": [one, other], "tasks": len(both),
             "by the end": _compared([(first in PASSED, second in PASSED) for first, second in both], one, other),
-            "at the first answer": _compared([(first == PASSED[0], second == PASSED[0]) for first, second in both], one, other)})
+            "at the first answer": _compared(at_first, one, other)})
     return said
 
 
@@ -193,7 +209,8 @@ def as_json(found):
         "asked in blocks": found.in_blocks, "asked together": together, "thinking": _thinking(found, together),
         "max tokens": _room(found, together), "server": _servers(found),
         "totals": {maker: _totals(found, maker, money, card) for maker in found.makers}, "differences": _differences(found),
-        "same": {task: same for task in found.tasks for same in [found.same(task)] if same}}
+        "same": {task: same for task in found.tasks for same in [found.same(task)] if same},
+        **({"reviewed": found.reviewed} if found.reviewed else {})}
 
 
 def _columns(rows):
@@ -214,6 +231,24 @@ def _kept_back(marked):
     return f"{kept['pass']} of {kept['pass'] + kept['fail'] + kept['unsteady']}{unsteady}"
 
 
+def _one_of_two(answer):
+    """One answer of a reviewed task, in a cell; answer: None where there is none."""
+    if answer is None:
+        return "-"
+    if answer["asked"]["cannot_be_used"]:
+        return "cannot be used"
+    marked = answer["marked"]
+    if marked is None:
+        return "-"
+    said = "faults" if marked["faults"] else "passes" if marked["passes"] else UNSTEADY
+    return said + (f", kept-back {_kept_back(marked)}" if marked["kept_back"] is not None else "")
+
+
+def _both(told):
+    first, after = (_one_of_two(told.answers[number] if number < len(told.answers) else None) for number in (0, 1))
+    return f"{first} -> {after}"
+
+
 def _rows_of_totals(totals, makers):
     def row(said, value, form="{:.0f}"):
         found = [value(totals[maker]) for maker in makers]
@@ -224,7 +259,8 @@ def _rows_of_totals(totals, makers):
 
     return [
         ["", *makers], *(row(result, lambda each, result=result: each["results"][result]) for result in RESULTS),
-        plain("tasks in which every kept-back test passes"), plain("answers that could not be used"), plain("calls that gave no answer"),
+        plain("tasks in which every kept-back test passes"),
+        *(plain(said) for said in totals[makers[0]] if said.endswith("of those reviewed")), plain("answers that could not be used"), plain("calls that gave no answer"),
         plain("seconds to the answers"), row("  of them waiting for the card", lambda each: each["seconds waiting for the card"]),
         plain("seconds of the card"), row("US dollars", lambda each: each["usd"], "{:.2f}"),
         plain("harness: seconds to prepare and take in"), plain("harness: seconds to mark"),
@@ -272,6 +308,9 @@ def for_a_person(found):
 
     parts = ["When the given tests passed, with nothing else broken:\n" + rows(lambda one: one.result),
              "Kept-back tests that pass, in the last answer marked:\n" + rows(lambda one: _kept_back(one.marked))]
+    if found.reviewed:
+        cells = [["", *makers], *([task, *(_both(found.told[task][maker]) for maker in makers)] for task in found.reviewed)]
+        parts.append("Tasks with a review, each answer as first given -> after the review:\n" + _columns(cells))
     not_ended = _suites_that_did_not_end(found)
     if not_ended:
         parts.append("The repository's tests did not come to their end with these answers in place:\n" + "".join(not_ended))

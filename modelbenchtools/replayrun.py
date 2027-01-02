@@ -50,6 +50,12 @@ def _why_not_usable(changed, gone, may_change):
     return None if changed else "it changes nothing"
 
 
+def steps_of(replay, makers):
+    """Every step there can be with these makers, in order: a task has the rounds its own mends give it."""
+    mends = {past.name: past.mends(replay.conf.mends) for past in replay.tasks}
+    return [step for step in in_order(makers, max(mends.values()), list(mends)) if step.round <= mends[step.task]]
+
+
 @dataclass
 class Taken:
     """What a call gave. problem: why there is no answer, if so; at_cap: because the call's own cap was reached. unusable: why the
@@ -164,7 +170,7 @@ class Run:
             replaycoder.prepare_mend(answers, number, asked)
         else:
             lay_over(copy, os.path.join(self.work, "arrived", step.task), answers.letter(number - 1), answers.past.task.may_change)
-        return replaymark.write_faults(answers, number, self.replay.texts["mend.md"], asked[-1], marked)
+        return replaymark.write_faults(answers, number, self.replay.texts.get("mend.md", ""), asked[-1], marked, answers.past.review)
 
     def _ask_claude(self, step):
         """The answer asked for, taken from the copy and on record. How the call went."""
@@ -253,10 +259,12 @@ class Run:
             print(f"{who}: not marked: {marked.problem}", flush=True)
             return marked
         self.record.add(step, {"letter": answers.letter(step.round), "start": start, **marked.kept})
-        if marked.kept["faults"]:
-            said = "it has faults" + (", and goes back for a mend" if step.round < self.replay.conf.mends else "")
-        else:
-            said = "it passes" if marked.kept["passes"] else "no fault, but a given test is unsteady"
+        faults = marked.kept["faults"]
+        said = "it has faults" if faults else "it passes" if marked.kept["passes"] else "no fault, but a given test is unsteady"
+        if answers.past.review and not step.round:
+            said += ", and goes back with the review"
+        elif faults and step.round < answers.past.mends(self.replay.conf.mends):
+            said += ", and goes back for a mend"
         print(f"{who}: marked: {said}", flush=True)
         if stopped:
             raise Stopped(marked.exit - 128)
@@ -264,7 +272,7 @@ class Run:
 
     def _is_due(self, step):
         """Whether step is still to be done, and what it stands on is done: an answer that can be used is marked; one that cannot, or that has
-        faults, is mended."""
+        faults, is mended. With a review the first answer is mended once it is marked, whatever was found."""
         done = self.record.done
         if step in done:
             return False
@@ -275,6 +283,8 @@ class Run:
             return True
         asked = done.get(step._replace(round=step.round - 1))
         marked = done.get(step._replace(round=step.round - 1, do=MARK))
+        if self._answers(step).past.review:
+            return bool(asked and (asked["cannot_be_used"] or marked))
         return bool(asked and asked["cannot_be_used"]) or bool(marked and marked["faults"])
 
     def _answers(self, step):
@@ -287,7 +297,7 @@ class Run:
 
     def every_step(self):
         kinds = {maker.name: maker.kind for maker in self.replay.makers}
-        steps = in_order(kinds, self.replay.conf.mends, [past.name for past in self.replay.tasks])
+        steps = steps_of(self.replay, kinds)
         for (maker, _round, do), round_of_steps in itertools.groupby(steps, key=lambda step: step[:3]):
             if do == ASK and kinds[maker] == CODER:
                 self._ask_together([step for step in round_of_steps if self._is_due(step)])
