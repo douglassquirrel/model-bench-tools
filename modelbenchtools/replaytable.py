@@ -28,6 +28,20 @@ class Told:
     result: str
     answers: list[dict]
     last_marked: int | None
+    reviewed: bool = False
+
+    @property
+    def at_end(self):
+        """Whether the given tests passed with the last answer there is to be; None where that is not settled."""
+        if self.result == NOT_DONE or (self.reviewed and len(self.answers) < 2):
+            return None
+        last = self.answers[-1]
+        if last["asked"]["cannot_be_used"]:
+            return False
+        marked = last["marked"]
+        if marked is None:
+            return None
+        return False if marked["faults"] else True if marked["passes"] else None
 
     @property
     def marked(self):
@@ -71,12 +85,21 @@ class Work:
                 break
             answers.append({"round": number, "asked": asked, "marked": self.done.get(Step(maker, number, MARK, task))})
         marked = [each["round"] for each in answers if each["marked"]]
-        return Told(self._result(answers, mends, task in self.reviewed), answers, marked[-1] if marked else None)
+        reviewed = task in self.reviewed
+        return Told(self._result(answers, mends, reviewed), answers, marked[-1] if marked else None, reviewed)
 
     def _result(self, answers, mends, reviewed):
-        """What became of it by the end: with a review, by the answer after it, whatever the first one did."""
-        if not answers or (reviewed and len(answers) == 1):
+        """When the given tests first passed, or why they did not. With a review that is said of the answer they first passed with, whether
+        the review came after it or not."""
+        if not answers:
             return NOT_DONE
+        if reviewed:
+            for each in answers:
+                marked = each["marked"]
+                if marked and not marked["faults"] and marked["passes"]:
+                    return PASSED[each["round"]]
+            if len(answers) == 1:
+                return NOT_DONE
         last = answers[-1]
         if last["marked"] and not last["marked"]["faults"]:
             return PASSED[last["round"]] if last["marked"]["passes"] else UNSTEADY
@@ -159,12 +182,12 @@ def _differences(found):
     said = []
     for one, other in itertools.combinations(found.makers, 2):
         told = [(found.told[task][one], found.told[task][other]) for task in found.tasks]
-        told = [pair for pair in told if not {UNSTEADY, NOT_DONE} & {each.result for each in pair}]
-        both = [(first.result, second.result) for first, second in told]
+        told = [(first, second) for first, second in told if None not in (first.at_end, second.at_end)]
+        by_the_end = [(first.at_end, second.at_end) for first, second in told]
         at_first = [(first.passed_at_first, second.passed_at_first) for first, second in told]
         said.append({
-            "makers": [one, other], "tasks": len(both),
-            "by the end": _compared([(first in PASSED, second in PASSED) for first, second in both], one, other),
+            "makers": [one, other], "tasks": len(told),
+            "by the end": _compared(by_the_end, one, other),
             "at the first answer": _compared(at_first, one, other)})
     return said
 
@@ -178,9 +201,29 @@ def _asked_together(found):
     return said
 
 
+def _sent_of_thinking(kept, asked_for):
+    """What was sent of a coder's thinking with one answer. kept: its step's line; asked_for: THINK_ of the replay's settings, or None."""
+    effort = (kept.get("sampling") or {}).get("reasoning_effort")
+    think = kept.get("think")
+    if think is None:
+        think = {"on": True, "off": False}.get(asked_for)
+    if effort is not None:
+        return f"on, reasoning_effort={effort}" if think else f"reasoning_effort={effort}"
+    return "not known" if think is None else "on" if think else "off"
+
+
 def _thinking(found, coders):
-    """{coder: "on" or "off"} as the replay's settings asked it; lmt-code's own, without the key, is off."""
-    return {maker: found.began["settings"].get(f"THINK_{maker}", "off") for maker in coders}
+    """{coder: what was sent with its answers of thinking: "on", "off", "not known", the profile's own reasoning_effort=...}."""
+    said = {maker: set() for maker in coders}
+    for step, kept in found.done.items():
+        if step.do == ASK and step.maker in said:
+            said[step.maker].add(_sent_of_thinking(kept, found.began["settings"].get(f"THINK_{step.maker}")))
+    return {maker: " / ".join(sorted(each)) for maker, each in said.items()}
+
+
+def _in_words(thinking):
+    said = {"on": "with thinking", "off": "without thinking", "not known": "thinking not known"}
+    return " / ".join(", ".join(said.get(part, f"sent {part}") for part in each.split(", ")) for each in thinking.split(" / "))
 
 
 def _room(found, coders):
@@ -285,8 +328,7 @@ def _how_asked(said):
         room = said["max tokens"][maker]
         lines.append(f"{maker}: " + (f"the answers of a round together, at most {most} at once; the seconds to an answer hold its wait behind "
                                      "the others\n" if most else "one answer after another\n"))
-        lines.append(f"{maker}: with{'' if said['thinking'][maker] == 'on' else 'out'} thinking"
-                     + (f", at most {room} tokens an answer\n" if room else "\n"))
+        lines.append(f"{maker}: {_in_words(said['thinking'][maker])}" + (f", at most {room} tokens an answer\n" if room else "\n"))
     return lines
 
 

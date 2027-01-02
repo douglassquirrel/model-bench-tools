@@ -332,7 +332,7 @@ def test_nothing_is_said_of_suites_that_ended(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("settings, said, think, room", [
-    pytest.param({}, "flash: thinking not known\n", "not known", None, marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    pytest.param({}, "flash: thinking not known\n", "not known", None),
     ({"THINK_flash": "off"}, "flash: without thinking\n", "off", None),
     ({"THINK_flash": "on"}, "flash: with thinking\n", "on", None),
     ({"THINK_flash": "on", "MAX_TOKENS_flash": "32000"}, "flash: with thinking, at most 32000 tokens an answer\n", "on", 32000),

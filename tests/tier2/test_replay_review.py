@@ -219,7 +219,6 @@ STEPS = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_table_tells_the_answer_as_first_given_and_after_review(tmp_path, capsys):
     work = reviewed_work(tmp_path / "work", STEPS)
     arrives(work, "jam-jars", "B")
@@ -243,7 +242,6 @@ jam-lids  first answer  not done
     assert said["totals"]["flash"]["tasks in which every kept-back test passes"] == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_the_review_broke_is_not_passed_by_the_end_but_was_at_first(tmp_path, capsys):
     work = reviewed_work(tmp_path / "work", [
         asked("flash", 0, "jam-jars"), mark("flash", 0, "jam-jars", True), asked("flash", 1, "jam-jars", letter="B"),
@@ -271,10 +269,8 @@ def test_without_a_review_the_table_says_nothing_of_one(tmp_path, capsys):
     assert "reviewed" not in as_json(work, capsys)
 
 
-waiting_for_the_table = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@waiting_for_the_table
 def test_the_table_says_when_the_given_tests_first_passed_whether_a_review_came_after_or_not(tmp_path, capsys):
     tasks = ("at-once", "by-the-review", "never")
     found = []
@@ -312,13 +308,13 @@ def _how_the_coder_was_asked(tmp_path, capsys, settings=None, **kept):
 
 @pytest.mark.parametrize("settings, kept, said, think", [
     pytest.param({}, {"sampling": {"seed": 57, "reasoning_effort": "high"}, "think": False}, "sent reasoning_effort=high",
-                 "reasoning_effort=high", marks=waiting_for_the_table),
+                 "reasoning_effort=high"),
     pytest.param({}, {"sampling": {"reasoning_effort": "low"}, "think": True}, "with thinking, sent reasoning_effort=low",
-                 "on, reasoning_effort=low", marks=waiting_for_the_table),
-    pytest.param({}, {"sampling": {"seed": 57}, "think": True}, "with thinking", "on", marks=waiting_for_the_table),
+                 "on, reasoning_effort=low"),
+    pytest.param({}, {"sampling": {"seed": 57}, "think": True}, "with thinking", "on"),
     ({}, {"sampling": {"seed": 57}, "think": False}, "without thinking", "off"),
     ({"THINK_flash": "on"}, {}, "with thinking", "on"),
-    pytest.param({}, {}, "thinking not known", "not known", marks=waiting_for_the_table),
+    pytest.param({}, {}, "thinking not known", "not known"),
 ])
 def test_the_table_says_what_was_sent_of_a_coders_thinking_and_not_known_where_nothing_does(tmp_path, capsys, settings, kept, said, think):
     assert _how_the_coder_was_asked(tmp_path, capsys, settings, **kept) == (f"flash: {said}", think)

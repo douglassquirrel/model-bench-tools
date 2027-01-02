@@ -1959,6 +1959,10 @@ server, and a Claude asked what it had said none. It names five plugins built in
   has changed: `exam on-server` refuses (exit 25) until this release is installed on the server.
 - 1 January 2027, afternoon. `round`: with `review.md` in the round folder each model has a second pass, from its first answer's files, on the
   task and the review, and both answers are lettered (LETTERS then gives two for each model). No new install on the server.
+- 2 January 2027, later. `replay table`: "when the given tests passed" names the first answer they passed with, also in a task with a review
+  (before, such a task said "after 1 mend" where the first answer passed). Of a coder's thinking it says what was sent, such as
+  `reasoning_effort=high`, and "not known" where nothing says; `--json`'s `thinking` holds the same. Only the table changed: a replay that is
+  under way goes on. A table printed before this may be wrong in both: print it again.
 - 2 January 2027. `replay`: a task may have a `review.md`. Each maker then has exactly one mend with it, whether its answer passes or not
   ("A written review, then one mend"); `replay table` shows the answer as first given and after the review. A replay without one is as before. No
   new install on the server.
