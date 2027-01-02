@@ -242,6 +242,13 @@ def test_an_answer_the_review_broke_is_not_passed_by_the_end_but_was_at_first(tm
     assert difference["by the end"] == {"both": 0, "only flash": 0, "only small": 1, "neither": 0}
 
 
+def test_an_answer_of_a_reviewed_task_that_cannot_be_used_or_is_not_marked_yet_is_said_so(tmp_path, capsys):
+    work = reviewed_work(tmp_path / "work", [
+        asked("flash", 0, "jam-jars", cannot_be_used="it changes nothing", changed=[]), asked("flash", 1, "jam-jars", letter="B")])
+    assert table(work) == 0
+    assert "jam-jars  cannot be used -> -  - -> -\n" in capsys.readouterr().out
+
+
 def test_without_a_review_the_table_says_nothing_of_one(tmp_path, capsys):
     work = make_work(tmp_path / "work", STEPS)
     assert table(work) == 0
