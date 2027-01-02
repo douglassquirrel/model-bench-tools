@@ -131,6 +131,20 @@ def _folder_instead(path):
     (_folder_instead, " is not a plain file."),
 ])
 def test_a_review_that_cannot_be_sent_is_refused_before_anything_is_asked(bench, capsys, make, problem):
+    _check_refused(bench, capsys, make, problem)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("text", [
+    "Put the count right.\n<!-- a note for ourselves -->\n",
+    "<!-- the head note -->\nPut the count right. <!-- and this one, never closed\n",
+])
+def test_a_note_further_down_a_review_is_refused_since_it_would_be_sent(bench, capsys, text):
+    _check_refused(bench, capsys, lambda path: path.write_text(text, encoding="utf-8"),
+                   " holds <!-- further down, which the makers would be sent: only a note at its very head is taken off. Take it out.")
+
+
+def _check_refused(bench, capsys, make, problem):
     path = bench.folder / "tasks" / "jam-lids" / "review.md"
     make(path)
     assert bench.replay(now=fixed_now) == 2
